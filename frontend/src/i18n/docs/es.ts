@@ -18,6 +18,7 @@ export const docsEs: DocsContent = {
     summary: 'Panel de resumen',
     matrix: 'Matriz y desglose',
     history: 'Historial y frecuencia',
+    privacy: 'Qué sale de tu red',
     adminPage: 'La página Admin',
     weights: 'Pesos actuales',
     subscores: 'Reglas de subpuntuación',
@@ -43,9 +44,9 @@ export const docsEs: DocsContent = {
       ['URL', '`https://example.com/login.php`'],
       ['Hash de fichero', 'MD5, SHA-1 o SHA-256'],
       ['ASN', '`AS13335`'],
-      ['Actor de amenaza (pestaña **Actores**)', 'Los actores de amenaza tienen su propia pestaña de búsqueda bajo el header, entre **Artefactos** y **Empresas**, que lista solo las fuentes de actores. `APT28`, `Kimsuky` (nombres y alias). Al buscar se listan primero los actores que coinciden, aunque esté mal escrito (`Gentleman` → *The Gentlemen*), de MITRE ATT&CK, ransomware.live, Malpedia y Recorded Future, con alias y fuentes; el elegido se consulta por el nombre que conocen más fuentes. *Buscar tal cual* se salta la lista.'],
+      ['Actor de amenaza (pestaña **Actores**)', 'Los actores de amenaza tienen su propia pestaña de búsqueda bajo la cabecera, entre **Artefactos** y **Empresas**, que lista solo las fuentes de actores. `APT28`, `Kimsuky` (nombres y alias). Al buscar se listan primero los actores que coinciden, aunque esté mal escrito (`Gentleman` → *The Gentlemen*), de MITRE ATT&CK, ransomware.live, Malpedia y Recorded Future, con alias y fuentes; el elegido se consulta por el nombre que conocen más fuentes. *Buscar tal cual* se salta la lista.'],
       ['Vulnerabilidad (CVE)', '`CVE-2021-44228` (en mayúsculas o minúsculas; se normaliza a mayúsculas)'],
-      ['Empresa (pestaña **Empresas**)', 'Las empresas tienen su propia pestaña de búsqueda bajo el header, junto a **Actores**, con sus fuentes y su informe (perfil, recuadros de exposición, los actores más probables —grupos de ransomware que publican víctimas de su sector y país, y APT / actores estatales que los catálogos dicen que los atacan, ordenados por puntos con cada motivo y su fuente; el sector sale primero del registro oficial de su país —el NAF francés, los códigos SIC de Reino Unido (Companies House, clave gratuita), el SIC de SEC EDGAR para empresas que cotizan en EE. UU. (pide el nombre de tu organización y un email de contacto en Conectores)—, después de OpenCTI y Wikidata, y los demás países donde tiene filiales (*También en*) también cuentan, con menos peso; **Cambiar** elige otro sector o país—, una cronología de incidentes cuyas filas se despliegan con todo el detalle de la fuente, filtrable y exportable, y, al final, las tarjetas por fuente; las empresas no se puntúan: ni riesgo, ni knowledge, ni pesos). `Iberia`, `iberia.com` o `Iberia (iberia.com, Q187972)`. Un nombre abre una lista de candidatos de **Wikidata**: al elegir uno se busca con su dominio, id de Wikidata y LEI, así todas las fuentes y el historial se refieren a la misma entidad. *Buscar tal cual* usa solo el nombre: Hudson Rock y Have I Been Pwned necesitan un dominio y quedan fuera del Knowledge.'],
+      ['Empresa (pestaña **Empresas**)', 'Las empresas tienen su propia pestaña de búsqueda bajo la cabecera, junto a **Actores**. `Iberia`, `iberia.com` o `Iberia (iberia.com, Q187972)`. Un nombre abre una lista de candidatos de **Wikidata**: al elegir uno se busca con su dominio, id de Wikidata y LEI, así todas las fuentes y el historial se refieren a la misma entidad. *Buscar tal cual* usa solo el nombre: Hudson Rock y Have I Been Pwned necesitan un dominio y quedan fuera del Knowledge. El informe muestra el perfil de la empresa, los recuadros de exposición, los actores más probables, una cronología de incidentes (cada fila se despliega con todo el detalle de la fuente; filtrable y exportable) y las tarjetas por fuente. Los **actores más probables** son los grupos de ransomware que publican víctimas de su sector y país, y los APT / actores estatales que los catálogos dicen que los atacan, ordenados por puntos con cada motivo y su fuente. Los demás países donde tiene filiales (*También en*) también cuentan, con menos peso, y **Cambiar** elige otro sector o país. El sector sale primero del registro oficial de su país (el NAF francés, los códigos SIC de Reino Unido en Companies House, el SIC de SEC EDGAR para empresas que cotizan en EE. UU.) y después de OpenCTI y Wikidata. Las empresas no se puntúan: ni riesgo, ni knowledge, ni pesos.'],
     ],
     list: [
       'Usa el interruptor junto a una fuente para desactivarla; las fuentes desactivadas no se consultan y no cuentan en ninguna puntuación. La elección se recuerda solo en este navegador.',
@@ -72,8 +73,9 @@ export const docsEs: DocsContent = {
       noResults: 'La fuente no tiene registro del indicador. La ausencia de pruebas no es prueba de ausencia.',
       noScore: 'La fuente devolvió datos reales, pero nada que puntuar (p. ej. puertos de Shodan, geolocalización de IPinfo).',
       error: 'La propia consulta falló. La tarjeta indica por qué: API key no válida, límite de peticiones, tiempo de espera agotado, servicio no disponible…',
-      off: 'Tarjeta en gris con el icono de apagado, al final de la lista: apagaste la fuente en la página de inicio. No se consulta y no cuenta en ninguna puntuación. Las fuentes sin API key no se muestran (la key se añade en la página [Conectores](/connectors)). Las tarjetas se ordenan por resultado: primero la mayor subpuntuación de riesgo y después la mayor aportación al Knowledge; luego las que siguen cargando; al final las que no tienen registro, las que dieron error y las apagadas.',
+      off: 'Tarjeta en gris con el icono de apagado, al final de la lista: apagaste la fuente en la página de inicio. No se consulta y no cuenta en ninguna puntuación. Las fuentes sin API key no se muestran (la key se añade en la página [Conectores](/connectors)).',
     },
+    order: 'Las tarjetas se ordenan por resultado: primero la mayor subpuntuación de riesgo y después la mayor aportación al Knowledge; luego las que siguen cargando; al final las que no tienen registro, las que dieron error y las apagadas.',
   },
 
   outcomes: {
@@ -173,6 +175,17 @@ export const docsEs: DocsContent = {
     p3: 'Cualquier coincidencia en las últimas 72 h es al menos amarilla. **Ver todo** abre el Historial filtrado por ese indicador.',
   },
 
+  privacy: {
+    title: 'Qué sale de tu red',
+    p1: 'Las consultas son **pasivas**: IntelChecker solo busca lo que cada fuente ya tiene. Nunca envía un fichero, una URL o una muestra para analizarla o escanearla: urlscan.io busca en su índice público, y ANY.RUN e Hybrid Analysis en sus informes existentes.',
+    list: [
+      'El indicador sí se envía a cada fuente activa que admite su tipo, así que **el proveedor ve lo que has consultado**.',
+      'Las fuentes que descargan una lista completa (nodos de salida Tor, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) la comprueban en el servidor: a ellas no se les envía el indicador. A Spamhaus se le pregunta por DNS, a través de tu resolver.',
+      'Apaga una fuente con su interruptor bajo el buscador (se recuerda en este navegador). Los admins deciden qué fuentes están configuradas en [Conectores](/connectors).',
+      'En investigaciones sensibles, deja activas solo tus instancias MISP / OpenCTI y las fuentes de confianza.',
+    ],
+  },
+
   adminPage: {
     title: 'La página Admin',
     p1: '[Admin](/admin) controla cuánto cuenta la respuesta de cada fuente — no qué fuentes se consultan ni qué devuelven. Cada peso y umbral va en una escala de **0 a 10**; usa el control deslizante o escribe el número, no se aceptan valores fuera del rango.',
@@ -197,7 +210,7 @@ export const docsEs: DocsContent = {
       ['Descartar cambios', 'Deshace las ediciones sin guardar.'],
       ['Restablecer valores por defecto', 'Tras confirmar, borra todos los cambios de administración y restaura los valores integrados. No se puede deshacer.'],
     ],
-    note: 'Los cambios se aplican a las **nuevas consultas**; una página de resultados abierta mantiene los valores que cargó (recárgala). Las entradas del Historial conservan los pesos vigentes cuando se hicieron. El orden de la página de inicio también sigue los nuevos pesos; en la página de resultados, los pesos solo desempatan fuentes con la misma subpuntuación de riesgo. Solo los usuarios **Admin** ven la página Admin y las páginas [Usuarios](/users) y [Conectores](/connectors), a su lado en la cabecera. **Conectores** guarda la API key de cada fuente y las instancias MISP en una tabla por sección, filtrable por estado (Todas / Configuradas / Sin configurar / Sin clave), con **Probar todas** y dos columnas de acciones por fila (clave y Probar): añade, cambia o quita una clave, crea / edita / elimina instancias MISP (nombre, URL, clave, verificación TLS, certificado mTLS de `backend/certs/`) y **Prueba** cualquier conector — también las fuentes sin clave — con una búsqueda real de un indicador inofensivo: una barra de progreso mientras se ejecuta y, al terminar, bajo su fila, el artefacto de prueba enviado, el tiempo de respuesta, el resultado y la respuesta en bruto de la fuente. Las claves se aplican en la siguiente búsqueda sin reiniciar y se listan por sus cuatro últimos caracteres; el ojo de **Clave actual** en el editor muestra la clave completa (solo admins, queda registrado). **Usuarios** lista todas las cuentas, crea usuarios y cambia su rol (Admin · Analista · Lector), restablece contraseñas y desactiva o elimina cuentas. Las contraseñas que pone un admin son temporales: el usuario debe elegir la suya en su siguiente acceso. Siempre queda al menos un admin activo, y un admin no puede degradarse, desactivarse ni eliminarse a sí mismo.',
+    note: 'Los cambios se aplican a las **nuevas consultas**; una página de resultados abierta mantiene los valores que cargó (recárgala). Las entradas del Historial conservan los pesos vigentes cuando se hicieron. El orden de la página de inicio también sigue los nuevos pesos; en la página de resultados, los pesos solo desempatan fuentes con la misma subpuntuación de riesgo. Solo los usuarios **Admin** ven la página Admin y las páginas [Usuarios](/users) y [Conectores](/connectors), a su lado en la cabecera. **Conectores** guarda la API key de cada fuente y las instancias MISP y OpenCTI en una tabla por sección, filtrable por estado (Todas / Configuradas / Sin configurar / Sin clave), con **Probar todas** y dos columnas de acciones por fila (clave y Probar): añade, cambia o quita una clave, crea / edita / elimina instancias MISP y OpenCTI (nombre, URL, clave o token, verificación TLS, certificado mTLS de `backend/certs/`) y **Prueba** cualquier conector — también las fuentes sin clave — con una búsqueda real de un indicador inofensivo: una barra de progreso mientras se ejecuta y, al terminar, bajo su fila, el artefacto de prueba enviado, el tiempo de respuesta, el resultado y la respuesta en bruto de la fuente. Las claves se aplican en la siguiente búsqueda sin reiniciar y se listan por sus cuatro últimos caracteres; el ojo de **Clave actual** en el editor muestra la clave completa (solo admins, queda registrado). **Usuarios** lista todas las cuentas, crea usuarios y cambia su rol (Admin · Analista · Lector), restablece contraseñas y desactiva o elimina cuentas. Las contraseñas que pone un admin son temporales: el usuario debe elegir la suya en su siguiente acceso. Siempre queda al menos un admin activo, y un admin no puede degradarse, desactivarse ni eliminarse a sí mismo.',
   },
 
   weights: {
@@ -308,6 +321,6 @@ export const docsEs: DocsContent = {
       ['Datos de MITRE ATT&CK', 'los descarga el backend', 'El dataset de ~50 MB se descarga de GitHub y se guarda 24 h. Alimenta las consultas de actores y la detección de actores/alias del Resumen; sin internet, se usa solo la tabla de familias integrada.'],
       ['Idioma de la interfaz', 'cabecera → EN / ES', 'Se guarda por navegador. Los datos de las fuentes (JSON en bruto, etiquetas, títulos de reportes) se muestran tal como los devuelve cada fuente.'],
     ],
-    note: 'Las consultas nunca se cachean: solo se guardan el historial, los pesos y los usuarios. Todas las páginas y llamadas a la API requieren iniciar sesión; lo que puede hacer cada usuario depende de su rol.',
+    note: 'Las consultas nunca se cachean. Todo lo que se guarda está en `backend/data/`: el historial, los usuarios, los pesos, los conectores (`connectors.json`, con las API keys en claro: protege el volumen y sus copias de seguridad) y la última copia de cada lista descargada (`feeds/`). Todas las páginas y llamadas a la API requieren iniciar sesión; lo que puede hacer cada usuario depende de su rol.',
   },
 }

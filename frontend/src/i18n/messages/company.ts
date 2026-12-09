@@ -221,7 +221,7 @@ const es: Record<keyof typeof en, string> = {
 
   'company.searching': 'Buscando empresas en Wikidata…',
   'company.pick': 'Elige la empresa: su dominio e identificadores fijan la entidad exacta para todas las fuentes:',
-  'company.asTyped': 'Buscar "{q}" tal cual',
+  'company.asTyped': 'Buscar «{q}» tal cual',
   'company.asTypedHint': 'Solo el nombre: Hudson Rock y Have I Been Pwned necesitan un dominio; escríbelo como "Acme (acme.com)".',
   'company.noCandidates': 'No se encontró ninguna empresa en Wikidata para "{q}".',
   'company.resolveError': 'Falló la búsqueda en Wikidata; puedes buscar tal cual.',

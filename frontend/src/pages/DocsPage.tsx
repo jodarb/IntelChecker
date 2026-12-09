@@ -21,7 +21,7 @@ const OUTCOMES: EngineOutcome[] = ['hit', 'clean', 'context', 'no_data', 'exclud
 const QUADRANTS: Quadrant[] = ['confirmed_malicious', 'isolated_signal', 'known_benign', 'known_low_signals', 'known_no_verdict', 'unknown']
 
 type TocKey = keyof DocsContent['toc']
-const ANALYST_SECTIONS: TocKey[] = ['lookup', 'results', 'outcomes', 'knowledge', 'risk', 'quadrants', 'summary', 'matrix', 'history']
+const ANALYST_SECTIONS: TocKey[] = ['lookup', 'results', 'outcomes', 'knowledge', 'risk', 'quadrants', 'summary', 'matrix', 'history', 'privacy']
 const ADMIN_SECTIONS: TocKey[] = ['adminPage', 'weights', 'subscores', 'depth', 'config']
 
 // ── Building blocks ──────────────────────────────────────────────────────────
@@ -197,6 +197,7 @@ export default function DocsPage() {
                 [<span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-border text-xs font-medium text-muted-foreground bg-muted/30 whitespace-nowrap"><PowerOff className="h-3 w-3" />{t('disconnected.missingKey')}</span>, d.results.badges.off],
               ]}
             />
+            <P>{d.results.order}</P>
           </Section>
 
           <Section id="outcomes" title={d.outcomes.title}>
@@ -271,6 +272,11 @@ export default function DocsPage() {
               ]}
             />
             <P>{d.history.p3}</P>
+          </Section>
+
+          <Section id="privacy" title={d.privacy.title}>
+            <P>{d.privacy.p1}</P>
+            <List items={d.privacy.list} />
           </Section>
 
           {/* ═════════════════════════════ ADMINS ═════════════════════════════ */}

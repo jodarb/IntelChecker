@@ -18,6 +18,7 @@ export const docsEn = {
     summary: 'Summary panel',
     matrix: 'Matrix & breakdown',
     history: 'History & frequency',
+    privacy: 'What leaves your network',
     adminPage: 'The Admin page',
     weights: 'Current weights',
     subscores: 'Risk subscore rules',
@@ -45,7 +46,7 @@ export const docsEn = {
       ['ASN', '`AS13335`'],
       ['Threat Actor (**Actors** tab)', 'Threat actors have their own search tab under the header, between **Artifacts** and **Companies**, listing only the threat-actor sources. `APT28`, `Kimsuky` (names and aliases). Searching first lists the matching actors, even misspelled (`Gentleman` → *The Gentlemen*), from MITRE ATT&CK, ransomware.live, Malpedia and Recorded Future, with aliases and sources; the one you pick is looked up by the name most sources know it by. *Search as typed* skips the list.'],
       ['Vulnerability (CVE)', '`CVE-2021-44228` (any case; normalised to upper case)'],
-      ['Company (**Companies** tab)', 'Companies have their own search tab under the header, next to **Actors**, with its own sources and report (profile, exposure tiles, the most likely actors — ransomware groups that claim victims in its sector and country, and APT / state actors that catalogues say target them, ranked by points with every reason and its source; the sector comes first from the official register of its home country — France’s NAF, the UK’s SIC codes (Companies House, free key), SEC EDGAR’s SIC for US-listed companies (needs your organisation and a contact email on the Connectors page) —, then OpenCTI and Wikidata, and the other countries where it has subsidiaries (*Also in*) count too, with less weight; **Change** picks another sector or country —, an incident timeline whose rows open to every detail the source gave, filterable and exportable, then the source cards; companies are not scored: no risk, no knowledge, no weights). `Iberia`, `iberia.com` or `Iberia (iberia.com, Q187972)`. A name opens a list of **Wikidata** candidates: picking one searches it with its domain, Wikidata id and LEI, so every source and the history refer to the same entity. *Search as typed* uses the name only — Hudson Rock and Have I Been Pwned need a domain and are then left out of Knowledge.'],
+      ['Company (**Companies** tab)', 'Companies have their own search tab under the header, next to **Actors**. `Iberia`, `iberia.com` or `Iberia (iberia.com, Q187972)`. A name opens a list of **Wikidata** candidates: picking one searches it with its domain, Wikidata id and LEI, so every source and the history refer to the same entity. *Search as typed* uses the name only — Hudson Rock and Have I Been Pwned need a domain and are then left out of Knowledge. The report shows the company profile, exposure tiles, the most likely actors, an incident timeline (each row opens to every detail the source gave; filterable and exportable) and the source cards. **Most likely actors** are ransomware groups that claim victims in its sector and country, and APT / state actors that catalogues say target them, ranked by points with every reason and its source. The other countries where it has subsidiaries (*Also in*) count too, with less weight, and **Change** picks another sector or country. The sector comes first from the official register of its home country (France’s NAF, the UK’s SIC codes from Companies House, SEC EDGAR’s SIC for US-listed companies), then from OpenCTI and Wikidata. Companies are not scored: no risk, no knowledge, no weights.'],
     ],
     list: [
       'Use the switch next to a source to turn it off; disabled sources aren\'t queried and don\'t count in either score. The choice is remembered on this browser only.',
@@ -72,8 +73,9 @@ export const docsEn = {
       noResults: 'The source has no record of the indicator. Absence of evidence is not evidence of absence.',
       noScore: 'The source returned real data, but nothing to score (e.g. Shodan ports, IPinfo geolocation).',
       error: 'The lookup itself failed. The card says why: invalid API key, rate limit, timeout, service unavailable…',
-      off: 'Greyed-out card with a power icon, at the end of the list: you switched the source off on the home page. It isn’t queried and doesn’t count in either score. Sources without an API key aren’t shown at all (set the key on the [Connectors](/connectors) page). Cards are ordered by result: highest risk subscore first, then by Knowledge contribution; still loading next; no record, errors and switched-off sources last.',
+      off: 'Greyed-out card with a power icon, at the end of the list: you switched the source off on the home page. It isn’t queried and doesn’t count in either score. Sources without an API key aren’t shown at all (set the key on the [Connectors](/connectors) page).',
     },
+    order: 'Cards are ordered by result: highest risk subscore first, then by Knowledge contribution; still loading next; no record, errors and switched-off sources last.',
   },
 
   outcomes: {
@@ -173,6 +175,17 @@ export const docsEn = {
     p3: 'Any hit within 72 h is at least yellow. **View all** opens History filtered to that indicator.',
   },
 
+  privacy: {
+    title: 'What leaves your network',
+    p1: 'Lookups are **passive**: IntelChecker only searches what each source already has. It never submits a file, URL or sample for analysis or scanning: urlscan.io searches its public index, ANY.RUN and Hybrid Analysis their existing reports.',
+    list: [
+      'The indicator itself is still sent to every enabled source that supports its type, so **the provider sees what you looked up**.',
+      'Sources that download a whole list (Tor exit nodes, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) check it on the server: the indicator is not sent to them. Spamhaus is asked over DNS, through your resolver.',
+      'Switch a source off with its toggle under the search box (remembered in this browser). Admins decide which sources are configured on [Connectors](/connectors).',
+      'For sensitive investigations, leave only your own MISP / OpenCTI instances and the sources you trust enabled.',
+    ],
+  },
+
   adminPage: {
     title: 'The Admin page',
     p1: '[Admin](/admin) controls how much each source\'s answer counts — not which sources are queried or what they return. Every weight and threshold is on a **0–10** scale; use the slider or type the number, values outside the range are not accepted.',
@@ -197,7 +210,7 @@ export const docsEn = {
       ['Discard changes', 'Drops unsaved edits.'],
       ['Reset to defaults', 'After confirmation, deletes all admin changes and restores the built-in values. Cannot be undone.'],
     ],
-    note: 'Changes apply to **new lookups**; an open results page keeps the values it loaded (reload it). History entries keep the weights in force when they were run. The home page order also follows the new weights; on the results page, weights only break ties between sources with the same risk subscore. Only **Admin** users see the Admin page and the [Users](/users) and [Connectors](/connectors) pages next to it in the header. **Connectors** holds the API key of every source and the MISP instances in one table per section, filterable by status (All / Configured / Not configured / Keyless), with **Test all** and two action columns per row (key and Test): set, replace or remove a key, add / edit / delete MISP instances (name, URL, key, TLS verification, mTLS certificate from `backend/certs/`) and **Test** any connector — keyless sources included — with one real lookup of a harmless indicator: a progress bar while it runs, then the test artifact sent, the response time, the outcome and the source’s raw response under its row. Keys apply to the next lookup without a restart and are listed by their last four characters; the eye on **Current key** in the editor reveals the full key (admins only, logged). **Users** lists every account, creates users and changes their role (Admin · Analyst · Reader), resets passwords, disables or deletes accounts. Passwords set by an admin are temporary: the user must choose their own on next sign-in. There is always at least one active admin, and admins can\'t demote, disable or delete themselves.',
+    note: 'Changes apply to **new lookups**; an open results page keeps the values it loaded (reload it). History entries keep the weights in force when they were run. The home page order also follows the new weights; on the results page, weights only break ties between sources with the same risk subscore. Only **Admin** users see the Admin page and the [Users](/users) and [Connectors](/connectors) pages next to it in the header. **Connectors** holds the API key of every source and the MISP and OpenCTI instances in one table per section, filterable by status (All / Configured / Not configured / Keyless), with **Test all** and two action columns per row (key and Test): set, replace or remove a key, add / edit / delete MISP and OpenCTI instances (name, URL, key or token, TLS verification, mTLS certificate from `backend/certs/`) and **Test** any connector — keyless sources included — with one real lookup of a harmless indicator: a progress bar while it runs, then the test artifact sent, the response time, the outcome and the source’s raw response under its row. Keys apply to the next lookup without a restart and are listed by their last four characters; the eye on **Current key** in the editor reveals the full key (admins only, logged). **Users** lists every account, creates users and changes their role (Admin · Analyst · Reader), resets passwords, disables or deletes accounts. Passwords set by an admin are temporary: the user must choose their own on next sign-in. There is always at least one active admin, and admins can\'t demote, disable or delete themselves.',
   },
 
   weights: {
@@ -308,7 +321,7 @@ export const docsEn = {
       ['MITRE ATT&CK data', 'downloaded by the backend', 'The ~50 MB dataset is fetched from GitHub and cached 24 h. It powers actor lookups and the actor/alias detection in the Summary; without internet those fall back to the built-in family table.'],
       ['Interface language', 'header → EN / ES', 'Stored per browser. Source data (raw JSON, tags, report titles) is shown as the source returned it.'],
     ],
-    note: 'Lookups are never cached: only history, weights and users are stored. Every page and API call requires signing in; what each user can do depends on their role.',
+    note: 'Lookups are never cached. Everything stored lives in `backend/data/`: history, users, weights, connectors (`connectors.json`, with the API keys in clear: protect the volume and its backups) and the last copy of each downloaded list (`feeds/`). Every page and API call requires signing in; what each user can do depends on their role.',
   },
 }
 

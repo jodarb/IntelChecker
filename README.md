@@ -49,13 +49,25 @@ IntelChecker replaces that routine with **one search**:
 | 🧠 **Knowledge** | *How much does the intel world know about this?* | Weighted share of the sources that have a record, rich or basic |
 | 🔥 **Risk** | *Of the sources that issued a verdict, how bad is it?* | Weighted average of their 0–10 subscores, ignoring "no data" |
 
-Together they place the indicator in a **quadrant**:
-- *Malicious · Confirmed*: high risk, and well known. Act on it.
-- *Isolated signal · Verify*: high risk, but few sources know it.
-- *Known · Benign*: well known, with explicit clean verdicts and no source flagging it.
-- *Known · Low-level signals*: well known, with risk signals too weak to add up to high risk. Not a clean bill of health.
-- *Known · No risk verdict*: sources have context on it, but none issued a verdict.
-- *Unknown*: too few sources have a record to say anything.
+Together they place the indicator in a **quadrant** (default thresholds: Knowledge 4, Risk 5, editable in Admin):
+
+```
+ Risk
+  10 ▲
+     │ ┌─────────────────────────────┬─────────────────────────────┐
+     │ │  Isolated signal · Verify   │  Malicious · Confirmed      │
+     │ │  High risk, but few         │  High risk and well known:  │
+     │ │  sources know it            │  act on it                  │
+   5 ┤ ├─────────────────────────────┼─────────────────────────────┤
+     │ │  Unknown                    │  Known · Benign             │
+     │ │  Too little data to         │  Known · Low-level signals  │
+     │ │  say anything               │  Known · No risk verdict    │
+     │ └─────────────────────────────┴─────────────────────────────┘
+   0 └───────────────────────────────┴──────────────────────────────▶ Knowledge
+     0                               4                            10
+```
+
+The lower-right quadrant splits three ways. *Benign* needs at least one explicit clean verdict and no single source at high risk. *Low-level signals* means sources did flag it, but too weakly to add up to high risk. *No risk verdict* means sources only have context. Neither of the last two is a clean bill of health.
 
 For CVEs the quadrants are worded as exploitation risk. Companies are not scored: their lookup only gathers information. Threat actors have no Risk score: their report shows Activity next to Knowledge. Weights and thresholds are tunable per source from the Admin page. The full formulas are in the [user guide](docs/user-guide.md).
 
