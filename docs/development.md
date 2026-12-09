@@ -41,7 +41,7 @@ The Vite dev server proxies `/api/*` to `http://localhost:8000` (see `frontend/v
 | `.env` (repo root) | `FRONTEND_PORT` / `BACKEND_PORT` for Docker Compose (defaults `8080` / `8000`). Not passed into any container. Template in `.env.example`. |
 | `backend/data/weights.json` | Verdict weights, thresholds and Knowledge saturation, written by the Admin page. No rebuild needed. |
 | `backend/data/history.db` | SQLite query history, created on first run. |
-| `backend/data/feeds/` | Last good download of the ransomware.live lists and the Tor exit list (gzip), so a restart doesn't wait out their 30-minute download limits (`CachedFeed(persist=…)` in `app/core/feeds.py`). Safe to delete. |
+| `backend/data/feeds/` | Last good download of the ransomware.live lists, the Tor exit list, the MISP galaxy threat actors and the SEC ticker list (gzip), so a restart doesn't wait out their 30-minute download limits (`CachedFeed(persist=…)` in `app/core/feeds.py`). Safe to delete. |
 | `backend/data/users.db` | Users, roles and sessions (see [admin.md § 0](admin.md#0-users-and-roles)). Created on first run with the initial admin. |
 | `backend/certs/` | MISP / OpenCTI mutual-TLS client certificates (see [sources.md](sources.md#misp-any-number-of-instances)). |
 
@@ -64,12 +64,19 @@ IntelChecker/
 │   │   │   ├── registry.py      # Engine capabilities (types supported, required key), dynamic instances
 │   │   │   ├── verdict.py       # Python mirror of verdictEngine.ts (POST /lookup)
 │   │   │   ├── weights.py       # Default weights/thresholds/saturation + Admin persistence
-│   │   │   ├── feeds.py         # Downloaded lists cached in memory (SSLBL, OpenPhish, ASN-DROP, CISA KEV)
+│   │   │   ├── feeds.py         # Downloaded lists cached in memory (SSLBL, OpenPhish, ASN-DROP, CISA KEV, ransomware.live, SEC tickers)
 │   │   │   ├── domains.py       # Hostname → registered domain (bundled Public Suffix List)
 │   │   │   ├── cve.py           # CVE id normalisation
+│   │   │   ├── company.py       # Company indicator format, name matching, /company/resolve
+│   │   │   ├── actor.py         # Threat actor candidates for /actor/resolve
+│   │   │   ├── sectors.py       # The landscape's 12 sectors (ransomware.live categories) + free-text classifier
+│   │   │   ├── industry.py      # NACE / NAF / UK SIC 2007 and US SIC codes → sectors
+│   │   │   ├── countries.py     # ISO country names and variants, offline (name ↔ code)
+│   │   │   ├── memo.py          # @shared: joins concurrent identical calls (landscape ↔ company cards)
 │   │   │   └── db.py            # SQLite query history
 │   │   └── services/            # One async httpx client per CTI source; misp.py and opencti.py
-│   │                            # serve N instances; opencti_queries.py holds the GraphQL documents
+│   │                            # serve N instances; opencti_queries.py holds the GraphQL documents;
+│   │                            # landscape.py computes the company's most likely actors
 │   ├── tests/
 │   │   ├── verdict_parity.py    # TypeScript ↔ Python verdict fuzz (Node ≥ 23)
 │   │   ├── opencti_schema_check.py  # Validates the OpenCTI queries against any release's schema
@@ -77,6 +84,9 @@ IntelChecker/
 │   │   ├── feeds_persist_check.py   # Downloaded lists saved to / restored from data/feeds/
 │   │   ├── company_unscored_check.py  # Companies get no verdict; old entries' scores are not returned
 │   │   ├── ransomwarelive_actor_check.py  # Group lookup by name, version and MITRE alias (offline)
+│   │   ├── kev_match_check.py   # Actor CVE ids crossed with CISA KEV (offline)
+│   │   ├── landscape_check.py   # Likely-actor ranking, company profile, presence countries (offline)
+│   │   ├── registries_check.py  # SEC EDGAR, Companies House, Annuaire: entity choice, codes → sectors (offline)
 │   │   └── fixtures/
 │   ├── certs/                   # mTLS client certs — gitignored, mounted
 │   ├── data/                    # history.db, users.db, weights.json, connectors.json — gitignored, mounted
@@ -88,15 +98,20 @@ IntelChecker/
 │   ├── src/
 │   │   ├── auth/                # AuthProvider, AuthGate, useAuth (role / permission checks)
 │   │   ├── components/results/  # Per-source cards, Summary, ScoreBadge, WeightBadge, modals
+│   │   ├── components/actor/    # ActorReport (threat actor summary, tables, Activity)
+│   │   ├── components/company/  # CompanyReport, LikelyActors, Timeline (expandable incidents)
 │   │   ├── components/admin/    # Connectors panel, connector tests
 │   │   ├── lib/api.ts           # apiFetch / apiJson: every backend call (detects expired sessions)
-│   │   ├── pages/               # Home · Results · History · HistoryDetail · Admin · Users · Connectors · Account · Docs
-│   │   ├── hooks/               # useVerdictWeights, useEngineToggles, useTheme, useFetchJson, useMitreAliases
+│   │   ├── lib/landscape.ts     # Landscape result merged with ransomware.live claims and RF links
+│   │   ├── pages/               # Home · Results · CompanySearch · CompanyReport · ActorSearch · History · HistoryDetail · Admin · Users · Connectors · Account · Docs
+│   │   ├── hooks/               # useVerdictWeights, useEngineToggles, useTheme, useFetchJson, useMitreAliases, useLookup, useSectorLabel
 │   │   ├── i18n/                # EN/ES: provider, useI18n, rich(), messages/<area>.ts, docs/{en,es}.ts
 │   │   ├── verdictEngine.ts     # Subscores, depth, Knowledge/Risk scores, quadrant
 │   │   ├── trajectory.ts        # Step-by-step replay for the matrix view
 │   │   ├── quadrants.ts         # Quadrant / outcome styles and labels (CVE wording included)
 │   │   ├── intelAggregates.ts   # Summary: families, actor relations, first/last seen, flagged-by
+│   │   ├── actorProfile.ts      # Threat actor report: identification, aliases, descriptions, fields
+│   │   ├── actorActivity.ts     # Threat actor Activity (active / recent / dormant)
 │   │   ├── summaryRegistry.ts   # Summary field extractors (GeoIP/ASN/ISP/Tor/ports, CVSS/KEV/EPSS)
 │   │   ├── registry.tsx         # Static engine registry (same order, labels and types as the backend)
 │   │   └── EnginesContext.tsx   # EnginesProvider: merges static engines with backend-discovered MISP / OpenCTI instances
