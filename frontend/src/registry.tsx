@@ -40,6 +40,9 @@ import RansomwareLiveCard from '@/components/results/RansomwareLiveCard'
 import HudsonRockCard from '@/components/results/HudsonRockCard'
 import HibpCard from '@/components/results/HibpCard'
 import GdeltCard from '@/components/results/GdeltCard'
+import SecEdgarCard from '@/components/results/SecEdgarCard'
+import CompaniesHouseCard from '@/components/results/CompaniesHouseCard'
+import AnnuaireCard from '@/components/results/AnnuaireCard'
 import LandscapeCard from '@/components/results/LandscapeCard'
 
 export type IndicatorType = 'ip' | 'domain' | 'url' | 'hash' | 'asn' | 'threat-actor' | 'cve' | 'company'
@@ -359,6 +362,27 @@ export const STATIC_ENGINES: EngineConfig[] = [
     supports: ['company'],
     component: GdeltCard as React.ComponentType<CardProps>,
     logo: '/logos/gdelt.png',
+  },
+  {
+    id: 'secedgar',
+    label: 'SEC EDGAR',
+    supports: ['company'],
+    component: SecEdgarCard as React.ComponentType<CardProps>,
+    logo: '/logos/secedgar.svg',
+  },
+  {
+    id: 'companieshouse',
+    label: 'Companies House (UK)',
+    supports: ['company'],
+    component: CompaniesHouseCard as React.ComponentType<CardProps>,
+    logo: '/logos/companieshouse.svg',
+  },
+  {
+    id: 'annuaire',
+    label: 'Annuaire des Entreprises (FR)',
+    supports: ['company'],
+    component: AnnuaireCard as React.ComponentType<CardProps>,
+    logo: '/logos/annuaire.svg',
   },
   {
     id: 'landscape',

@@ -21,8 +21,8 @@ _SECTORS: dict[str, tuple[str, str]] = {
     "Retail & E-Commerce": (r"retail|e-?commerce|supermarket|\bshops?\b|consumer goods", "Retail"),
     "Hospitality": (r"hospitality|hotel|touris|travel|restaurant|leisure|casino", "Hospitality"),
     "Agriculture and Food Production": (r"agricultur|\bfood|beverage|farming", "Agriculture"),
-    "Manufacturing": (r"manufactur|industr|automotive|chemical|steel|engineering|aerospace|machinery", "Manufacturing"),
-    "Professional Services": (r"consult|legal|law firm|accounting|professional service|real estate|construction|architect|business service", "Legal"),
+    "Manufacturing": (r"manufactur|industr|automotive|chemical|steel|engineering|aerospace|aircraft|shipbuild|machinery|construction", "Manufacturing"),
+    "Professional Services": (r"consult|legal|law firm|accounting|professional service|real estate|architect|business service", "Legal"),
 }
 _RE = {name: re.compile(pattern, re.I) for name, (pattern, _) in _SECTORS.items()}
 

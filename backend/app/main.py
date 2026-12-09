@@ -19,7 +19,7 @@ from app.services import (
     crowdsec, hashlookup, rdap, tranco, malpedia,
     spamhaus, openphish, yaraify, sslbl, circlpdns,
     nvd, cisakev, epss, opentip, vulncheckkev,
-    wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape,
+    wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape, secedgar, companieshouse, annuaire,
 )
 from app.core import company as company_core
 from app.core import actor as actor_core
@@ -90,6 +90,9 @@ _SERVICES = {
     "hudsonrock": hudsonrock,
     "hibp": hibp,
     "gdelt": gdelt,
+    "secedgar": secedgar,
+    "companieshouse": companieshouse,
+    "annuaire": annuaire,
     "landscape": landscape,
 }
 
@@ -524,12 +527,14 @@ async def company_resolve(q: str):
 
 
 # The company report's "most likely actors" for a sector / country the analyst picks
-# (the landscape source computes the same from Wikidata / GLEIF at lookup time).
+# (the landscape source computes the same from the registries, Wikidata and GLEIF at lookup time;
+# `presence`: comma-separated ISO codes of other countries where the company has entities).
 @app.get("/company/landscape", dependencies=[CanAnalyze])
-async def company_landscape(sector: str = "", country: str = "", country_name: str = ""):
+async def company_landscape(sector: str = "", country: str = "", presence: str = ""):
     if not sector and not country:
         raise auth.api_error(422, "InvalidIndicator", "Pick a sector or a country.")
-    return await landscape.compute(sector or None, country or None, country_name[:80] or None)
+    codes = [c.strip() for c in presence.split(",") if c.strip()][:20]
+    return await landscape.compute(sector or None, country or None, codes)
 
 
 @app.get("/actor/resolve", dependencies=[CanAnalyze])

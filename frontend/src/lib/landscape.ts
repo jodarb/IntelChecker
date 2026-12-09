@@ -22,7 +22,11 @@ export interface LandscapeProfile {
   country: string | null
   country_name?: string | null
   country_source?: string | null
+  /** Other countries where the company has entities (subsidiaries, offices), with their sources */
+  presence?: LandscapePresence[]
 }
+
+export interface LandscapePresence { code: string; name?: string | null; sources: string[]; subsidiaries?: number | null }
 
 export interface LandscapeGroup {
   group: string
@@ -31,12 +35,21 @@ export interface LandscapeGroup {
   sector_country: number
   sector: number
   country: number
+  /** Victims in the sector in the company's other countries (presence) — missing in older lookups */
+  sector_presence?: number
+  presence_countries?: string[]
   claims_90d: number
   last_claim: string | null
   active: boolean
 }
 
-export interface LandscapeEvidence { source: string; sector: boolean; country: boolean }
+export interface LandscapeEvidence {
+  source: string
+  sector: boolean
+  country: boolean
+  /** The company's other countries the source names with the sector — missing in older lookups */
+  presence?: string[]
+}
 
 export interface LandscapeActor {
   name: string

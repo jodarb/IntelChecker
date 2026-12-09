@@ -37,6 +37,7 @@ ENGINE_IDS = [
     "greynoise", "hybridanalysis", "safebrowsing", "tweetfeed", "crowdsec", "hashlookup", "rdap", "tranco",
     "malpedia", "spamhaus", "openphish", "sslbl", "yaraify", "circlpdns", "nvd", "cisakev", "epss", "opentip", "vulncheckkev",
     "wikidata", "gleif", "ransomwarelive", "hudsonrock", "hibp", "gdelt", "landscape",
+    "secedgar", "companieshouse", "annuaire",
     "misp_1", "misp_2", "opencti_1", "opencti_2",
 ]
 ERROR_CODES = ["NotFound", "MissingApiKey", "RateLimitExceeded", "Timeout", "NetworkError",
@@ -167,7 +168,7 @@ def payload(r: random.Random, engine: str):
     if engine == "wikidata":
         return obj(found=m(r.choice([True, False, 1])), exact=m(r.choice([True, False, 1, "true"])),
                    sectors=m(r.choice([[], ["airline"], "airline"])), countries=m(r.choice([[], ["Spain"], {}])))
-    if engine == "gleif":
+    if engine in ("gleif", "secedgar", "companieshouse", "annuaire"):
         return obj(found=m(r.choice([True, False, 1, ""])), exact=m(r.choice([True, False, 1])))
     if engine == "ransomwarelive":
         return obj(listed=m(r.choice([True, False, 1, "true"])), days_since_last=m(r.choice(days)),

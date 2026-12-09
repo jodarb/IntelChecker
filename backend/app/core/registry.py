@@ -55,6 +55,9 @@ STATIC_ENGINES: dict[str, dict] = {
     "hudsonrock":     _engine("Hudson Rock (infostealers)", ["company"], None),
     "hibp":           _engine("Have I Been Pwned", ["company"], None),
     "gdelt":          _engine("GDELT (news)", ["company"], None),
+    "secedgar":       _engine("SEC EDGAR", ["company"], "SEC_EDGAR_USER_AGENT"),
+    "companieshouse": _engine("Companies House (UK)", ["company"], "COMPANIES_HOUSE_API_KEY"),
+    "annuaire":       _engine("Annuaire des Entreprises (FR)", ["company"], None),
     "landscape":      _engine("Threat landscape", ["company"], None),
 }
 

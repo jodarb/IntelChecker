@@ -68,6 +68,11 @@ function GroupRow({ g }: { g: LikelyGroup }) {
           {g.claimed && <Reason strong title="ransomware.live">{t('ls.r.claimed', { n: g.claimed.count })}</Reason>}
           {g.rfLinked && <Reason strong title="Recorded Future">{t('ls.r.rf')}</Reason>}
           {!!g.sector_country && <Reason title="ransomware.live">{tn('ls.r.sectorCountry', g.sector_country)}</Reason>}
+          {!!g.sector_presence && (
+            <Reason title="ransomware.live">
+              {tn('ls.r.sectorPresence', g.sector_presence, { list: (g.presence_countries ?? []).map(c => countryName(c, locale)).join(', ') })}
+            </Reason>
+          )}
         </div>
         {context.length > 0 && <span className="text-xs text-muted-foreground" title="ransomware.live">{context.join(' · ')}</span>}
       </div>
@@ -94,7 +99,9 @@ function ActorRow({ a }: { a: LikelyActor }) {
           {a.rfLinked && <Reason strong title="Recorded Future">{t('ls.r.rf')}</Reason>}
           {(a.evidence ?? []).map(e => (
             <Reason key={e.source}>
-              {t(e.sector && e.country ? 'ls.r.both' : e.sector ? 'ls.r.sectorOnly' : 'ls.r.countryOnly', { source: e.source })}
+              {e.sector && !e.country && e.presence?.length
+                ? t('ls.r.sectorPresenceSrc', { source: e.source, list: e.presence.map(c => countryName(c, locale)).join(', ') })
+                : t(e.sector && e.country ? 'ls.r.both' : e.sector ? 'ls.r.sectorOnly' : 'ls.r.countryOnly', { source: e.source })}
             </Reason>
           ))}
         </div>
@@ -149,7 +156,7 @@ function englishName(code: string): string {
 }
 
 export default function LikelyActors({ results }: { results: Record<string, QueryResult> }) {
-  const { t, locale } = useI18n()
+  const { t, tn, locale } = useI18n()
   const sectorLabel = useSectorLabel()
   const canAnalyze = useAuth().can('analyze')
   const countries = useCountries(locale)
@@ -178,9 +185,11 @@ export default function LikelyActors({ results }: { results: Record<string, Quer
     setBusy(true)
     setFailed(false)
     try {
-      const q = new URLSearchParams({ sector, country, country_name: country ? englishName(country) : '' })
+      // The company's other countries are facts about it, not a choice: they stay.
+      const presence = (profile?.presence ?? []).filter(p => p.code !== country)
+      const q = new URLSearchParams({ sector, country, presence: presence.map(p => p.code).join(',') })
       const res = await apiJson<LandscapeResponse>(`/company/landscape?${q}`)
-      setManual({ ...res, profile: { sector: sector || null, country: country || null, country_name: country ? englishName(country) : null } })
+      setManual({ ...res, profile: { sector: sector || null, country: country || null, country_name: country ? englishName(country) : null, presence } })
       setEditing(false)
     } catch {
       setFailed(true)
@@ -196,18 +205,34 @@ export default function LikelyActors({ results }: { results: Record<string, Quer
   const sel = 'rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground'
   const btn = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border text-xs font-medium hover:bg-muted/60 transition-colors'
   const source = (s?: string | null, raw?: string | null) => (s ? (raw ? t('ls.fromRaw', { source: s, raw }) : t('ls.from', { source: s })) : '')
+  const presenceTitle = (p: { sources: string[]; subsidiaries?: number | null }) =>
+    [t('ls.from', { source: p.sources.join(', ') }), p.subsidiaries ? tn('ls.subsidiaries', p.subsidiaries) : ''].filter(Boolean).join(' · ')
 
   return (
     <Box>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <span>
           <span className="text-xs uppercase tracking-wide text-muted-foreground mr-1.5">{t('ls.sector')}</span>
-          <span className="font-medium text-foreground" title={source(profile?.sector_source, profile?.sector_from)}>{sectorLabel(profile?.sector)}</span>
+          <span className="font-medium text-foreground">{sectorLabel(profile?.sector)}</span>
+          {profile?.sector_source && !manual && (
+            <span className="ml-1.5 text-xs text-muted-foreground">{source(profile.sector_source, profile.sector_from)}</span>
+          )}
         </span>
         <span>
           <span className="text-xs uppercase tracking-wide text-muted-foreground mr-1.5">{t('ls.country')}</span>
-          <span className="font-medium text-foreground" title={source(profile?.country_source)}>{profile?.country ? countryName(profile.country, locale) : t('ls.unknown')}</span>
+          <span className="font-medium text-foreground">{profile?.country ? countryName(profile.country, locale) : t('ls.unknown')}</span>
+          {profile?.country_source && !manual && <span className="ml-1.5 text-xs text-muted-foreground">{source(profile.country_source)}</span>}
         </span>
+        {!!profile?.presence?.length && (
+          <span>
+            <span className="text-xs uppercase tracking-wide text-muted-foreground mr-1.5">{t('ls.presence')}</span>
+            {profile.presence.map((p, i) => (
+              <span key={p.code} className="text-foreground" title={presenceTitle(p)}>
+                {i > 0 && ', '}{countryName(p.code, locale)}
+              </span>
+            ))}
+          </span>
+        )}
         {canAnalyze && !editing && (r.data != null || savedError) && (
           <button type="button" onClick={startEdit} className={btn}><SlidersHorizontal className="h-3.5 w-3.5" />{t('ls.change')}</button>
         )}

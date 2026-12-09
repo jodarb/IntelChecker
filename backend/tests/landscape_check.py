@@ -80,7 +80,7 @@ class AptTest(unittest.TestCase):
                   {"name": "Quiet", "aliases": [], "url": None, "description": "Targets the US."}]
         with mock.patch.object(mitreattack, "groups", mock.AsyncMock(return_value=groups)), \
              mock.patch.object(landscape.connectors, "instances", return_value=[]):
-            r = asyncio.run(landscape._apt("Healthcare", "ES", "Spain"))
+            r = asyncio.run(landscape._apt("Healthcare", "ES"))
         self.assertEqual(r["consulted"], ["MISP Galaxy", "MITRE ATT&CK"])
         [x] = r["actors"]
         self.assertEqual((x["name"], x["tier"], x["score"], x["origin"]), ("APT-X", "high", 6, "RU"))
@@ -88,7 +88,7 @@ class AptTest(unittest.TestCase):
         self.assertEqual(x["link"], "https://attack.mitre.org/groups/G9")
 
     def test_us_is_case_sensitive(self):
-        rx = landscape._country_rx(landscape._country_names("US", "United States of America"))
+        rx = landscape._country_rx(landscape.countries.names("US"))
         self.assertTrue(rx.search("victims in the US and Canada"))
         self.assertFalse(rx.search("lets us in"))
 
@@ -97,10 +97,73 @@ class ProfileTest(unittest.TestCase):
     def test_from_wikidata_then_gleif(self):
         wd = {"found": True, "sectors": [], "types": [{"name": "airline"}],
               "presence": [{"country": "Chile", "code": "CL", "via": ["subsidiary"]}, {"country": "Spain", "code": "ES", "via": ["headquarters"]}]}
-        p = landscape._profile(wd, {})
+        p = landscape._profile({"wikidata": wd})
         self.assertEqual((p["sector"], p["sector_from"], p["country"], p["country_name"]), ("Transportation", "airline", "ES", "Spain"))
-        p = landscape._profile({"found": False}, {"found": True, "legal_address": {"country": "US"}})
-        self.assertEqual((p["sector"], p["country"], p["country_name"], p["country_source"]), (None, "US", "United States", "GLEIF"))
+        self.assertEqual([(x["code"], x["sources"]) for x in p["presence"]], [("CL", ["Wikidata"])])
+        p = landscape._profile({"wikidata": {"found": False}, "gleif": {"found": True, "legal_address": {"country": "ES"}}})
+        self.assertEqual((p["sector"], p["country"], p["country_name"], p["country_source"]), (None, "ES", "Spain", "GLEIF"))
+
+    def test_broader_industry_is_the_last_resort(self):
+        wd = {"found": True, "industries": [], "sectors": [], "types": [{"name": "joint-stock company"}],
+              "industry_broader": ["financial institution"], "presence": []}
+        p = landscape._profile({"wikidata": wd})
+        self.assertEqual((p["sector"], p["sector_from"]), ("Financial Services", "financial institution"))
+
+    def test_registry_of_the_home_country_wins_the_sector(self):
+        wd = {"found": True, "industries": [{"name": "aerospace industry"}], "sectors": ["aerospace industry"], "types": [],
+              "presence": [{"code": "FR", "via": ["headquarters"]}, {"code": "DE", "via": ["subsidiary"]}]}
+        fr = {"found": True, "exact": True, "status": "active", "naf": "26.51A", "naf_label": "Manufacture of computer, electronic and optical products",
+              "sector": "Technology", "category": "GE", "country": "FR"}
+        ch = {"found": True, "exact": True, "status": "active", "company_type": "ltd", "sector": "Professional Services",
+              "activities": [{"code": "70100", "label": "x", "sector": "Professional Services"}], "country": "GB"}
+        p = landscape._profile({"wikidata": wd, "annuaire": fr, "companieshouse": ch})
+        self.assertEqual((p["sector"], p["sector_source"]), ("Technology", "Annuaire des Entreprises"))
+        self.assertTrue(p["sector_from"].startswith("NAF 26.51A"))
+        # The UK namesake adds no presence: nothing else places the company in the UK.
+        self.assertEqual([x["code"] for x in p["presence"]], ["DE"])
+
+    def test_a_small_namesake_never_sets_the_country(self):
+        fr = {"found": True, "exact": True, "status": "active", "naf": "81.10Z", "sector": "Professional Services",
+              "category": "PME", "country": "FR"}
+        p = landscape._profile({"wikidata": {"found": False}, "annuaire": fr})
+        self.assertEqual((p["country"], p["sector"]), (None, None))
+        p = landscape._profile({"wikidata": {"found": False}, "annuaire": {**fr, "category": "GE"}})
+        self.assertEqual((p["country"], p["sector"], p["country_source"]), ("FR", "Professional Services", "Annuaire des Entreprises"))
+
+    def test_sec_and_gleif_presence_with_counts(self):
+        sec = {"found": True, "exact": True, "sic": "3571", "sic_description": "Electronic Computers", "sector": "Technology",
+               "hq_country": "US", "subsidiaries": {"form": "10-K", "filed": "2026-11-01", "document": None,
+                                                    "countries": {"IE": 3, "US": 9, "JP": 1}}}
+        gl = {"found": True, "legal_address": {"country": "US"}, "children_countries": {"IE": 2, "GB": 1}}
+        p = landscape._profile({"gleif": gl, "secedgar": sec, "opencti:Lab": {"found": True, "sectors": [], "countries": ["JP"]}})
+        self.assertEqual((p["country"], p["sector"], p["sector_source"]), ("US", "Technology", "SEC EDGAR"))
+        self.assertEqual([(x["code"], x["sources"], x["subsidiaries"]) for x in p["presence"]],
+                         [("IE", ["GLEIF", "SEC EDGAR"], 3), ("JP", ["SEC EDGAR", "Lab"], 1), ("GB", ["GLEIF"], 1)])
+
+
+class PresenceTest(unittest.TestCase):
+    def test_ransomware_counts_the_sector_in_presence_countries(self):
+        load(ransomwarelive._feed, [
+            *[victim("alpha", "Healthcare", "DE", d) for d in (5, 6)],      # sector + presence country
+            victim("alpha", "Technology", "DE", 7),                          # presence country, other sector: no
+            victim("beta", "Healthcare", "IT", 5),                           # sector, unrelated country: no
+        ])
+        r = asyncio.run(landscape._ransomware("Healthcare", "ES", ["DE"]))
+        [a] = r["groups"]
+        self.assertEqual((a["group"], a["sector_presence"], a["presence_countries"], a["score"]), ("alpha", 2, ["DE"], 2))
+
+    def test_apt_presence_counts_only_with_the_sector(self):
+        load(landscape._galaxy, [
+            {"name": "APT-P", "aliases": [], "origin": "CN", "victims": ["Germany"], "targets": ["Health"]},
+            {"name": "APT-Q", "aliases": [], "origin": "RU", "victims": ["Germany"], "targets": ["Energy"]},
+        ])
+        with mock.patch.object(mitreattack, "groups", mock.AsyncMock(return_value=[])), \
+             mock.patch.object(landscape.connectors, "instances", return_value=[]):
+            r = asyncio.run(landscape._apt("Healthcare", "ES", ["DE"]))
+        by = {a["name"]: a for a in r["actors"]}
+        self.assertEqual(by["APT-P"]["score"], 2)                 # sector + a presence country
+        self.assertEqual(by["APT-P"]["evidence"][0]["presence"], ["DE"])
+        self.assertNotIn("APT-Q", by)                             # presence country alone: nothing
 
 
 if __name__ == "__main__":

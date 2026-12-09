@@ -191,13 +191,45 @@ query IcActorContext($id: String!) {
 
 # Company threat landscape: the sector and country entities by name, then the intrusion
 # sets / threat actor groups with a "targets" relationship to them.
+# Every country entity (≈250): the landscape matches the company's headquarters and
+# presence countries against them by name, so one document serves any number of them.
 TARGET_ENTITIES = """
-query IcTargetEntities($sector: String, $country: String) {
+query IcTargetEntities($sector: String) {
   sectors: stixDomainObjects(types: ["Sector"], search: $sector, first: 10) {
     edges { node { id ... on Sector { name } } }
   }
-  countries: stixDomainObjects(types: ["Country"], search: $country, first: 5) {
-    edges { node { id ... on Country { name } } }
+  countries: stixDomainObjects(types: ["Country"], first: 400) {
+    edges { node { id ... on Country { name x_opencti_aliases } } }
+  }
+}
+"""
+
+# The company as an Organization entity: the sectors it is part of and where it is
+# located (country, region or city), to place it for the threat landscape.
+ORGANIZATION = """
+query IcOrganization($search: String) {
+  organizations(search: $search, first: 10) {
+    edges {
+      node {
+        id
+        name
+        x_opencti_aliases
+        x_opencti_organization_type
+        sectors { edges { node { name } } }
+        stixCoreRelationships(relationship_type: "located-at", first: 50) {
+          edges {
+            node {
+              to {
+                ... on BasicObject { entity_type }
+                ... on Country { name }
+                ... on City { name country { name } }
+                ... on Region { name }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
 """
@@ -231,4 +263,5 @@ ALL = {
     "actor_context": ACTOR_CONTEXT,
     "target_entities": TARGET_ENTITIES,
     "targeted_by": TARGETED_BY,
+    "organization": ORGANIZATION,
 }

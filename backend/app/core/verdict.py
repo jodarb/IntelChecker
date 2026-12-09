@@ -825,6 +825,13 @@ def _gleif_depth(d: Any) -> float:
     return 1 if _get(d, "exact") is True else 0.5
 
 
+def _registry_depth(d: Any) -> float:
+    # SEC EDGAR / Companies House / Annuaire des Entreprises: the named company → full; found by the domain's label → basic.
+    if not _truthy(_get(d, "found")):
+        return 0
+    return 1 if _get(d, "exact") is True else 0.5
+
+
 def _ransomwarelive_depth(d: Any) -> float:
     if _get(d, "kind") == "group":
         if _get(d, "found") is not True:
@@ -901,6 +908,9 @@ _DEPTH_FNS = {
     "vulncheckkev": _vulncheck_kev_depth,
     "wikidata": _wikidata_depth,
     "gleif": _gleif_depth,
+    "secedgar": _registry_depth,
+    "companieshouse": _registry_depth,
+    "annuaire": _registry_depth,
     "ransomwarelive": _ransomwarelive_depth,
     "hudsonrock": _hudsonrock_depth,
     "hibp": _hibp_depth,

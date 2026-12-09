@@ -31,8 +31,11 @@ _log = logging.getLogger(__name__)
 class CachedFeed:
     def __init__(self, name: str, url: str, ttl: int, parse: Callable[[str], Any],
                  count: Callable[[Any], int] = len, timeout: float = 30, retry_after: float = 0,
-                 persist: str | None = None, rate_limit_status: tuple[int, ...] = (429,)):
+                 persist: str | None = None, rate_limit_status: tuple[int, ...] = (429,),
+                 headers: Callable[[], dict] | None = None):
         self.name, self.url, self.ttl, self._parse, self._count = name, url, ttl, parse, count
+        # Extra request headers, read at download time (SEC EDGAR wants the operator's contact).
+        self._headers = headers
         self.timeout, self.retry_after = timeout, retry_after
         self._path = _DIR / f"{persist}.gz" if persist else None
         self._disk_checked = False
@@ -79,7 +82,8 @@ class CachedFeed:
 
     async def _refresh(self) -> dict | None:
         try:
-            async with httpx.AsyncClient(timeout=self.timeout, headers=_HEADERS, follow_redirects=True) as client:
+            headers = {**_HEADERS, **(self._headers() if self._headers else {})}
+            async with httpx.AsyncClient(timeout=self.timeout, headers=headers, follow_redirects=True) as client:
                 r = await client.get(self.url)
         except httpx.TimeoutException:
             return {"code": "Timeout", "message": f"Downloading the {self.name} list timed out."}

@@ -26,6 +26,15 @@ export default function LandscapeCard({ loading, error, data, score = null, weig
     <SourceCard title="Threat landscape" loading={loading} error={error} data={data} score={score} weight={weight}
       hasResult={groups.length + actors.length > 0}>
       <Note>{t('ls.card.profile', { sector: sectorLabel(p?.sector), country: p?.country ? countryName(p.country, locale) : t('ls.unknown') })}</Note>
+      {(p?.sector_source || p?.country_source) && (
+        <p className="text-xs text-muted-foreground">
+          {[p?.sector_source && t('ls.card.sectorFrom', { source: p.sector_source + (p.sector_from ? ` · ${p.sector_from}` : '') }),
+            p?.country_source && t('ls.card.countryFrom', { source: p.country_source })].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      {!!p?.presence?.length && (
+        <p className="text-xs text-muted-foreground">{t('ls.card.presence', { list: p.presence.map(x => countryName(x.code, locale)).join(', ') })}</p>
+      )}
       {data?.found === false && <Note>{t('ls.noProfile')}</Note>}
       {data?.found && (
         <>

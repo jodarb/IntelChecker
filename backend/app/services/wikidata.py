@@ -13,11 +13,12 @@ Context only: no risk verdict.
 """
 import httpx
 
-from app.core import company
+from app.core import company, memo
 from app.core.company import wb_claims, wb_entities, wb_text, wb_values
 
 _SOURCE = "Wikidata"
 _MAX_SUBSIDIARIES = 50
+_MAX_BROADER = 20
 
 # property → field (item-valued). Labels as Wikidata has them, English first.
 _ITEM_PROPS = {
@@ -57,6 +58,7 @@ def _tickers(e: dict) -> list[str]:
     return out[:5]
 
 
+@memo.shared
 async def lookup(indicator: str) -> dict:
     parsed = company.parse(indicator)
     async with httpx.AsyncClient(timeout=30) as client:
@@ -73,7 +75,11 @@ async def lookup(indicator: str) -> dict:
             refs = await wb_entities(client, [i for v in ids.values() for i in v], props="labels|claims", reference=True)
             located = ids["headquarters"] + ids["subsidiaries"]
             place_country = {i: (wb_values(refs.get(i), "P17") or [None])[0] for i in located}
-            wanted = [c for c in [*ids["countries"], *place_country.values()] if c and c not in refs]
+            # What each industry / type is a subclass of ("low-cost airline" → "airline"):
+            # a broader name to classify the sector by when the specific one says nothing.
+            broader = list(dict.fromkeys(b for i in ids["industries"] + ids["types"]
+                                         for b in wb_values(refs.get(i), "P279") if isinstance(b, str)))[:_MAX_BROADER]
+            wanted = [c for c in [*ids["countries"], *place_country.values(), *broader] if c and c not in refs]
             countries = await wb_entities(client, wanted, props="labels|claims", reference=True)
             countries.update(refs)
         except httpx.HTTPStatusError as err:
@@ -126,6 +132,7 @@ async def lookup(indicator: str) -> dict:
         "official_names": [v for v in wb_values(e, "P1448") if isinstance(v, str)][:3],
         **lists,
         "sectors": [x["name"] for x in (lists["industries"] or lists["types"])],
+        "industry_broader": [n for n in dict.fromkeys(label(b) for b in broader) if n],
         "countries": [x["name"] for x in lists["countries"]],
         "presence": sorted(
             ({"country": c, "code": p["code"], "via": sorted(p["via"])} for c, p in presence.items()),

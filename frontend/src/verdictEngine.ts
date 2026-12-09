@@ -993,6 +993,14 @@ function gleifDepth(raw: unknown): Depth {
   return d?.exact === true ? 1 : 0.5
 }
 
+// SEC EDGAR / Companies House / Annuaire des Entreprises: the named company → full;
+// found by the domain's label only → basic.
+function registryDepth(raw: unknown): Depth {
+  const d = raw as FlagResponse | null | undefined
+  if (!d?.found) return 0
+  return d?.exact === true ? 1 : 0.5
+}
+
 function ransomwareLiveDepth(raw: unknown): Depth {
   const d = raw as CompanyExposureResponse | null | undefined
   // Threat actor: a ransomware group profile, rich when it has claimed victims.
@@ -1074,6 +1082,9 @@ const DEPTH_FNS: Record<string, (data: unknown) => Depth> = {
   vulncheckkev: vulncheckKevDepth,
   wikidata: wikidataDepth,
   gleif: gleifDepth,
+  secedgar: registryDepth,
+  companieshouse: registryDepth,
+  annuaire: registryDepth,
   ransomwarelive: ransomwareLiveDepth,
   hudsonrock: hudsonRockDepth,
   hibp: hibpDepth,

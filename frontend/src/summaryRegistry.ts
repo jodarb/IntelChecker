@@ -109,6 +109,28 @@ export const SUMMARY_REGISTRY: Record<string, Partial<Record<IndicatorType, Summ
       { field: 'legalEntity', extract: (d) => (asGleif(d)?.found ? asGleif(d)?.lei ?? null : null) },
     ],
   },
+  // National registries: the official activity code.
+  secedgar: {
+    company: [
+      { field: 'sector', extract: (d) => (at(d, 'found') === true && val(at(d, 'sic')) ? `SIC ${val(at(d, 'sic'))}${text(at(d, 'sic_description')) ? ` · ${text(at(d, 'sic_description'))}` : ''}` : null) },
+      { field: 'hqCountry', extract: (d) => (at(d, 'found') === true ? val(at(d, 'hq_country')) : null) },
+    ],
+  },
+  companieshouse: {
+    company: [{
+      field: 'sector',
+      extract: (d) => {
+        const a = at(d, 'found') === true ? at(d, 'activities', 0) : null
+        return val(at(a, 'code')) ? `SIC ${val(at(a, 'code'))}${text(at(a, 'label')) ? ` · ${text(at(a, 'label'))}` : ''}` : null
+      },
+    }],
+  },
+  annuaire: {
+    company: [{
+      field: 'sector',
+      extract: (d) => (at(d, 'found') === true && val(at(d, 'naf')) ? `NAF ${val(at(d, 'naf'))}${text(at(d, 'naf_label')) ? ` · ${text(at(d, 'naf_label'))}` : ''}` : null),
+    }],
+  },
   ransomwarelive: {
     company: [{
       field: 'ransomware',

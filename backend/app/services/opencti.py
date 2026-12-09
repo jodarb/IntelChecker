@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from app.core import config, connectors
+from app.core import company, config, connectors, countries
 from app.core.cve import normalize_cve
 from app.services import opencti_queries as Q
 
@@ -318,10 +318,8 @@ class OpenCTIEngine:
         out.update(self._context(await self._query(client, Q.ACTOR_CONTEXT, {"id": match["id"]}), match["id"], 300))
         return out
 
-    async def targeting(self, sector_term: str | None, sector_rx, country_name: str | None) -> dict:
-        """Company threat landscape: intrusion sets / threat actor groups this instance
-        says target the sector or the country. {"actors": [{name, aliases, sector,
-        country}]} or {"error": …}. `sector_rx(name)` tells which sector entities count."""
+    async def _graphql(self, run):
+        """Runs `run(client)` against the instance, mapping failures to {"error": …}."""
         if not self._url or not self._inst["key"]:
             return {"error": {"code": "MissingApiKey", "message": f"{self._name} is not fully configured."}}
         cert = self._client_cert()
@@ -331,15 +329,7 @@ class OpenCTIEngine:
         try:
             async with httpx.AsyncClient(timeout=_TIMEOUT, verify=self._inst["verify_ssl"], cert=cert,
                                          headers=headers) as client:
-                found = await self._query(client, Q.TARGET_ENTITIES, {"sector": sector_term or "", "country": country_name or ""})
-                sector_ids = {n.get("id") for n in _edges(found.get("sectors"))
-                              if sector_term and isinstance(n.get("name"), str) and sector_rx(n["name"])}
-                country_ids = {n.get("id") for n in _edges(found.get("countries"))
-                               if country_name and str(n.get("name") or "").casefold() == country_name.casefold()}
-                ids = [i for i in sector_ids | country_ids if i]
-                if not ids:
-                    return {"actors": []}
-                rels = await self._query(client, Q.TARGETED_BY, {"ids": ids})
+                return await run(client)
         except _GraphQLError as e:
             return {"error": e.error}
         except httpx.TimeoutException:
@@ -348,22 +338,70 @@ class OpenCTIEngine:
             return {"error": {"code": "SSLError", "message": f"TLS error connecting to {self._name}: {e.reason or e}."}}
         except httpx.RequestError:
             return {"error": {"code": "NetworkError", "message": f"Could not reach {self._name}."}}
-        actors: dict[str, dict] = {}
-        for rel in _edges(rels.get("stixCoreRelationships")):
-            src = rel.get("from") or {}
-            name = (src.get("representative") or {}).get("main")
-            if not isinstance(name, str) or not name.strip():
-                continue
-            a = actors.setdefault(src.get("id") or name, {
-                "name": name.strip(), "sector": False, "country": False,
-                "aliases": [x for x in src.get("aliases") or [] if isinstance(x, str)][:10],
-                "link": self._link(src.get("id")),
-            })
-            if rel.get("toId") in sector_ids:
-                a["sector"] = True
-            if rel.get("toId") in country_ids:
-                a["country"] = True
-        return {"actors": list(actors.values())}
+
+    async def targeting(self, sector_term: str | None, sector_rx, country_codes: list[str]) -> dict:
+        """Company threat landscape: intrusion sets / threat actor groups this instance
+        says target the sector or one of the countries (ISO codes, headquarters first).
+        {"actors": [{name, aliases, sector, countries: [codes]}]} or {"error": …}.
+        `sector_rx(name)` tells which sector entities count."""
+        wanted = [c for c in country_codes if c]
+
+        async def run(client):
+            found = await self._query(client, Q.TARGET_ENTITIES, {"sector": sector_term or ""})
+            sector_ids = {n.get("id") for n in _edges(found.get("sectors"))
+                          if sector_term and isinstance(n.get("name"), str) and sector_rx(n["name"])}
+            country_of: dict[str, str] = {}
+            for n in _edges(found.get("countries")):
+                code = next((c for c in (countries.code(x) for x in [n.get("name"), *(n.get("x_opencti_aliases") or [])]
+                                         if isinstance(x, str)) if c), None)
+                if code in wanted and n.get("id"):
+                    country_of[n["id"]] = code
+            ids = [i for i in sector_ids | set(country_of) if i]
+            if not ids:
+                return {"actors": []}
+            rels = await self._query(client, Q.TARGETED_BY, {"ids": ids})
+            actors: dict[str, dict] = {}
+            for rel in _edges(rels.get("stixCoreRelationships")):
+                src = rel.get("from") or {}
+                name = (src.get("representative") or {}).get("main")
+                if not isinstance(name, str) or not name.strip():
+                    continue
+                a = actors.setdefault(src.get("id") or name, {
+                    "name": name.strip(), "sector": False, "countries": [],
+                    "aliases": [x for x in src.get("aliases") or [] if isinstance(x, str)][:10],
+                    "link": self._link(src.get("id")),
+                })
+                if rel.get("toId") in sector_ids:
+                    a["sector"] = True
+                if (c := country_of.get(rel.get("toId"))) and c not in a["countries"]:
+                    a["countries"].append(c)
+            return {"actors": list(actors.values())}
+
+        return await self._graphql(run)
+
+    async def organization(self, name: str) -> dict:
+        """The company as an Organization entity, by exact name or alias (legal form
+        ignored): {"found", "name", "sectors": [names], "countries": [ISO codes],
+        "link"} or {"error": …}."""
+        async def run(client):
+            data = await self._query(client, Q.ORGANIZATION, {"search": name})
+            for n in _edges(data.get("organizations")):
+                names = [n.get("name"), *(n.get("x_opencti_aliases") or [])]
+                if not any(company.same_company(x, name) for x in names if isinstance(x, str)):
+                    continue
+                found: list[str] = []
+                for rel in _edges(n.get("stixCoreRelationships")):
+                    to = rel.get("to") or {}
+                    code = countries.code(to.get("name")) if to.get("entity_type") == "Country" else \
+                        countries.code((to.get("country") or {}).get("name")) if to.get("entity_type") == "City" else None
+                    if code and code not in found:
+                        found.append(code)
+                return {"found": True, "name": n.get("name"), "type": n.get("x_opencti_organization_type"),
+                        "sectors": [s.get("name") for s in _edges(n.get("sectors")) if isinstance(s.get("name"), str)],
+                        "countries": found, "link": self._link(n.get("id"))}
+            return {"found": False}
+
+        return await self._graphql(run)
 
     async def dispatch(self, indicator: str, type: str) -> dict:
         if type not in SUPPORTED_TYPES:

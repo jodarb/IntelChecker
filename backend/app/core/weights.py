@@ -62,6 +62,9 @@ DEFAULT_ENGINE_WEIGHTS: dict[str, dict] = {
     "hudsonrock":     {"risk": 7,  "knowledge": 5},
     "hibp":           {"risk": 5,  "knowledge": 3},
     "gdelt":          {"risk": 0,  "knowledge": 3},
+    "secedgar":       {"risk": 0,  "knowledge": 3},
+    "companieshouse": {"risk": 0,  "knowledge": 3},
+    "annuaire":       {"risk": 0,  "knowledge": 3},
     "landscape":      {"risk": 0,  "knowledge": 2},
 }
 

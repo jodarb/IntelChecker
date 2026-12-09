@@ -67,7 +67,7 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | 🏢 **Your own intel** | Any number of **MISP** and **OpenCTI** instances (partners, ISACs, internal), with TLS / mTLS, added at runtime from the UI |
 | 🐞 **Vulnerabilities** | CVE lookups across NVD, CISA KEV, VulnCheck KEV, EPSS, OTX and OpenCTI: severity, exploitation probability, known exploitation, public exploits |
 | 🎭 **Threat actors** | Its own search tab: candidates even for misspelled names (`Gentleman` → *The Gentlemen*), then a Summary — name, aliases, the main description, activity (active / recent / dormant) and Knowledge, type, MITRE code, country, sites, active since, lineage, victims, most targeted sectors and countries — and exportable tables of TTPs, arsenal, CVEs, IOCs, reports and victims, built from whichever actor sources are deployed, every value with its source |
-| 🏭 **Companies** | Its own search tab and report. Pick the company from Wikidata candidates, then get sector, countries and subsidiaries (Wikidata, GLEIF), ransomware leak-site claims (dark web), infostealer infections of employees, public breaches and recent incident news (all keyless), plus the threats Recorded Future ties to it when configured. Risk / knowledge scores are not shown for companies for now |
+| 🏭 **Companies** | Its own search tab and report. Pick the company from Wikidata candidates, then get sector, countries and subsidiaries (Wikidata, GLEIF, the US / UK / French company registers), ransomware leak-site claims (dark web), infostealer infections of employees, public breaches and recent incident news (all keyless), plus the threats Recorded Future ties to it when configured. Risk / knowledge scores are not shown for companies for now |
 | 🔌 **API** | `POST /lookup` with per-user tokens: every source plus the same verdict in one call, logged in History, ready for SOAR / scripts |
 | 🔐 **Access control** | Sign-in required; Admin · Analyst · Reader roles; server-side sessions; keys managed and tested from the **Connectors** page |
 | 🕓 **History** | Every lookup is stored with a frozen snapshot of every source's answer; recurring indicators are flagged |
@@ -85,7 +85,7 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | **Infrastructure context** | Shodan · IPinfo · RIPEstat · Tor exit nodes · RDAP · Tranco · CIRCL Passive DNS · CIRCL hashlookup |
 | **Threat actors** | MITRE ATT&CK · Malpedia · Recorded Future · OTX · OpenCTI · ransomware.live |
 | **Vulnerabilities** | NVD · CISA KEV · VulnCheck KEV · EPSS · OTX · OpenCTI |
-| **Companies** | Wikidata · GLEIF · ransomware.live · Hudson Rock · Have I Been Pwned · GDELT · Recorded Future |
+| **Companies** | Wikidata · GLEIF · ransomware.live · Hudson Rock · Have I Been Pwned · GDELT · SEC EDGAR · Companies House · Annuaire des Entreprises · Recorded Future |
 | **Your platforms** | MISP (N instances) · OpenCTI (N instances, 6.0+) |
 
 <details>
@@ -135,6 +135,9 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | [Hudson Rock](https://www.hudsonrock.com/free-tools) *(infostealer infections, by domain)* | | | | | | | | ✅ |
 | [Have I Been Pwned](https://haveibeenpwned.com) *(public breaches, by domain)* | | | | | | | | ✅ |
 | [GDELT](https://www.gdeltproject.org) *(incident news, 90 days)* | | | | | | | | ✅ |
+| [SEC EDGAR](https://www.sec.gov/edgar) *(US-listed companies: SIC industry, incorporation, subsidiaries by country; needs a contact User-Agent)* | | | | | | | | ✅ |
+| [Companies House](https://find-and-update.company-information.service.gov.uk) *(UK register: SIC 2007 activity, registered office; free key)* | | | | | | | | ✅ |
+| [Annuaire des Entreprises](https://annuaire-entreprises.data.gouv.fr) *(French register: NAF activity, head office, size)* | | | | | | | | ✅ |
 | Threat landscape *(most likely actors: ransomware.live, MISP Galaxy, MITRE ATT&CK, OpenCTI)* | | | | | | | | ✅ |
 
 </details>

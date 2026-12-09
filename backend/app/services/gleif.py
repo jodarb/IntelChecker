@@ -16,7 +16,7 @@ import asyncio
 
 import httpx
 
-from app.core import company
+from app.core import company, memo
 
 _API = "https://api.gleif.org/api/v1"
 _SOURCE = "GLEIF"
@@ -118,6 +118,7 @@ async def _find_lei(client: httpx.AsyncClient, parsed: dict) -> tuple[str | None
     return None, others, False
 
 
+@memo.shared
 async def lookup(indicator: str) -> dict:
     parsed = company.parse(indicator)
     async with httpx.AsyncClient(timeout=25, headers=_HEADERS) as client:

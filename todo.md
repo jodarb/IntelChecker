@@ -2,7 +2,7 @@
 
 Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. Al final, lo ya hecho en esta tanda.
 
-Última actualización: 2026-12-09 (sin `any` en el frontend; CVE × KEV; actores más probables y cronología desplegable en empresas). Estado: `tsc -b` y ESLint sin errores ni excepciones de `no-explicit-any`; 58 tests del frontend; los cuatro checks del backend (`actor_resolve`, `feeds_persist`, `company_unscored`, `ransomwarelive_actor`) en verde; paridad del veredicto 3000 casos sin diferencias.
+Última actualización: 2026-12-09 (registros oficiales de empresas —SEC EDGAR, Companies House, Annuaire des Entreprises— y países de presencia en el panorama de amenazas). Estado: `tsc -b` y ESLint sin errores; 61 tests del frontend; los checks del backend (`actor_resolve`, `feeds_persist`, `company_unscored`, `ransomwarelive_actor`, `kev_match`, `landscape`, `registries`) en verde; paridad del veredicto 3000 casos sin diferencias; esquema de OpenCTI (6.0 y master) OK.
 
 ## Verificación con datos reales
 
@@ -33,9 +33,13 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 
 - [ ] **Actores más probables: probar con datos reales.**
   - OpenCTI: las dos consultas nuevas (`TARGET_ENTITIES`, `TARGETED_BY`) validan contra el esquema 6.0 y master, pero no hay ninguna instancia configurada. Comprobar con una real que los sectores se encuentran por nombre (busca "Health", "Finance"…, y filtra con la regex del sector) y el volumen de relaciones *targets* (hoy hasta 500).
-  - Tabla de sectores (`core/sectors.py`): Wikidata → 12 categorías de ransomware.live por regex. Revisar con más empresas, sobre todo construcción, medios y telecomunicaciones.
+  - Tabla de sectores (`core/sectors.py`): Wikidata → 12 categorías de ransomware.live por regex; construcción pasa a Manufactura, como la clasifica ransomware.live. Revisar con más empresas, sobre todo medios y telecomunicaciones.
   - MITRE: el sector y el país salen de buscar texto en la descripción; vigilar falsos positivos.
   - Ninguna empresa del historial aparece en ransomware.live: la cronología desplegable y "Ya publicó esta empresa" se probaron inyectando una reivindicación en el navegador.
+- [ ] **SEC EDGAR: configurar el contacto y probar.** Sin `SEC_EDGAR_USER_AGENT` (organización + email, en Conectores) la fuente queda desactivada: `www.sec.gov` responde 403 a quien no se identifica. `data.sec.gov` (submissions) se probó con datos reales; la lista de tickers y el anexo de filiales (Exhibit 21 / 8) solo con datos simulados. Revisar con empresas reales cómo se leen los anexos (HTML con tablas o texto).
+- [ ] **Companies House: probar con una clave.** No hay `COMPANIES_HOUSE_API_KEY` configurada; el servicio está probado con respuestas simuladas (búsqueda + perfil, clave inválida).
+- [ ] **Perfil del panorama con más empresas.** La elección de sede y sector (`landscape._profile`) se probó con Airbus, Renault, Orange, Sanofi y Mapfre; Wikidata limitaba las peticiones durante parte de las pruebas. Vigilar homónimos en los registros (por eso un registro solo fija la sede si la entidad es grande: PLC o GE / ETI francesa) y la presencia de multinacionales con decenas de filiales (se toman 8 países).
+- [ ] **OpenCTI `Organization`.** La consulta nueva (`ORGANIZATION`: sectores y *located-at*) valida contra el esquema, sin instancia real para probarla.
 - [ ] **Desambiguación en Recorded Future.** `entity-match` elige por nombre y alias; no se puede filtrar por dominio. "Iberia" encuentra la aerolínea, pero otros nombres ambiguos pueden fallar. El endpoint de riesgo de terceros (`/v2/company`) necesita un permiso que la clave actual no tiene.
 
 ---
@@ -43,6 +47,14 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 ## Hecho (2026-12-09)
 
 **Empresas**
+- [x] **Sector y países más precisos** para los actores más probables.
+  - **Registros oficiales**, tres sources nuevas de empresa (sin puntuación, con su tarjeta): **SEC EDGAR** (empresas que cotizan en EE. UU.: código SIC, constitución, dirección, filiales por país del anexo 21 / 8 del informe anual; pide `SEC_EDGAR_USER_AGENT` con organización y email, que no se rellena por defecto), **Companies House** (Reino Unido, clave gratuita: SIC 2007, domicilio) y **Annuaire des Entreprises** (Francia, sin clave: NAF, sede, tamaño, plantilla, facturación). Solo nombre exacto (sin forma jurídica); los códigos de holding o de sede (64.20, 70.10) no dan sector.
+  - Códigos → sector en `core/industry.py` (divisiones NACE, que comparten NAF y UK SIC 2007, y SIC de EE. UU.); nombres de países sin dependencias en `core/countries.py` (generado de CLDR).
+  - **Perfil** (`landscape._profile`): sector del registro del país de la sede, luego SEC, OpenCTI (*Organization* → sectores) y Wikidata (industria, tipo y, como último recurso, de qué son subclase: P279); sede de Wikidata, GLEIF, SEC, OpenCTI y un registro solo si la entidad es grande. Cada dato dice de qué fuente sale.
+  - **Países de presencia** (hasta 8, "También en"): filiales de Wikidata, hijas de GLEIF, anexo de filiales de la SEC, ubicaciones de OpenCTI y registros corroborados. En ransomware cuentan 1 punto por víctima del sector en esos países (3 en el de la sede); en APT, sector + país de presencia = 2 puntos (un país de presencia solo no cuenta). **Cambiar** conserva la presencia.
+  - Las consultas de Wikidata, GLEIF y los registros se comparten entre su tarjeta y el panorama (`core/memo.py`: llamadas simultáneas unidas, resultado bueno 30 s, nunca errores).
+  - Comprobado: Wikidata no tiene códigos NACE / NAICS en sus industrias, y la entidad *Company* de Recorded Future solo trae nombre y alias (sin sector ni país), así que no se usan para esto.
+  - Tests: `backend/tests/registries_check.py` (10), `landscape_check.py` (7 → 13), paridad con las tres sources nuevas (0 diferencias), consulta `ORGANIZATION` de OpenCTI OK en 6.0 y master.
 - [x] **Actores más probables** (source nueva `landscape`, *Threat landscape*, sin puntuación). Sector y país desde Wikidata (industria, sede) y GLEIF (domicilio), traducidos a las 12 categorías de ransomware.live (`core/sectors.py`). Dos listas por puntos, con nivel alto / medio / bajo y cada motivo con su fuente:
   - **Ransomware**: víctimas de cada grupo en los últimos 12 meses en el mismo sector y país (3 puntos cada una, hasta 10), en el sector y en el país (1 punto por cada 10, hasta 10), a la mitad si no tiene víctimas en 90 días. Del volcado de ransomware.live que ya se descargaba.
   - **APT y estatales (fase 2)**: galaxia de actores de MISP (víctimas CFR y sectores, lo que muestra Malpedia; descarga nueva de GitHub, 24 h y en disco), descripciones de MITRE ATT&CK y relaciones *targets* de cada instancia de OpenCTI. 3 puntos por fuente que da sector y país, 1 si da uno.

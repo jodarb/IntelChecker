@@ -73,6 +73,11 @@ CONNECTORS: list[dict] = [
      "signup": "https://opentip.kaspersky.com/token"},
     {"key": "VULNCHECK_API_KEY", "label": "VulnCheck", "engines": ["vulncheckkev"],
      "signup": "https://vulncheck.com/settings/tokens"},
+    # Not a secret: the SEC asks every client to name itself ("Acme SOC soc@acme.com").
+    {"key": "SEC_EDGAR_USER_AGENT", "label": "SEC EDGAR (organisation + contact email)", "engines": ["secedgar"],
+     "signup": "https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data"},
+    {"key": "COMPANIES_HOUSE_API_KEY", "label": "Companies House (UK)", "engines": ["companieshouse"],
+     "signup": "https://developer.company-information.service.gov.uk/get-started"},
 ]
 _CONNECTOR_KEYS = {c["key"] for c in CONNECTORS}
 KEYED_ENGINES = {e for c in CONNECTORS for e in c["engines"]}
