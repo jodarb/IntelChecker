@@ -11,22 +11,84 @@ import { HideScores } from '@/components/results/scoreVisibility'
 // detail passed in as `children`. Used live (CompanyReportPage) and for history
 // entries (HistoryDetailPage), from the same per-source payloads the cards render.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 type Results = Record<string, QueryResult>
 type TileState = 'loading' | 'error' | 'needsDomain' | 'off' | 'ok'
 
-/** A source's payload, or why there is none. */
-function source(results: Results, id: string): { state: TileState; d: any } {
+// ── Raw source responses ─────────────────────────────────────────────────────
+// The fields this report reads from each company source's payload (built by the
+// backend services of the same name). Every level is optional and guarded, since
+// nothing validates the payload against the interface (as in verdictEngine.ts).
+
+interface WikidataResponse {
+  found?: boolean
+  exact?: boolean
+  name?: string
+  description?: string | null
+  domain?: string | null
+  lei?: string | null
+  inception?: string | null
+  employees?: number | string | null
+  sectors?: string[]
+  tickers?: string[]
+  headquarters?: { name?: string; country?: string }[]
+  presence?: { code?: string }[]
+  parents?: { name?: string }[]
+  subsidiaries_total?: number
+}
+interface GleifResponse {
+  found?: boolean
+  legal_name?: string
+  lei?: string
+  jurisdiction?: string
+  legal_address?: { country?: string }
+  hq_address?: { city?: string; country?: string }
+  children_countries?: Record<string, unknown>
+  children_total?: number
+  ultimate_parent?: { legal_name?: string }
+  direct_parent?: { legal_name?: string }
+}
+interface RansomwareLiveCompanyResponse {
+  listed?: boolean
+  match_count?: number
+  days_since_last?: number | null
+  last_claim?: string | null
+  groups?: string[]
+  matches?: { discovered?: string; attack_date?: string; group?: string; victim?: string; link?: string | null }[]
+}
+interface HudsonRockResponse {
+  employees?: number
+  users?: number
+  total?: number
+  days_since_employee?: number | null
+  last_employee_compromised?: string | null
+  last_user_compromised?: string | null
+  stealer_families?: { name?: string }[]
+}
+interface HibpResponse {
+  count?: number
+  accounts?: number
+  days_since_latest?: number | null
+  latest_breach?: string | null
+  breaches?: { breach_date?: string | null; title?: string; name?: string; pwn_count?: number | null; link?: string | null }[]
+}
+interface GdeltResponse {
+  in_title?: number
+  articles?: { in_title?: boolean; title?: string; url?: string; seen?: string | null }[]
+}
+
+/** A source's payload (typed as `T`, the fields read from it), or why there is none. */
+function source<T>(results: Results, id: string): { state: TileState; d: T | null } {
   const r = results[id]
   if (!r) return { state: 'off', d: null }
   if (r.loading) return { state: 'loading', d: null }
-  const code = (r.data as any)?.error?.code
+  const code = (r.data as { error?: { code?: unknown } } | null)?.error?.code
   if (code === 'NeedsDomain') return { state: 'needsDomain', d: null }
   if (r.error || !r.data || code) return { state: 'error', d: null }
-  return { state: 'ok', d: r.data }
+  return { state: 'ok', d: r.data as T }
 }
 
-const arr = (v: unknown): any[] => (Array.isArray(v) ? v : [])
+/** The array, or [] for anything else. */
+const arr = <T,>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : [])
 
 // ── Profile ──────────────────────────────────────────────────────────────────
 
@@ -50,8 +112,8 @@ function Chip({ children, title }: { children: React.ReactNode; title?: string }
 
 function Profile({ indicator, results }: { indicator: string; results: Results }) {
   const { t, locale } = useI18n()
-  const wd = source(results, 'wikidata')
-  const gl = source(results, 'gleif')
+  const wd = source<WikidataResponse>(results, 'wikidata')
+  const gl = source<GleifResponse>(results, 'gleif')
   const w = wd.d?.found ? wd.d : null
   const g = gl.d?.found ? gl.d : null
   const parsed = parseCompany(indicator)
@@ -90,7 +152,7 @@ function Profile({ indicator, results }: { indicator: string; results: Results }
       {!loading && !w && !g && <p className="text-sm text-muted-foreground">{t('report.noProfile')}</p>}
       {w?.exact === false && <p className="text-xs text-amber-400">{t('wikidata.guess')}</p>}
       <div className="flex flex-col gap-2.5">
-        <Row label={t('f.sector')}>{arr(w?.sectors).length ? arr(w?.sectors).slice(0, 6).map((s: string) => <Chip key={s}>{s}</Chip>) : null}</Row>
+        <Row label={t('f.sector')}>{arr(w?.sectors).length ? arr(w?.sectors).slice(0, 6).map(s => <Chip key={s}>{s}</Chip>) : null}</Row>
         <Row label={t('f.headquarters')}>
           {hq ? `${hq.name}${hq.country ? `, ${hq.country}` : ''}`
             : g?.hq_address ? [g.hq_address.city, g.hq_address.country && countryName(g.hq_address.country, locale)].filter(Boolean).join(', ') : null}
@@ -166,10 +228,10 @@ function Tile({ icon, title, sourceLabel, state, tone, value, detail }: {
 
 function ExposureTiles({ results }: { results: Results }) {
   const { t, tn, locale } = useI18n()
-  const rl = source(results, 'ransomwarelive')
-  const hr = source(results, 'hudsonrock')
-  const hb = source(results, 'hibp')
-  const gd = source(results, 'gdelt')
+  const rl = source<RansomwareLiveCompanyResponse>(results, 'ransomwarelive')
+  const hr = source<HudsonRockResponse>(results, 'hudsonrock')
+  const hb = source<HibpResponse>(results, 'hibp')
+  const gd = source<GdeltResponse>(results, 'gdelt')
   const n = (v: unknown) => Number(v ?? 0).toLocaleString(locale)
 
   const rlListed = rl.d?.listed === true
@@ -195,7 +257,7 @@ function ExposureTiles({ results }: { results: Results }) {
         detail={hrTotal > 0
           ? t('report.stealersDetail', {
             users: n(hr.d?.users), date: fmtDate(hr.d?.last_employee_compromised ?? hr.d?.last_user_compromised, locale) ?? '—',
-            families: arr(hr.d?.stealer_families).slice(0, 3).map((f: any) => f?.name).join(', ') || '—',
+            families: arr(hr.d?.stealer_families).slice(0, 3).map(f => f?.name).join(', ') || '—',
           })
           : undefined}
       />
@@ -209,7 +271,7 @@ function ExposureTiles({ results }: { results: Results }) {
         icon={<Newspaper className="h-4 w-4" />} title={t('report.news')} sourceLabel="GDELT" state={gd.state}
         tone={headlines > 0 ? 'warn' : 'neutral'}
         value={headlines > 0 ? tn('report.headlines', headlines) : t('report.noHeadlines')}
-        detail={headlines > 0 ? arr(gd.d?.articles).find((a: any) => a?.in_title)?.title : t('report.newsWindow')}
+        detail={headlines > 0 ? arr(gd.d?.articles).find(a => a?.in_title)?.title : t('report.newsWindow')}
       />
     </div>
   )
@@ -229,19 +291,19 @@ const KIND: Record<Event['kind'], { icon: React.ReactNode; cls: string }> = {
 function Timeline({ results }: { results: Results }) {
   const { t, locale } = useI18n()
   const events: Event[] = []
-  const rl = source(results, 'ransomwarelive').d
+  const rl = source<RansomwareLiveCompanyResponse>(results, 'ransomwarelive').d
   for (const v of rl?.listed ? arr(rl?.matches) : []) {
     const date = v?.discovered ?? v?.attack_date
     if (date) events.push({ date, kind: 'ransomware', text: t('report.ev.claim', { group: v?.group ?? '?', victim: v?.victim ?? '' }), href: v?.link ?? undefined })
   }
-  const hr = source(results, 'hudsonrock').d
+  const hr = source<HudsonRockResponse>(results, 'hudsonrock').d
   if (hr?.last_employee_compromised) events.push({ date: hr.last_employee_compromised, kind: 'stealer', text: t('report.ev.employee') })
   if (hr?.last_user_compromised) events.push({ date: hr.last_user_compromised, kind: 'stealer', text: t('report.ev.user') })
-  for (const b of arr(source(results, 'hibp').d?.breaches)) {
-    if (b?.breach_date) events.push({ date: b.breach_date, kind: 'breach', text: t('report.ev.breach', { title: b?.title ?? b?.name, n: Number(b?.pwn_count ?? 0).toLocaleString(locale) }), href: b?.link })
+  for (const b of arr(source<HibpResponse>(results, 'hibp').d?.breaches)) {
+    if (b?.breach_date) events.push({ date: b.breach_date, kind: 'breach', text: t('report.ev.breach', { title: b?.title ?? b?.name ?? '', n: Number(b?.pwn_count ?? 0).toLocaleString(locale) }), href: b?.link ?? undefined })
   }
-  for (const a of arr(source(results, 'gdelt').d?.articles).filter((x: any) => x?.in_title).slice(0, 8)) {
-    if (a?.seen) events.push({ date: a.seen, kind: 'news', text: a?.title || a?.url, href: a?.url })
+  for (const a of arr(source<GdeltResponse>(results, 'gdelt').d?.articles).filter(x => x?.in_title).slice(0, 8)) {
+    if (a?.seen) events.push({ date: a.seen, kind: 'news', text: a?.title || a?.url || '', href: a?.url })
   }
   events.sort((a, b) => String(b.date).localeCompare(String(a.date)))
   if (events.length === 0) return null
@@ -264,7 +326,6 @@ function Timeline({ results }: { results: Results }) {
     </div>
   )
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 // ── Report ───────────────────────────────────────────────────────────────────
 

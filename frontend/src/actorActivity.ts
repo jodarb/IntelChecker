@@ -1,5 +1,5 @@
 import type { EngineConfig, QueryResult } from '@/registry'
-import { relevantPulses } from '@/actorProfile'
+import { hasErrorPayload, relevantPulses, type RansomwareLiveResponse, type RansomwareLiveVictim } from '@/actorProfile'
 
 // Threat actor activity: how recently the actor has been seen operating or reported
 // on, from the dated evidence the sources already return. It replaces the Risk score
@@ -13,7 +13,6 @@ import { relevantPulses } from '@/actorProfile'
 //
 // Profile edits (MITRE ATT&CK, Malpedia) are not activity and are ignored.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export type ActivityKind = 'operation' | 'report'
 export type ActivityLevel = 'active' | 'recent' | 'dormant' | 'unknown'
 
@@ -50,7 +49,21 @@ export const ACTIVE_DAYS = 90
 export const RECENT_DAYS = 365
 const DAY = 86_400_000
 
-const arr = (v: unknown): any[] => (Array.isArray(v) ? v : [])
+// Raw source responses, read through the fields used here (see actorProfile.ts).
+const arr = <T = unknown>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
+interface OpenCtiActorActivity {
+  kind?: unknown
+  found?: unknown
+  actor?: { last_seen?: unknown }
+  reports?: OpenCtiReport[]
+}
+interface OpenCtiReport { published?: unknown; name?: unknown }
+interface RecordedFutureActorActivity {
+  kind?: unknown
+  found?: unknown
+  threat_map?: { log?: ThreatMapEntry[] }
+}
+interface ThreatMapEntry { date?: unknown; axis?: unknown }
 const time = (v: unknown): number | null => {
   if (typeof v !== 'string' || !v) return null
   const t = Date.parse(v)
@@ -59,40 +72,44 @@ const time = (v: unknown): number | null => {
 
 type Extracted = { signals: ActivitySignal[]; /** pre-counted (sources that summarise) */ counts?: ActivityCount[] }
 
-function extract(engineId: string, source: string, d: any, names: string[]): Extracted {
+function extract(engineId: string, source: string, data: unknown, names: string[]): Extracted {
   const sig = (kind: ActivityKind, date: unknown, detail?: unknown): ActivitySignal[] =>
     typeof date === 'string' && time(date) != null
       ? [{ engineId, source, kind, date, detail: typeof detail === 'string' ? detail : undefined }]
       : []
   if (engineId === 'ransomwarelive') {
+    const d = data as RansomwareLiveResponse | null
     if (d?.kind !== 'group' || d?.found !== true) return { signals: [] }
-    const recent = arr(d?.recent)
+    const recent = arr<RansomwareLiveVictim>(d?.recent)
+    const d90 = d?.claims_90d
     return {
       signals: [
         ...sig('operation', d?.last_claim, recent[0]?.victim),
         ...recent.flatMap(v => sig('operation', v?.discovered ?? v?.attack_date, v?.victim)),
       ],
       // The dump has every victim: its 90-day count is exact, the `recent` list is not.
-      counts: typeof d?.claims_90d === 'number'
-        ? [{ engineId, source, kind: 'operation', count: d.claims_90d }] : undefined,
+      counts: typeof d90 === 'number'
+        ? [{ engineId, source, kind: 'operation', count: d90 }] : undefined,
     }
   }
   if (engineId.startsWith('opencti_')) {
+    const d = data as OpenCtiActorActivity | null
     if (d?.kind !== 'actor' || d?.found !== true) return { signals: [] }
     return {
       signals: [
         ...sig('operation', d?.actor?.last_seen),
-        ...arr(d?.reports).flatMap(r => sig('report', r?.published, r?.name)),
+        ...arr<OpenCtiReport>(d?.reports).flatMap(r => sig('report', r?.published, r?.name)),
       ],
     }
   }
   if (engineId === 'alienvault') {
     // Only pulses that name the actor (OTX search is full text: see relevantPulses).
-    return { signals: relevantPulses(d?.results, names).flatMap(p => sig('report', p?.created, p?.name)) }
+    return { signals: relevantPulses((data as { results?: unknown } | null)?.results, names).flatMap(p => sig('report', p?.created, p?.name)) }
   }
   if (engineId === 'recordedfuture') {
+    const d = data as RecordedFutureActorActivity | null
     if (d?.kind !== 'actor' || d?.found !== true) return { signals: [] }
-    return { signals: arr(d?.threat_map?.log).flatMap(e => sig('report', e?.date, e?.axis ? `Threat Map · ${e.axis}` : 'Threat Map')) }
+    return { signals: arr<ThreatMapEntry>(d?.threat_map?.log).flatMap(e => sig('report', e?.date, e?.axis ? `Threat Map · ${String(e.axis)}` : 'Threat Map')) }
   }
   return { signals: [] }
 }
@@ -111,7 +128,7 @@ export function computeActorActivity(
   let sources = 0
   for (const engine of engines) {
     const r = results[engine.id]
-    if (!r || r.loading || r.error || !r.data || (r.data as any)?.error) continue
+    if (!r || r.loading || r.error || !r.data || hasErrorPayload(r.data)) continue
     const { signals, counts } = extract(engine.id, engine.label, r.data, names)
     // Future-dated values (clock skew, typos) would read as "active": ignore them.
     const valid = signals.filter(s => time(s.date)! <= now + DAY)
@@ -139,4 +156,3 @@ export function computeActorActivity(
     sources,
   }
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */

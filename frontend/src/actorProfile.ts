@@ -17,7 +17,6 @@ import { originCountriesInText, toCountryCode } from '@/lib/countries'
 // "Gentleman", nothing elsewhere), so the sources are first grouped by shared names:
 // the report is built from the main group only and `status` says how sure it is.
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 export type ArtifactType = Extract<IndicatorType, 'ip' | 'domain' | 'url' | 'hash'>
 
 export interface ProfileItem {
@@ -173,8 +172,125 @@ export interface ActorProfile {
   loading: boolean
 }
 
-const arr = (v: unknown): any[] => (Array.isArray(v) ? v : [])
+// ── Raw source responses ─────────────────────────────────────────────────────
+// Third-party payloads arrive as untyped JSON. Each source is read through a small
+// interface naming only the fields used here; every level is optional and still
+// guarded at runtime (`?.`, `str()`, `arr()`, `typeof`), since nothing validates the
+// payload against the interface (same approach as verdictEngine.ts).
+
+/** The array, or [] for anything else. */
+const arr = <T = unknown>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : [])
+/** The trimmed string, or null for anything else (and for blank strings). */
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+/** The string as given (not trimmed) if `str()` accepts it, else null. */
+const text = (v: unknown): string | null => (str(v) ? (v as string) : null)
+
+interface Named { name?: unknown }
+interface MitreTechnique { attack_id?: unknown; name?: unknown }
+interface OpenCtiReport { name?: unknown; published?: unknown; link?: unknown }
+interface MitreActorResponse {
+  name?: unknown
+  attack_id?: unknown
+  description?: unknown
+  aliases?: unknown
+  techniques?: MitreTechnique[]
+  software?: Named[]
+}
+interface MalpediaActorResponse {
+  found?: unknown
+  exact?: unknown
+  name?: unknown
+  synonyms?: unknown
+  description?: unknown
+  country?: unknown
+  state_sponsor?: unknown
+  incident_type?: unknown
+  victims?: unknown
+  target_category?: unknown
+  families?: { common_name?: unknown }[]
+}
+type RfLinkGroup = 'mitre' | 'attack_vectors' | 'vulnerabilities' | 'malware' | 'organizations' | 'ips' | 'domains' | 'urls' | 'hashes'
+interface RfLink { name?: unknown; label?: unknown; risk_score?: unknown }
+interface RecordedFutureActorResponse {
+  kind?: unknown
+  found?: unknown
+  exact?: unknown
+  persona?: unknown
+  name?: unknown
+  common_names?: unknown
+  aliases?: unknown
+  categories?: unknown
+  insikt_links?: Partial<Record<RfLinkGroup, unknown>>
+}
+interface OpenCtiRelation {
+  entity_type?: unknown
+  type?: unknown
+  direction?: unknown
+  name?: unknown
+  link?: unknown
+  x_mitre_id?: unknown
+  x_opencti_main_observable_type?: unknown
+  pattern?: unknown
+  observable_value?: unknown
+}
+interface OpenCtiActorResponse {
+  kind?: unknown
+  found?: unknown
+  exact?: unknown
+  entity?: { value?: unknown; description?: unknown; type?: unknown }
+  actor?: { aliases?: unknown; types?: unknown; first_seen?: unknown }
+  relations?: OpenCtiRelation[]
+  reports?: OpenCtiReport[]
+}
+interface RansomwareLiveLocation {
+  address?: unknown
+  type?: unknown
+  title?: unknown
+  available?: unknown
+  last_scrape?: unknown
+  updated?: unknown
+}
+interface RansomwareLiveGroup {
+  name?: unknown
+  altname?: unknown
+  description?: unknown
+  lineage?: unknown
+  raas?: unknown
+  first_seen?: unknown
+  leak_sites?: unknown
+  leak_sites_up?: unknown
+  locations?: RansomwareLiveLocation[]
+}
+export interface RansomwareLiveVictim {
+  victim?: unknown
+  discovered?: unknown
+  attack_date?: unknown
+  domain?: unknown
+  sector?: unknown
+  country?: unknown
+}
+export interface RansomwareLiveResponse {
+  kind?: unknown
+  found?: unknown
+  matched_alias?: unknown
+  groups?: RansomwareLiveGroup[]
+  top_sectors?: { name?: unknown; count?: unknown }[]
+  top_countries?: { name?: unknown; count?: unknown }[]
+  victim_count?: unknown
+  claims_30d?: unknown
+  claims_90d?: unknown
+  claims_365d?: unknown
+  first_claim?: unknown
+  last_claim?: unknown
+  recent?: RansomwareLiveVictim[]
+  victims?: RansomwareLiveVictim[]
+}
+/** An AlienVault OTX pulse (search result). */
+export interface OtxPulse { id?: unknown; name?: unknown; description?: unknown; adversary?: unknown; created?: unknown }
+interface OtxSearchResponse { results?: unknown }
+/** A source's error payload: `{ error: { code, message } }`. */
+export const hasErrorPayload = (data: unknown): boolean => !!(data as { error?: unknown } | null)?.error
+
 export const nameKey = (v: string) => v.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '')
 
 /** Items merged by key; first value seen wins, sources accumulate. */
@@ -243,11 +359,11 @@ function isCountryName(v: string): boolean {
  * feeds and NFT domain lists. A pulse counts only when its title, description or
  * adversary names the actor or one of its aliases (4+ characters, whole words).
  */
-export function relevantPulses(pulses: unknown, names: string[]): any[] {
+export function relevantPulses(pulses: unknown, names: string[]): OtxPulse[] {
   const terms = [...new Set(names.map(n => n.toLowerCase().trim()).filter(n => n.length >= 4))]
   if (terms.length === 0) return []
   const res = terms.map(n => new RegExp(`(^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu'))
-  return arr(pulses).filter(p => {
+  return arr<OtxPulse>(pulses).filter(p => {
     const text = [p?.name, p?.description, p?.adversary].filter(x => typeof x === 'string').join(' \n ')
     return res.some(re => re.test(text))
   })
@@ -260,7 +376,7 @@ const CURATED = (id: string) => id === 'mitreattack' || id === 'malpedia' || id 
 const NAME_PRIORITY = (id: string) =>
   id === 'mitreattack' ? 0 : id === 'malpedia' ? 1 : id.startsWith('opencti_') ? 2 : id === 'recordedfuture' ? 3 : 4
 
-function identify(engineId: string, source: string, d: any, query: string): SourceIdentity | null {
+function identify(engineId: string, source: string, data: unknown, query: string): SourceIdentity | null {
   const qk = nameKey(query)
   const mk = (name: unknown, names: unknown[], exact?: unknown, persona = false): SourceIdentity | null => {
     const n = str(name)
@@ -270,19 +386,28 @@ function identify(engineId: string, source: string, d: any, query: string): Sour
     const ex = typeof exact === 'boolean' ? exact : all.some(x => nameKey(x) === qk)
     return { engineId, source, name: n, names: all, exact: ex, persona, curated: CURATED(engineId) }
   }
-  if (engineId === 'mitreattack') return mk(d?.name, arr(d?.aliases), true)
-  if (engineId === 'malpedia') return d?.found === true ? mk(d?.name, arr(d?.synonyms), d?.exact) : null
+  if (engineId === 'mitreattack') {
+    const d = data as MitreActorResponse | null
+    return mk(d?.name, arr(d?.aliases), true)
+  }
+  if (engineId === 'malpedia') {
+    const d = data as MalpediaActorResponse | null
+    return d?.found === true ? mk(d?.name, arr(d?.synonyms), d?.exact) : null
+  }
   if (engineId === 'recordedfuture') {
+    const d = data as RecordedFutureActorResponse | null
     if (d?.kind !== 'actor' || d?.found !== true) return null
     const persona = d?.persona === true || arr(d?.categories).some(c => /forum member|community member/i.test(String(c)))
     return mk(d?.name, [...arr(d?.common_names), ...arr(d?.aliases)], d?.exact, persona)
   }
   if (engineId.startsWith('opencti_')) {
+    const d = data as OpenCtiActorResponse | null
     return d?.kind === 'actor' && d?.found === true ? mk(d?.entity?.value, arr(d?.actor?.aliases), d?.exact) : null
   }
   if (engineId === 'ransomwarelive') {
+    const d = data as RansomwareLiveResponse | null
     if (d?.kind !== 'group' || d?.found !== true) return null
-    const groups = arr(d?.groups)
+    const groups = arr<RansomwareLiveGroup>(d?.groups)
     const names = groups.flatMap(g => [g?.name, ...String(g?.altname ?? '').split(/[/,;|]/)])
     // ransomware.live matched the brand by name (versions included): an exact match,
     // unless it was found under another name of the actor (a MITRE alias).
@@ -343,8 +468,9 @@ const typeKey = (v: string): ActorTypeKey | null => TYPE_RULES.find(([, re]) => 
 /** "crime-syndicate" → "Crime syndicate" */
 const typeLabel = (v: string) => { const s = v.replace(/[-_]+/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1) }
 
-const toVictim = (v: any): Victim => ({
-  date: str(v.discovered ?? v.attack_date) ?? undefined, name: v.victim, domain: str(v.domain) ?? undefined,
+// Only called on victims with a name (`str(v?.victim)` filter).
+const toVictim = (v: RansomwareLiveVictim): Victim => ({
+  date: str(v.discovered ?? v.attack_date) ?? undefined, name: text(v.victim) ?? '', domain: str(v.domain) ?? undefined,
   sector: str(v.sector) ?? undefined, country: str(v.country) ?? undefined,
 })
 
@@ -356,12 +482,12 @@ export function computeActorProfile(
   engines: EngineConfig[], results: Record<string, QueryResult | undefined>, query = '',
 ): ActorProfile {
   let loading = false
-  const answered: { engine: EngineConfig; d: any }[] = []
+  const answered: { engine: EngineConfig; d: unknown }[] = []
   for (const engine of engines) {
     const r = results[engine.id]
     if (!r) continue
     if (r.loading) { loading = true; continue }
-    if (r.error || !r.data || (r.data as any).error) continue
+    if (r.error || !r.data || hasErrorPayload(r.data)) continue
     answered.push({ engine, d: r.data })
   }
 
@@ -444,20 +570,30 @@ export function computeActorProfile(
     } else countries.add(v, src, { count })
   }
 
-  for (const { engine, d } of answered) {
+  // Malware family / tool names: merged by family key ("Gentlemen Ransomware" = "Gentlemen").
+  const addFamily = (bucket: Bucket, value: unknown, src: string) => {
+    const v = text(value)
+    if (v) bucket.add(v, src, {}, familyKey(v))
+  }
+
+  for (const { engine, d: data } of answered) {
     if (!engineIds.has(engine.id)) continue
     const src = engine.label
     const id = engine.id
     if (id === 'mitreattack') {
+      const d = data as MitreActorResponse
       mitreId = str(d.attack_id)
       if (mitreId) prov.mitreId = src
-      if (str(d.description)) descriptions.mitre = { text: d.description, src }
+      const desc = text(d.description)
+      if (desc) descriptions.mitre = { text: desc, src }
       originCountriesInText(d.description).forEach(cc => addOrigin(cc, src))
       arr(d.aliases).forEach(a => aliases.add(a, src))
-      arr(d.techniques).forEach(t => technique(t?.attack_id, t?.name, src))
-      arr(d.software).forEach(s => str(s?.name) && arsenalOwn.add(s.name, src, {}, familyKey(s.name)))
+      arr<MitreTechnique>(d.techniques).forEach(t => technique(t?.attack_id, t?.name, src))
+      arr<Named>(d.software).forEach(s => addFamily(arsenalOwn, s?.name, src))
     } else if (id === 'malpedia') {
-      if (str(d.description)) descriptions.malpedia = { text: d.description, src }
+      const d = data as MalpediaActorResponse
+      const desc = text(d.description)
+      if (desc) descriptions.malpedia = { text: desc, src }
       addOrigin(d.country, src)
       addOrigin(d.state_sponsor, src)
       if (str(d.state_sponsor)) addType('state', src, 'state')
@@ -466,8 +602,9 @@ export function computeActorProfile(
       arr(d.synonyms).forEach(a => aliases.add(a, src))
       arr(d.victims).forEach(v => (typeof v === 'string' && isCountryName(v) ? addCountry(v, src) : orgs.add(v, src)))
       arr(d.target_category).forEach(c => sectors.add(c, src))
-      arr(d.families).forEach(f => str(f?.common_name) && arsenalOwn.add(f.common_name, src, {}, familyKey(f.common_name)))
+      arr<{ common_name?: unknown }>(d.families).forEach(f => addFamily(arsenalOwn, f?.common_name, src))
     } else if (id === 'recordedfuture') {
+      const d = data as RecordedFutureActorResponse
       const categories = arr(d.categories).filter((c): c is string => typeof c === 'string')
       categories.forEach(c => { addOrigin(c.match(/^(.+?)\s+Nation[\s-]State Sponsored$/i)?.[1], src); addType(c, src) })
       if (d.persona === true) addType('persona', src, 'persona')
@@ -475,45 +612,52 @@ export function computeActorProfile(
       arr(d.common_names).forEach(a => aliases.add(a, src))
       arr(d.aliases).forEach(a => aliases.add(a, src))
       const l = d.insikt_links ?? {}
-      arr(l.mitre).forEach(m => technique(m?.name, rfTechniqueName(m?.label), src))
-      arr(l.attack_vectors).forEach(v => vectors.add(v?.name, src))
-      arr(l.vulnerabilities).forEach(v => vuln(v?.name, src))
-      arr(l.malware).forEach(m => str(m?.name) && arsenalMentions.add(m.name, src, {}, familyKey(m.name)))
-      arr(l.organizations).forEach(o => orgs.add(o?.name, src))
+      arr<RfLink>(l.mitre).forEach(m => technique(m?.name, rfTechniqueName(m?.label), src))
+      arr<RfLink>(l.attack_vectors).forEach(v => vectors.add(v?.name, src))
+      arr<RfLink>(l.vulnerabilities).forEach(v => vuln(v?.name, src))
+      arr<RfLink>(l.malware).forEach(m => addFamily(arsenalMentions, m?.name, src))
+      arr<RfLink>(l.organizations).forEach(o => orgs.add(o?.name, src))
       for (const [group, type] of [['ips', 'ip'], ['domains', 'domain'], ['urls', 'url'], ['hashes', 'hash']] as const) {
-        arr(l[group]).forEach(x => artifact(type, x?.name, src, x?.risk_score))
+        arr<RfLink>(l[group]).forEach(x => artifact(type, x?.name, src, x?.risk_score))
       }
     } else if (id.startsWith('opencti_')) {
-      if (str(d.entity?.description)) descriptions.opencti = { text: d.entity.description, src }
+      const d = data as OpenCtiActorResponse
+      const desc = text(d.entity?.description)
+      if (desc) descriptions.opencti = { text: desc, src }
       aliases.add(d.entity?.value, src)
       arr(d.actor?.types).forEach(x => addType(x, src))
       addSince(d.actor?.first_seen, src)
       if (d.entity?.type === 'Threat-Actor-Individual') addType('persona', src, 'persona')
       arr(d.actor?.aliases).forEach(a => aliases.add(a, src))
-      for (const rel of arr(d.relations)) {
-        const et = rel?.entity_type
+      for (const rel of arr<OpenCtiRelation>(d.relations)) {
+        // Property keys are strings: `String()` is what indexing with the raw value did.
+        const et = String(rel?.entity_type)
         const rname = rel?.name
+        const link = text(rel?.link) ?? undefined
         if (et === 'Attack-Pattern') technique(rel?.x_mitre_id, rname, src)
         else if (et === 'Vulnerability') vuln(rname, src)
-        else if ((et === 'Malware' || et === 'Tool') && str(rname)) arsenalOwn.add(rname, src, {}, familyKey(rname))
+        else if (et === 'Malware' || et === 'Tool') addFamily(arsenalOwn, rname, src)
         else if (et === 'Sector') sectors.add(rname, src)
         // The actor's own country (intrusion set → originates-from → country), not a target.
         else if (et === 'Country' && rel?.type === 'originates-from' && rel?.direction !== 'in') addOrigin(rname, src)
         else if (et === 'Country') addCountry(rname, src)
         else if (et === 'Organization' && rel?.type === 'targets') orgs.add(rname, src)
-        else if (et === 'Campaign') incidents.push({ title: rname, kind: 'campaign', source: src, link: rel?.link })
-        else if (et === 'Incident') incidents.push({ title: rname, kind: 'incident', source: src, link: rel?.link })
+        else if (et === 'Campaign') incidents.push({ title: text(rname) ?? '', kind: 'campaign', source: src, link })
+        else if (et === 'Incident') incidents.push({ title: text(rname) ?? '', kind: 'incident', source: src, link })
         else if (et === 'Indicator') {
-          const type = OBSERVABLE_TYPES[rel?.x_opencti_main_observable_type]
+          const type = OBSERVABLE_TYPES[String(rel?.x_opencti_main_observable_type)]
           if (type) artifact(type, patternValue(rel?.pattern) ?? rname, src)
         } else if (OBSERVABLE_TYPES[et]) artifact(OBSERVABLE_TYPES[et], rel?.observable_value ?? rname, src)
       }
-      arr(d.reports).forEach(rep => str(rep?.name) && incidents.push({
-        date: str(rep?.published) ?? undefined, title: rep.name, kind: 'report', source: src, link: rep?.link,
-      }))
+      for (const rep of arr<OpenCtiReport>(d.reports)) {
+        const title = text(rep?.name)
+        if (title) incidents.push({ date: str(rep?.published) ?? undefined, title, kind: 'report', source: src, link: text(rep?.link) ?? undefined })
+      }
     } else if (id === 'ransomwarelive') {
-      const groups = arr(d.groups)
-      if (str(groups[0]?.description)) descriptions.rlive = { text: groups[0].description, src }
+      const d = data as RansomwareLiveResponse
+      const groups = arr<RansomwareLiveGroup>(d.groups)
+      const desc = text(groups[0]?.description)
+      if (desc) descriptions.rlive = { text: desc, src }
       prov.ransomware = src
       // A ransomware catalogue: every group in it is one.
       addType('ransomware', src, 'ransomware')
@@ -522,26 +666,29 @@ export function computeActorProfile(
       for (const g of groups) {
         aliases.add(g?.name, src)
         String(g?.altname ?? '').split(/[/,;|]/).forEach(a => aliases.add(a, src))
-        for (const loc of arr(g?.locations)) {
-          if (!str(loc?.address)) continue
+        for (const loc of arr<RansomwareLiveLocation>(g?.locations)) {
+          const address = text(loc?.address)
+          if (!address) continue
           leakSites.push({
-            address: loc.address, type: str(loc.type) ?? undefined, title: str(loc.title) ?? undefined,
+            address, type: str(loc.type) ?? undefined, title: str(loc.title) ?? undefined,
             online: typeof loc.available === 'boolean' ? loc.available : null,
             lastCheck: str(loc.last_scrape) ?? str(loc.updated) ?? undefined, group: str(g?.name) ?? undefined, source: src,
           })
         }
       }
-      arr(d.top_sectors).filter(s => s?.name !== 'Other').forEach(s => sectors.add(s?.name, src, { count: s?.count }))
-      arr(d.top_countries).forEach(c => addCountry(c?.name, src, c?.count))
       const num = (v: unknown) => (typeof v === 'number' ? v : 0)
+      const count = (v: unknown) => (typeof v === 'number' ? v : undefined)
+      arr<Named & { count?: unknown }>(d.top_sectors).filter(s => s?.name !== 'Other').forEach(s => sectors.add(s?.name, src, { count: count(s?.count) }))
+      arr<Named & { count?: unknown }>(d.top_countries).forEach(c => addCountry(c?.name, src, count(c?.count)))
+      const raas = groups[0]?.raas
       ransomware = {
         victims: num(d.victim_count), d30: num(d.claims_30d), d90: num(d.claims_90d), d365: num(d.claims_365d),
         first: str(d.first_claim) ?? str(groups[0]?.first_seen) ?? undefined, last: str(d.last_claim) ?? undefined,
-        raas: typeof groups[0]?.raas === 'boolean' ? groups[0].raas : null,
+        raas: typeof raas === 'boolean' ? raas : null,
         leakSites: groups.reduce((n, g) => n + num(g?.leak_sites), 0),
         leakSitesUp: groups.reduce((n, g) => n + num(g?.leak_sites_up), 0),
-        recent: arr(d.recent).filter(v => str(v?.victim)).map(toVictim),
-        all: arr(Array.isArray(d.victims) ? d.victims : d.recent).filter(v => str(v?.victim)).map(toVictim),
+        recent: arr<RansomwareLiveVictim>(d.recent).filter(v => str(v?.victim)).map(toVictim),
+        all: arr<RansomwareLiveVictim>(Array.isArray(d.victims) ? d.victims : d.recent).filter(v => str(v?.victim)).map(toVictim),
         complete: Array.isArray(d.victims),
       }
       addSince(ransomware.first, src)
@@ -559,13 +706,18 @@ export function computeActorProfile(
   const otx = answered.find(a => a.engine.id === 'alienvault')
   const mentions: Incident[] = []
   if (otx) {
-    const toIncident = (p: any): Incident => ({
-      date: str(p?.created) ?? undefined, title: p.name, kind: 'report', source: otx.engine.label,
-      link: str(p?.id) ? `https://otx.alienvault.com/pulse/${p.id}` : undefined,
-    })
-    if (status === 'none') mentions.push(...relevantPulses(otx.d.results, [query]).filter(p => str(p?.name)).map(toIncident))
+    // Only called on pulses with a name (`str(p?.name)` filter).
+    const toIncident = (p: OtxPulse): Incident => {
+      const pid = text(p?.id)
+      return {
+        date: str(p?.created) ?? undefined, title: text(p.name) ?? '', kind: 'report', source: otx.engine.label,
+        link: pid ? `https://otx.alienvault.com/pulse/${pid}` : undefined,
+      }
+    }
+    const pulseResults = (otx.d as OtxSearchResponse).results
+    if (status === 'none') mentions.push(...relevantPulses(pulseResults, [query]).filter(p => str(p?.name)).map(toIncident))
     else {
-      const pulses = relevantPulses(otx.d.results, allNames).filter(p => str(p?.name))
+      const pulses = relevantPulses(pulseResults, allNames).filter(p => str(p?.name))
       if (pulses.length) engineIds.add(otx.engine.id)
       incidents.push(...pulses.map(toIncident))
     }
@@ -646,4 +798,3 @@ export function computeActorProfile(
     loading,
   }
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */

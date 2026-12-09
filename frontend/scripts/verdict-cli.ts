@@ -5,6 +5,7 @@
 // Input:  [{ config, engines: [{ id, label }], results: { id: { data, error } }, type }]
 // Output: [{ verdict, assessments: { id: EngineAssessment } }]
 import { readFileSync } from 'node:fs'
+import type { EngineConfig } from '../src/registry.tsx'
 import { computeVerdict, getEngineAssessment } from '../src/verdictEngine.ts'
 
 type Case = {
@@ -16,13 +17,13 @@ type Case = {
 
 const cases = JSON.parse(readFileSync(0, 'utf8')) as Case[]
 const out = cases.map(c => {
-  const engines = c.engines.map(e => ({ ...e, supports: [c.type], component: null, logo: '' }))
+  // No cards are rendered here: a component that draws nothing stands in for the real one.
+  const engines: EngineConfig[] = c.engines.map(e => ({ ...e, supports: [c.type], component: () => null, logo: '' }))
   const results = Object.fromEntries(
     Object.entries(c.results).map(([id, r]) => [id, { loading: false, data: r.data, error: r.error }]),
   )
   return {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    verdict: computeVerdict(c.config, engines as any, results, c.type),
+    verdict: computeVerdict(c.config, engines, results, c.type),
     assessments: Object.fromEntries(c.engines.map(e => [e.id, getEngineAssessment(e.id, c.type, results[e.id])])),
   }
 })

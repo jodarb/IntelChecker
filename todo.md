@@ -2,11 +2,7 @@
 
 Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. Al final, lo ya hecho en esta tanda.
 
-Última actualización: 2026-11-27 (nueva vista de actores, subida a `main` y desplegada en Docker). Tests: 58 frontend y `ransomwarelive_actor_check` del backend; ESLint sin errores.
-
-## Calidad de código
-
-- [ ] **`eslint-disable` de `no-explicit-any` en otros ficheros.** ESLint ya pasa en todo el proyecto, pero cinco ficheros siguen silenciando `any` en bloque: `actorProfile.ts`, `actorActivity.ts`, `intelAggregates.ts`, `components/company/CompanyReport.tsx` y `scripts/verdict-cli.ts`. Tiparlos con el mismo método que `verdictEngine.ts` (interfaces mínimas por fuente, sin cambiar la lógica) si se quiere el proyecto sin excepciones.
+Última actualización: 2026-12-09 (sin `any` en el frontend). Estado: `tsc -b` y ESLint sin errores ni excepciones de `no-explicit-any`; 58 tests del frontend; los cuatro checks del backend (`actor_resolve`, `feeds_persist`, `company_unscored`, `ransomwarelive_actor`) en verde; paridad del veredicto 3000 casos sin diferencias.
 
 ## Verificación con datos reales
 
@@ -32,7 +28,7 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 - [ ] **Historial antiguo.** Las entradas anteriores no tienen leak sites, `exact` de Malpedia, `persona` de RF ni la lista completa de víctimas. Se muestran con valores por defecto: sin fila Sites, la coincidencia exacta deducida de los alias y solo las 15 últimas víctimas (la tabla lo avisa).
 - [ ] **Tamaño del historial.** Cada búsqueda de un grupo de ransomware guarda ahora todas sus víctimas (hasta 5.000, cinco campos): unos cientos de KB por entrada en los grupos grandes. Vigilar `history.db`; si crece demasiado, guardar solo las últimas en el snapshot.
 - [ ] **Tabla de CVE del actor.** No marca cuáles están en CISA KEV (haría falta consultar cada CVE); hoy se ve con *Consultar*. Valorar cruzarla con la lista KEV que ya se descarga en `feeds.py`.
-- [ ] **Captura del README.** `docs/screenshot.png` muestra la ficha de actor antigua; rehacerla con el nuevo resumen.
+- [ ] **Captura del README.** `docs/screenshot.png` muestra la ficha de actor antigua; rehacerla con el nuevo resumen (la nueva vista es de `26f5641`).
 - [ ] **Títulos de leak sites.** Son texto controlado por el atacante. El resumen ya no los muestra; quedan en el JSON crudo de ransomware.live.
 
 ## Empresas
@@ -40,6 +36,15 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 - [ ] **Desambiguación en Recorded Future.** `entity-match` elige por nombre y alias; no se puede filtrar por dominio. "Iberia" encuentra la aerolínea, pero otros nombres ambiguos pueden fallar. El endpoint de riesgo de terceros (`/v2/company`) necesita un permiso que la clave actual no tiene.
 
 ---
+
+## Hecho (2026-12-09)
+
+**Calidad**
+- [x] **Sin `any` en el frontend.** Fuera los bloques `eslint-disable no-explicit-any` de `actorProfile.ts`, `actorActivity.ts`, `intelAggregates.ts`, `components/company/CompanyReport.tsx` y `scripts/verdict-cli.ts`. Cada fuente se lee con una interfaz mínima de los campos que usa, como en `verdictEngine.ts`; las comprobaciones en tiempo de ejecución (`?.`, `str()`, `arr()`, `typeof`) siguen igual.
+  - `actorProfile.ts` exporta `OtxPulse`, `RansomwareLiveResponse`, `RansomwareLiveVictim` y `hasErrorPayload`, que reutiliza `actorActivity.ts`.
+  - `CompanyReport.tsx`: `source<T>()` devuelve el payload tipado de Wikidata, GLEIF, ransomware.live, Hudson Rock, HIBP y GDELT (campos según los servicios del backend, `null` incluido).
+  - `verdict-cli.ts`: los motores son `EngineConfig[]` con un componente vacío, sin `as any`.
+  - Sin cambios de lógica: `aggregateIntel`, `computeActorProfile` y `computeActorActivity` dan exactamente la misma salida antes y después en las 19 entradas reales del historial. Únicas diferencias posibles, en datos mal formados: un título que falte en una campaña o incidente de OpenCTI, en una brecha de HIBP o en una noticia de GDELT pasa a ser `''` (antes `undefined`, que podía romper la deduplicación o mostrarse como "undefined"), y las fechas que no son texto ni número se ignoran.
 
 ## Hecho (2026-11-27)
 
@@ -78,5 +83,5 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 
 **Calidad**
 - [x] **ESLint en verde en todo el proyecto** (antes 54 errores). `verdictEngine.ts`: cada fuente se lee con una interfaz mínima de los campos que usa (sin cambiar la lógica: paridad 0 diferencias, también con el historial real) y sin bloques `eslint-disable`; `summaryRegistry.ts`: helpers `at()` / `val()` y test de los extractores; el contexto de motores y `useEngines()` pasan a `hooks/useEngines.ts`; `buttonVariants` deja de exportarse.
-- [x] **Tests**: frontend `npm test` (54, con los extractores del resumen; antes 47: perfil, actividad, `relevantPulses`, países, empresas sin puntuación, ransomware.live por alias); backend `actor_resolve_check.py` (13, con la caché), `feeds_persist_check.py` (10), `company_unscored_check.py` (3) y `ransomwarelive_actor_check.py` (5); paridad del veredicto sin diferencias.
+- [x] **Tests**: frontend `npm test` (54, con los extractores del resumen, y 58 al cerrar la tanda; antes 47: perfil, actividad, `relevantPulses`, países, empresas sin puntuación, ransomware.live por alias); backend `actor_resolve_check.py` (13, con la caché), `feeds_persist_check.py` (10), `company_unscored_check.py` (3) y `ransomwarelive_actor_check.py` (5); paridad del veredicto sin diferencias.
 - [x] **`archivedAt`** memorizado en `HistoryDetailPage`.
