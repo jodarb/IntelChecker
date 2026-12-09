@@ -1,6 +1,6 @@
 # Connectors
 
-Every source IntelChecker can query: the indicator types it supports, the credential it needs and whether that credential is free. Per-source notes (how each one is queried, limits, scoring caveats) are in [sources.md](sources.md); scoring rules per source in [admin.md § 6](admin.md#6-reference-defaults-and-scoring-rules-per-source).
+Every source IntelChecker can query: the indicator types it supports, the credential it needs and its main limitations (quotas, licences, coverage). Per-source notes (how each one is queried, limits, scoring caveats) are in [sources.md](sources.md); scoring rules per source in [admin.md § 6](admin.md#6-reference-defaults-and-scoring-rules-per-source).
 
 Credentials are managed by admins on the **Connectors** page (set, replace, remove, **Test**, no restart). The variable names below also work in `backend/.env` as a fallback; a value saved on Connectors wins. A source without its credential shows as *Not configured* and is left out of both scores.
 
@@ -59,54 +59,54 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 
 **—** means no credential at all; *optional* means the source works without one.
 
-| Source | Credential | Free |
-|---|---|:---:|
-| [AbuseIPDB](https://www.abuseipdb.com) | [`ABUSEIPDB_API_KEY`](https://www.abuseipdb.com/api) | ✅ |
-| [VirusTotal](https://www.virustotal.com) | [`VIRUSTOTAL_API_KEY`](https://www.virustotal.com/gui/join-us) | ✅ |
-| [ThreatFox · abuse.ch](https://threatfox.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | ✅ |
-| [URLhaus · abuse.ch](https://urlhaus.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | ✅ |
-| [MalwareBazaar · abuse.ch](https://bazaar.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | ✅ |
-| [YARAify · abuse.ch](https://yaraify.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | ✅ |
-| [SSLBL · abuse.ch](https://sslbl.abuse.ch) | — | ✅ |
-| [AlienVault OTX](https://otx.alienvault.com) | [`ALIENVAULT_API_KEY`](https://otx.alienvault.com) | ✅ |
-| [Kaspersky OpenTIP](https://opentip.kaspersky.com) | [`KASPERSKY_OPENTIP_API_KEY`](https://opentip.kaspersky.com/token) | ✅ daily quota |
-| [Recorded Future](https://www.recordedfuture.com) | `RECORDED_FUTURE_API_KEY` | ❌ |
-| [CrowdSec CTI](https://www.crowdsec.net/cti) | [`CROWDSEC_API_KEY`](https://app.crowdsec.net/settings/cti-api-keys) | ✅ small monthly quota |
-| [GreyNoise](https://greynoise.io) | [`GREYNOISE_API_KEY`](https://viz.greynoise.io/account/) | ✅ 50 / week |
-| [Spamhaus](https://www.spamhaus.org) | [`SPAMHAUS_DQS_KEY`](https://www.spamhaus.com/free-trial/sign-up-for-a-free-data-query-service-account/) *optional: only needed behind a public DNS resolver* | ✅ |
-| [Google Safe Browsing](https://safebrowsing.google.com) | [`GOOGLE_SAFE_BROWSING_API_KEY`](https://developers.google.com/safe-browsing/v4/get-started) | ✅ |
-| [OpenPhish](https://openphish.com) | — | ✅ |
-| [PhishTank](https://phishtank.org) | [`PHISHTANK_API_KEY`](https://phishtank.org/api_register.php) *optional: higher priority* | ✅ |
-| [TweetFeed](https://tweetfeed.live) | — | ✅ |
-| [ANY.RUN](https://any.run) | `ANYRUN_API_KEY` | ❌ |
-| [Hybrid Analysis](https://hybrid-analysis.com) | [`HYBRID_ANALYSIS_API_KEY`](https://hybrid-analysis.com/my-account?tab=%23api-key-tab) | ✅ |
-| [urlscan.io](https://urlscan.io) | [`URLSCAN_API_KEY`](https://urlscan.io/user/signup) | ✅ |
-| [Shodan](https://www.shodan.io) | [`SHODAN_API_KEY`](https://account.shodan.io/register) | ✅ |
-| [IPinfo](https://ipinfo.io) | [`IPINFO_API_KEY`](https://ipinfo.io/signup) | ✅ |
-| [RIPEstat](https://stat.ripe.net) | — | ✅ |
-| [Tor Exit Nodes (dan.me.uk)](https://www.dan.me.uk/tornodes) | — | ✅ |
-| RDAP | — | ✅ |
-| [Tranco](https://tranco-list.eu) | — | ✅ |
-| [CIRCL Passive DNS](https://www.circl.lu/services/passive-dns/) | [`CIRCL_PDNS_CREDENTIALS`](https://www.circl.lu/services/passive-dns/) (`user:password`) | ✅ on request |
-| [CIRCL hashlookup](https://hashlookup.circl.lu) | — | ✅ |
-| [MITRE ATT&CK](https://attack.mitre.org) | — | ✅ |
-| [Malpedia](https://malpedia.caad.fkie.fraunhofer.de) | [`MALPEDIA_API_KEY`](https://malpedia.caad.fkie.fraunhofer.de/user/register) *optional: higher rate limit* | ✅ |
-| [ransomware.live](https://www.ransomware.live) | — | ✅ |
-| [NVD (NIST)](https://nvd.nist.gov) | [`NVD_API_KEY`](https://nvd.nist.gov/developers/request-an-api-key) *optional: 5 → 50 requests / 30 s* | ✅ |
-| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | — | ✅ |
-| [VulnCheck KEV](https://vulncheck.com/kev) | [`VULNCHECK_API_KEY`](https://vulncheck.com/settings/tokens) *(Community)* | ✅ |
-| [EPSS · FIRST](https://www.first.org/epss) | — | ✅ |
-| [Wikidata](https://www.wikidata.org) | — | ✅ |
-| [GLEIF](https://www.gleif.org) | — | ✅ |
-| [SEC EDGAR](https://www.sec.gov/edgar) | [`SEC_EDGAR_USER_AGENT`](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) — not a key: your organisation and a contact email, e.g. `Acme SOC soc@acme.com` | ✅ |
-| [Companies House](https://find-and-update.company-information.service.gov.uk) | [`COMPANIES_HOUSE_API_KEY`](https://developer.company-information.service.gov.uk/get-started) | ✅ |
-| [Annuaire des Entreprises](https://annuaire-entreprises.data.gouv.fr) | — | ✅ |
-| [Hudson Rock](https://www.hudsonrock.com/free-tools) | — | ✅ |
-| [Have I Been Pwned](https://haveibeenpwned.com) | — | ✅ |
-| [GDELT](https://www.gdeltproject.org) | — | ✅ |
-| Threat landscape | — | ✅ |
-| [MISP](https://www.misp-project.org) | URL + API key per instance (`MISP_<N>_NAME` / `_URL` / `_KEY` / …) | n/a |
-| [OpenCTI](https://filigran.io/platforms/opencti/) | URL + a user's API token per instance (`OPENCTI_<N>_NAME` / `_URL` / `_KEY` / …) | n/a |
+| Source | Credential | Limitations |
+|---|---|---|
+| [AbuseIPDB](https://www.abuseipdb.com) | [`ABUSEIPDB_API_KEY`](https://www.abuseipdb.com/api) | Free key with a daily request quota. |
+| [VirusTotal](https://www.virustotal.com) | [`VIRUSTOTAL_API_KEY`](https://www.virustotal.com/gui/join-us) | Free key: 4 requests / min. The public API is not for commercial use. |
+| [ThreatFox · abuse.ch](https://threatfox.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Free abuse.ch key, shared with URLhaus, MalwareBazaar and YARAify. |
+| [URLhaus · abuse.ch](https://urlhaus.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Same abuse.ch key as ThreatFox. |
+| [MalwareBazaar · abuse.ch](https://bazaar.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Same abuse.ch key as ThreatFox. |
+| [YARAify · abuse.ch](https://yaraify.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Same abuse.ch key as ThreatFox. Community YARA rules are often generic. |
+| [SSLBL · abuse.ch](https://sslbl.abuse.ch) | — | Certificate SHA-1 fingerprints only; list refreshed hourly. Its IP and JA3 lists are no longer maintained and not used. |
+| [AlienVault OTX](https://otx.alienvault.com) | [`ALIENVAULT_API_KEY`](https://otx.alienvault.com) | Free key. Actor search is full-text over community pulses, not a curated database. CVE lookups give up after 25 s. |
+| [Kaspersky OpenTIP](https://opentip.kaspersky.com) | [`KASPERSKY_OPENTIP_API_KEY`](https://opentip.kaspersky.com/token) | Free key with a daily quota. No SHA-512. |
+| [Recorded Future](https://www.recordedfuture.com) | `RECORDED_FUTURE_API_KEY` | Paid licence. Company and Threat Map need the matching API privileges; CVEs are not queried (separate Vulnerability licence). |
+| [CrowdSec CTI](https://www.crowdsec.net/cti) | [`CROWDSEC_API_KEY`](https://app.crowdsec.net/settings/cti-api-keys) | Free Community key: about 120 lookups / month. Mind it when bulk-testing. |
+| [GreyNoise](https://greynoise.io) | [`GREYNOISE_API_KEY`](https://viz.greynoise.io/account/) | Free Community API: 50 lookups / week. |
+| [Spamhaus](https://www.spamhaus.org) | [`SPAMHAUS_DQS_KEY`](https://www.spamhaus.com/free-trial/sign-up-for-a-free-data-query-service-account/) *optional: only needed behind a public DNS resolver* | Refuses queries through public DNS resolvers (8.8.8.8, 1.1.1.1…) unless a DQS key is set. Free for low-volume, non-commercial use. |
+| [Google Safe Browsing](https://safebrowsing.google.com) | [`GOOGLE_SAFE_BROWSING_API_KEY`](https://developers.google.com/safe-browsing/v4/get-started) | Free key, for non-commercial use (Google's Web Risk API is the commercial one). |
+| [OpenPhish](https://openphish.com) | — | Community feed only: a few hundred currently active URLs, refreshed hourly. |
+| [PhishTank](https://phishtank.org) | [`PHISHTANK_API_KEY`](https://phishtank.org/api_register.php) *optional: higher priority* | Works anonymously; the key only gives higher priority. |
+| [TweetFeed](https://tweetfeed.live) | — | Unvetted community reports from the last 365 days; never gives a clean verdict. |
+| [ANY.RUN](https://any.run) | `ANYRUN_API_KEY` | Paid licence with TI Lookup access. Searches existing sandbox intel (~180 days); never detonates anything. |
+| [Hybrid Analysis](https://hybrid-analysis.com) | [`HYBRID_ANALYSIS_API_KEY`](https://hybrid-analysis.com/my-account?tab=%23api-key-tab) | Free key. Searches existing reports only; never submits. |
+| [urlscan.io](https://urlscan.io) | [`URLSCAN_API_KEY`](https://urlscan.io/user/signup) | Free key. Searches the public scan index only; never submits. |
+| [Shodan](https://www.shodan.io) | [`SHODAN_API_KEY`](https://account.shodan.io/register) | Free account key. |
+| [IPinfo](https://ipinfo.io) | [`IPINFO_API_KEY`](https://ipinfo.io/signup) | Free key with a monthly request quota. |
+| [RIPEstat](https://stat.ripe.net) | — | Routing and registry data only. |
+| [Tor Exit Nodes (dan.me.uk)](https://www.dan.me.uk/tornodes) | — | dan.me.uk allows one download every 30 min: refreshed in the background, last copy kept on disk. |
+| RDAP | — | Some ccTLDs (.es, .de…) publish no RDAP service. |
+| [Tranco](https://tranco-list.eu) | — | About one request per second (spaced by the backend). A subdomain never inherits its parent's rank. |
+| [CIRCL Passive DNS](https://www.circl.lu/services/passive-dns/) | [`CIRCL_PDNS_CREDENTIALS`](https://www.circl.lu/services/passive-dns/) (`user:password`) | Credentials given on request to security teams. |
+| [CIRCL hashlookup](https://hashlookup.circl.lu) | — | Known-good files only (NSRL, distribution packages…): most files are not catalogued. |
+| [MITRE ATT&CK](https://attack.mitre.org) | — | ~50 MB dataset downloaded from GitHub, cached 24 h; needs internet access. |
+| [Malpedia](https://malpedia.caad.fkie.fraunhofer.de) | [`MALPEDIA_API_KEY`](https://malpedia.caad.fkie.fraunhofer.de/user/register) *optional: higher rate limit* | Works without a key; the key raises the rate limit. |
+| [ransomware.live](https://www.ransomware.live) | — | Free API: one search per minute, one victims dump every 30 min (cached 6 h, kept on disk). APT groups without a leak site are not tracked. |
+| [NVD (NIST)](https://nvd.nist.gov) | [`NVD_API_KEY`](https://nvd.nist.gov/developers/request-an-api-key) *optional: 5 → 50 requests / 30 s* | 5 requests / 30 s without a key, 50 with one. Recent CVEs may not be scored yet. |
+| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | — | Only exploitation CISA has confirmed. Catalog cached 3 h. |
+| [VulnCheck KEV](https://vulncheck.com/kev) | [`VULNCHECK_API_KEY`](https://vulncheck.com/settings/tokens) *(Community)* | Free Community token; tokens unused for 30 days expire. |
+| [EPSS · FIRST](https://www.first.org/epss) | — | Scores updated daily. |
+| [Wikidata](https://www.wikidata.org) | — | Crowd-sourced: sector, countries and subsidiaries may be missing or out of date. |
+| [GLEIF](https://www.gleif.org) | — | Entities with an LEI only; found by exact legal name. |
+| [SEC EDGAR](https://www.sec.gov/edgar) | [`SEC_EDGAR_USER_AGENT`](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) — not a key: your organisation and a contact email, e.g. `Acme SOC soc@acme.com` | US-listed registrants only. The SEC refuses requests without a User-Agent naming the operator. |
+| [Companies House](https://find-and-update.company-information.service.gov.uk) | [`COMPANIES_HOUSE_API_KEY`](https://developer.company-information.service.gov.uk/get-started) | UK entities only, exact name. |
+| [Annuaire des Entreprises](https://annuaire-entreprises.data.gouv.fr) | — | French entities only, exact name or acronym. |
+| [Hudson Rock](https://www.hudsonrock.com/free-tools) | — | Needs a domain. Counts only: no credentials are retrieved. |
+| [Have I Been Pwned](https://haveibeenpwned.com) | — | Needs a domain. Only breaches of the company's own services. |
+| [GDELT](https://www.gdeltproject.org) | — | One request every 5 s per IP; news from the last 90 days. A headline is not a confirmed incident. |
+| Threat landscape | — | Computed from other sources: only as good as the sector and country they find. |
+| [MISP](https://www.misp-project.org) | URL + API key per instance (`MISP_<N>_NAME` / `_URL` / `_KEY` / …) | Searches by value only. Only `to_ids` attributes count as a risk verdict. |
+| [OpenCTI](https://filigran.io/platforms/opencti/) | URL + a user's API token per instance (`OPENCTI_<N>_NAME` / `_URL` / `_KEY` / …) | OpenCTI 6.0 or newer. Use a dedicated read-only user's token. |
 
 ## Where credentials are stored
 

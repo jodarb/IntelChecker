@@ -91,7 +91,7 @@ Many sources work with no API key at all, and most others have a free tier.
 | **Companies** | Wikidata · GLEIF · ransomware.live · Hudson Rock · Have I Been Pwned · GDELT · SEC EDGAR · Companies House · Annuaire des Entreprises · Recorded Future |
 | **Your platforms** | MISP (N instances) · OpenCTI (N instances, 6.0+) |
 
-**[docs/connectors.md](docs/connectors.md)** has the full table: which indicator types each source supports, the credential it needs and whether it is free.
+**[docs/connectors.md](docs/connectors.md)** has the full table: which indicator types each source supports, the credential it needs and its limitations.
 
 Per-source notes (passive lookups, shared keys, limits, MISP / OpenCTI multi-instance and mTLS) are in [docs/sources.md](docs/sources.md).
 
@@ -152,7 +152,7 @@ Lookups are passive: IntelChecker only searches what each source already has, an
 | [docs/user-guide.md](docs/user-guide.md) | Reading a lookup: Knowledge / Risk formulas, quadrants, Summary, matrix, history and search frequency |
 | [docs/admin.md](docs/admin.md) | Users and roles, Connectors, every Admin setting and its effect, default weights, per-source scoring rules |
 | [docs/api.md](docs/api.md) | API tokens, `POST /lookup` and the other endpoints, with curl / Python examples |
-| [docs/connectors.md](docs/connectors.md) | Every source: indicator types supported, credential (variable name, where to get it), free tier |
+| [docs/connectors.md](docs/connectors.md) | Every source: indicator types supported, credential (variable name, where to get it), limitations |
 | [docs/sources.md](docs/sources.md) | Notes on each integration, MISP / OpenCTI multi-instance and mutual TLS |
 | [docs/development.md](docs/development.md) | Running without Docker, configuration files, project structure, architecture, tests |
 
