@@ -26,7 +26,7 @@ from app.services import (
 )
 from app.core import company as company_core
 from app.core import actor as actor_core
-from app.core.logs import audit
+from app.core.logs import audit, config_change
 
 
 log = logging.getLogger("intelchecker")
@@ -351,49 +351,84 @@ def reveal_misp_key(instance_id: str, user: dict = Depends(_admin_in_browser)):
     return JSONResponse(result, headers=_NO_STORE)
 
 
-@app.put("/connectors/keys/{env_name}", dependencies=[IsAdmin], status_code=204)
-def set_connector_key(env_name: str, req: SecretRequest):
+@app.put("/connectors/keys/{env_name}", status_code=204)
+def set_connector_key(env_name: str, req: SecretRequest, admin: dict = IsAdmin):
     connectors.set_key(env_name, req.value)
+    config_change("connector.key.set", by=admin["username"], key=env_name)
     return Response(status_code=204)
 
 
-@app.delete("/connectors/keys/{env_name}", dependencies=[IsAdmin], status_code=204)
-def delete_connector_key(env_name: str):
+@app.delete("/connectors/keys/{env_name}", status_code=204)
+def delete_connector_key(env_name: str, admin: dict = IsAdmin):
     connectors.delete_key(env_name)
+    config_change("connector.key.delete", by=admin["username"], key=env_name)
     return Response(status_code=204)
 
 
-@app.post("/connectors/misp", dependencies=[IsAdmin], status_code=201)
-def create_misp_instance(req: MispRequest):
-    return connectors.create_instance("misp", req.model_dump(exclude_unset=True))
+# MISP and OpenCTI instances: same fields and rules (name, URL, key / token, TLS, mTLS).
+
+def _instance(kind: str, instance_id: str) -> dict | None:
+    return next((m for m in connectors.list_instances(kind) if m["id"] == instance_id), None)
 
 
-@app.patch("/connectors/misp/{instance_id}", dependencies=[IsAdmin])
-def update_misp_instance(instance_id: str, req: MispRequest):
-    return connectors.update_instance("misp", instance_id, req.model_dump(exclude_unset=True))
+def _create_instance(kind: str, req: MispRequest, admin: dict) -> dict:
+    created = connectors.create_instance(kind, req.model_dump(exclude_unset=True))
+    config_change("connector.instance.create", by=admin["username"], kind=kind, instance=created["id"],
+                  name=created.get("name"), url=created.get("url"), verify_ssl=created.get("verify_ssl"),
+                  client_cert=created.get("client_cert") or None)
+    return created
 
 
-@app.delete("/connectors/misp/{instance_id}", dependencies=[IsAdmin], status_code=204)
-def delete_misp_instance(instance_id: str):
-    connectors.delete_instance("misp", instance_id)
+def _update_instance(kind: str, instance_id: str, req: MispRequest, admin: dict) -> dict:
+    fields = req.model_dump(exclude_unset=True)
+    before = _instance(kind, instance_id) or {}
+    updated = connectors.update_instance(kind, instance_id, fields)
+    # name always (old->new when renamed), then each changed field; the key only as "changed".
+    changes = {"name": updated.get("name")}
+    changes.update({f: f"{before.get(f)}->{updated.get(f)}" for f in fields
+                    if f != "key" and before.get(f) != updated.get(f)})
+    if fields.get("key") is not None:
+        changes["key"] = "changed"
+    config_change("connector.instance.update", by=admin["username"], kind=kind, instance=instance_id, **changes)
+    return updated
+
+
+def _delete_instance(kind: str, instance_id: str, admin: dict) -> Response:
+    before = _instance(kind, instance_id) or {}
+    connectors.delete_instance(kind, instance_id)
+    config_change("connector.instance.delete", by=admin["username"], kind=kind, instance=instance_id,
+                  name=before.get("name"), url=before.get("url"))
     return Response(status_code=204)
 
 
-# OpenCTI instances: same fields and rules as MISP (name, URL, token, TLS, mTLS).
-@app.post("/connectors/opencti", dependencies=[IsAdmin], status_code=201)
-def create_opencti_instance(req: MispRequest):
-    return connectors.create_instance("opencti", req.model_dump(exclude_unset=True))
+@app.post("/connectors/misp", status_code=201)
+def create_misp_instance(req: MispRequest, admin: dict = IsAdmin):
+    return _create_instance("misp", req, admin)
 
 
-@app.patch("/connectors/opencti/{instance_id}", dependencies=[IsAdmin])
-def update_opencti_instance(instance_id: str, req: MispRequest):
-    return connectors.update_instance("opencti", instance_id, req.model_dump(exclude_unset=True))
+@app.patch("/connectors/misp/{instance_id}")
+def update_misp_instance(instance_id: str, req: MispRequest, admin: dict = IsAdmin):
+    return _update_instance("misp", instance_id, req, admin)
 
 
-@app.delete("/connectors/opencti/{instance_id}", dependencies=[IsAdmin], status_code=204)
-def delete_opencti_instance(instance_id: str):
-    connectors.delete_instance("opencti", instance_id)
-    return Response(status_code=204)
+@app.delete("/connectors/misp/{instance_id}", status_code=204)
+def delete_misp_instance(instance_id: str, admin: dict = IsAdmin):
+    return _delete_instance("misp", instance_id, admin)
+
+
+@app.post("/connectors/opencti", status_code=201)
+def create_opencti_instance(req: MispRequest, admin: dict = IsAdmin):
+    return _create_instance("opencti", req, admin)
+
+
+@app.patch("/connectors/opencti/{instance_id}")
+def update_opencti_instance(instance_id: str, req: MispRequest, admin: dict = IsAdmin):
+    return _update_instance("opencti", instance_id, req, admin)
+
+
+@app.delete("/connectors/opencti/{instance_id}", status_code=204)
+def delete_opencti_instance(instance_id: str, admin: dict = IsAdmin):
+    return _delete_instance("opencti", instance_id, admin)
 
 
 _TEST_RESPONSE_LIMIT = 60_000   # characters of raw response sent back to the UI
@@ -599,17 +634,23 @@ def get_weights():
     return weights_store.get_weights()
 
 
-@app.put("/weights", dependencies=[IsAdmin])
-def put_weights(payload: dict):
+@app.put("/weights")
+def put_weights(payload: dict, admin: dict = IsAdmin):
+    before = weights_store.get_weights()
     try:
-        return weights_store.save_weights(payload)
+        saved = weights_store.save_weights(payload)
     except weights_store.WeightsValidationError as e:
         raise HTTPException(status_code=422, detail=str(e))
+    config_change("weights.update", by=admin["username"], **logs.diff(before, saved))
+    return saved
 
 
-@app.post("/weights/reset", dependencies=[IsAdmin])
-def reset_weights():
-    return weights_store.reset_weights()
+@app.post("/weights/reset")
+def reset_weights(admin: dict = IsAdmin):
+    before = weights_store.get_weights()
+    defaults = weights_store.reset_weights()
+    config_change("weights.reset", by=admin["username"], **logs.diff(before, defaults))
+    return defaults
 
 
 # Saving is part of running a lookup, so it needs the "analyze" permission. The

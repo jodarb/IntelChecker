@@ -9,6 +9,10 @@ history), rotated at midnight and kept LOG_RETENTION_DAYS days:
                  sign-outs, password changes, rejected API tokens, permission
                  denials, user and API-token administration, credential reveals.
                  One `event key=value …` line per event; never a password or token.
+  * config.log — "config": admin configuration changes, same format and IP as
+                 auth.log: API keys set / removed, MISP / OpenCTI instances
+                 created / edited / deleted, verdict weights saved (each changed
+                 value, before->after) or reset. Never a key's value.
   * access.log — "access": one line per HTTP request in Apache's Combined Log
                  Format, the user in %u, plus the response time in µs (Apache %D).
                  Replaces uvicorn's own access log.
@@ -30,9 +34,11 @@ from app.core import config  # noqa: F401 — loads backend/.env before the sett
 
 APP_LOGGER = "intelchecker"
 AUTH_LOGGER = "intelchecker.audit"
+CONFIG_LOGGER = "intelchecker.config"
 ACCESS_LOGGER = "intelchecker.access"
 
 auth_log = logging.getLogger(AUTH_LOGGER)
+config_log = logging.getLogger(CONFIG_LOGGER)
 access_log = logging.getLogger(ACCESS_LOGGER)
 
 # Client address of the request being served, set by AccessLogMiddleware so auth
@@ -101,12 +107,13 @@ def setup() -> None:
     # Our access log replaces uvicorn's.
     logging.getLogger("uvicorn.access").disabled = True
 
-    # ── auth
-    auth_handler = _file_handler(directory, "auth.log", _AUTH_FORMAT, retention)
-    auth_handler.addFilter(_ClientIpFilter())
-    auth_log.addHandler(auth_handler)
-    auth_log.setLevel(logging.INFO)
-    auth_log.propagate = False
+    # ── auth, config
+    for logger, filename in ((auth_log, "auth.log"), (config_log, "config.log")):
+        handler = _file_handler(directory, filename, _AUTH_FORMAT, retention)
+        handler.addFilter(_ClientIpFilter())
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
 
     # ── access
     access_log.addHandler(_file_handler(directory, "access.log", None, retention))
@@ -141,10 +148,43 @@ def _value(value) -> str:
     return text
 
 
+def _event(event: str, fields: dict) -> str:
+    return " ".join([event] + [f"{k}={_value(v)}" for k, v in fields.items() if v is not None])
+
+
 def audit(event: str, level: int = logging.INFO, **fields) -> None:
     """One auth.log line: `event key=value …` (fields that are None are left out)."""
-    parts = [event] + [f"{k}={_value(v)}" for k, v in fields.items() if v is not None]
-    auth_log.log(level, " ".join(parts))
+    auth_log.log(level, _event(event, fields))
+
+
+def config_change(event: str, level: int = logging.INFO, **fields) -> None:
+    """One config.log line, same format as audit(). Never pass a secret's value."""
+    config_log.log(level, _event(event, fields))
+
+
+_MAX_DIFF = 60
+
+
+def diff(before, after, prefix: str = "") -> dict[str, str]:
+    """Changed leaves of two nested dicts as {"a.b.c": "old->new"} ("-" = absent),
+    for config.log. Beyond _MAX_DIFF entries the rest is summarised as `more=N`."""
+    out: dict[str, str] = {}
+
+    def walk(b, a, path):
+        if isinstance(b, dict) or isinstance(a, dict):
+            b = b if isinstance(b, dict) else {}
+            a = a if isinstance(a, dict) else {}
+            for key in sorted(set(b) | set(a), key=str):
+                walk(b.get(key), a.get(key), f"{path}.{key}" if path else str(key))
+        elif b != a:
+            out[path] = f"{'-' if b is None else b}->{'-' if a is None else a}"
+
+    walk(before, after, prefix)
+    if len(out) > _MAX_DIFF:
+        kept = dict(list(out.items())[:_MAX_DIFF])
+        kept["more"] = str(len(out) - _MAX_DIFF)
+        return kept
+    return out
 
 
 # ── access log middleware ─────────────────────────────────────────────────────

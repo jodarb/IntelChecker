@@ -56,12 +56,13 @@ La página de inicio solo lista las fuentes configuradas, así que es en esta p�
 
 ### Logs
 
-El backend escribe tres logs en **`backend/data/logs/`** (dentro del volumen de datos), rotados a medianoche (`app.log.2026-12-08`…) y conservados `LOG_RETENTION_DAYS` días (90 por defecto):
+El backend escribe cuatro logs en **`backend/data/logs/`** (dentro del volumen de datos), rotados a medianoche (`app.log.2026-12-08`…) y conservados `LOG_RETENTION_DAYS` días (90 por defecto):
 
 | Fichero | Contenido |
 |---|---|
 | `app.log` | Log general: arranque, avisos, errores y trazas (`LOG_LEVEL`, `INFO` por defecto). También sale en `docker compose logs backend`. |
 | `auth.log` | Registro de auditoría de seguridad, una línea `evento clave=valor` por evento con la IP del cliente: `login.success`, `login.failure` (con el motivo real en `reason`: `unknown_user`, `bad_password`, `disabled` — el usuario solo ve "Usuario o contraseña incorrectos"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (token de API desconocido, caducado o revocado), `access.denied` (el rol no tiene el permiso), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal` y `user.bootstrap`. Nunca se escriben contraseñas ni tokens (solo el prefijo público de un token). |
+| `config.log` | Cambios de configuración de los admins, mismo formato que `auth.log` (quién, IP): `connector.key.set` / `connector.key.delete` (solo el nombre de la variable), `connector.instance.create` / `.update` / `.delete` (MISP y OpenCTI: nombre, URL, cada campo cambiado como `antes->después`; una clave nueva solo como `key=changed`), `weights.update` y `weights.reset` (cada valor cambiado, p. ej. `engines.virustotal.risk=8->3 thresholds.risk=5->6`). Nunca se escribe el valor de una clave. |
 | `access.log` | Una línea por petición en el *Combined Log Format* de Apache — cliente, usuario, hora, línea de petición, estado, bytes, referer, user agent — más el tiempo de respuesta en microsegundos (`%D` de Apache). Las rutas son las del backend, sin el prefijo `/api`. Se conserva la query string (p. ej. `/history?indicator=…`); los indicadores de las consultas van en el cuerpo de la petición y no se registran. |
 
 La dirección del cliente es la cabecera `X-Real-IP` que pone el proxy nginx. Las peticiones enviadas directamente al puerto del backend (`BACKEND_PORT`) pueden poner esa cabecera ellas mismas, así que no expongas ese puerto fuera del host si necesitas fiarte de la IP de los logs. Otros ajustes en `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (imprimir también las líneas de acceso por stdout).

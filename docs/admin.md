@@ -56,12 +56,13 @@ The home page lists only configured sources, so this page is where unconfigured 
 
 ### Logs
 
-The backend writes three logs to **`backend/data/logs/`** (inside the data volume), rotated at midnight (`app.log.2026-12-08`…) and kept `LOG_RETENTION_DAYS` days (default 90):
+The backend writes four logs to **`backend/data/logs/`** (inside the data volume), rotated at midnight (`app.log.2026-12-08`…) and kept `LOG_RETENTION_DAYS` days (default 90):
 
 | File | Contents |
 |---|---|
 | `app.log` | General log: startup, warnings, errors and tracebacks (`LOG_LEVEL`, default `INFO`). Also printed by `docker compose logs backend`. |
 | `auth.log` | Security audit trail, one `event key=value` line per event with the client IP: `login.success`, `login.failure` (with the real `reason`: `unknown_user`, `bad_password`, `disabled` — the user only sees "Invalid username or password"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (unknown, expired or revoked API token), `access.denied` (the role lacks the permission), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal` and `user.bootstrap`. Passwords and tokens are never written (only a token's public prefix). |
+| `config.log` | Admin configuration changes, same format as `auth.log` (who, IP): `connector.key.set` / `connector.key.delete` (variable name only), `connector.instance.create` / `.update` / `.delete` (MISP and OpenCTI: name, URL, each changed field as `old->new`; a new key only as `key=changed`), `weights.update` and `weights.reset` (each changed value, e.g. `engines.virustotal.risk=8->3 thresholds.risk=5->6`). Key values are never written. |
 | `access.log` | One line per request in Apache's *Combined Log Format* — client, user, time, request line, status, bytes, referer, user agent — plus the response time in microseconds (Apache `%D`). Paths are the backend's, without the `/api` prefix. Query strings are kept (e.g. `/history?indicator=…`); lookup indicators travel in the request body and are not logged. |
 
 The client address is the `X-Real-IP` header set by the nginx proxy. Requests sent straight to the backend port (`BACKEND_PORT`) can set that header themselves, so don't expose that port beyond the host if the IP in the logs must be trusted. Other settings in `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (also print access lines on stdout).
