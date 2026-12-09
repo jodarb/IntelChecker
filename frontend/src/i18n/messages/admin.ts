@@ -1,5 +1,5 @@
 const en = {
-  'admin.title': 'Admin · Verdict weights',
+  'admin.title': 'Admin',
   'admin.subtitle': 'Changes apply to every new lookup. Archived history entries keep the scores computed when they were run.',
   'admin.loadError': 'Could not load weights from the backend. Is it running?',
   'admin.valueBetween': 'Value between {min} and {max}',
@@ -40,7 +40,7 @@ const en = {
   'admin.fullAtSlider': "Knowledge saturation slider",
 }
 const es: Record<keyof typeof en, string> = {
-  'admin.title': 'Admin · Pesos del veredicto',
+  'admin.title': 'Admin',
   'admin.subtitle': 'Los cambios se aplican a cada nueva consulta. Las entradas archivadas del historial conservan las puntuaciones calculadas cuando se hicieron.',
   'admin.loadError': 'No se pudieron cargar los pesos desde el backend. ¿Está en marcha?',
   'admin.valueBetween': 'Valor entre {min} y {max}',

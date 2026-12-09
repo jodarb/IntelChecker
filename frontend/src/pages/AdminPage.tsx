@@ -9,6 +9,8 @@ import type { IndicatorType } from '@/registry'
 import { useI18n } from '@/i18n/useI18n'
 import { rich } from '@/i18n/rich'
 import BackButton from '@/components/BackButton'
+import { useSearchParams } from 'react-router-dom'
+import LogsViewer from '@/components/admin/LogsViewer'
 
 /** Every weight (and both thresholds) lives on a 0–10 scale; the backend rejects anything else. */
 const WEIGHT_MIN = 0
@@ -156,21 +158,37 @@ function EngineRow({
   )
 }
 
+type Section = 'weights' | 'logs'
+const SECTIONS: Section[] = ['weights', 'logs']
+
 export default function AdminPage() {
   const { t } = useI18n()
+  // ?section=logs, so the tab survives a reload and can be linked to.
+  const [params, setParams] = useSearchParams()
+  const section: Section = params.get('section') === 'logs' ? 'logs' : 'weights'
   return (
     <Layout>
-      <main className="flex-1 px-6 py-6 w-full max-w-4xl mx-auto flex flex-col gap-6">
+      <main className={`flex-1 px-6 py-6 w-full mx-auto flex flex-col gap-6 ${section === 'logs' ? 'max-w-7xl' : 'max-w-4xl'}`}>
         <div className="flex items-start gap-4">
           <BackButton />
           <div>
             <h2 className="text-xl font-semibold text-foreground">{t('admin.title')}</h2>
             <p className="text-sm text-muted-foreground mt-1">
-              {t('admin.subtitle')}
+              {section === 'logs' ? t('admin.logsSubtitle') : t('admin.subtitle')}
             </p>
           </div>
         </div>
-        <WeightsEditor />
+        <div role="tablist" aria-label={t('admin.tabsLabel')} className="flex gap-1 border-b border-border -mt-2">
+          {SECTIONS.map(s => (
+            <button key={s} type="button" role="tab" aria-selected={section === s}
+              onClick={() => setParams(s === 'weights' ? {} : { section: s }, { replace: true })}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm transition-colors ${
+                section === s ? 'border-primary text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+              {t(`admin.tab.${s}`)}
+            </button>
+          ))}
+        </div>
+        {section === 'logs' ? <LogsViewer /> : <WeightsEditor />}
       </main>
     </Layout>
   )

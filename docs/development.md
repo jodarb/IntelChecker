@@ -42,7 +42,7 @@ The Vite dev server proxies `/api/*` to `http://localhost:8000` (see `frontend/v
 | `backend/data/weights.json` | Verdict weights, thresholds and Knowledge saturation, written by the Admin page. No rebuild needed. |
 | `backend/data/history.db` | SQLite query history, created on first run. |
 | `backend/data/feeds/` | Last good download of the ransomware.live lists, the Tor exit list, the MISP galaxy threat actors and the SEC ticker list (gzip), so a restart doesn't wait out their 30-minute download limits (`CachedFeed(persist=…)` in `app/core/feeds.py`). Safe to delete. |
-| `backend/data/logs/` | `app.log`, `auth.log`, `config.log`, `access.log`, rotated daily (`app/core/logs.py`; see [admin.md § Logs](admin.md#logs)). |
+| `backend/data/logs/` | `app.log`, `auth.log`, `config.log`, `access.log`, rotated daily (`app/core/logs.py`; read back by `app/core/logreader.py` for Admin → Logs; see [admin.md § Logs](admin.md#logs)). |
 | `backend/data/users.db` | Users, roles and sessions (see [admin.md § 0](admin.md#0-users-and-roles)). Created on first run with the initial admin. |
 | `backend/certs/` | MISP / OpenCTI mutual-TLS client certificates (see [sources.md](sources.md#misp-any-number-of-instances)). |
 

@@ -75,15 +75,32 @@ def _file_handler(directory: Path, name: str, fmt: str | None, retention: int) -
     return handler
 
 
+def log_dir() -> Path:
+    return Path(os.environ.get("LOG_DIR", "").strip() or _DEFAULT_DIR)
+
+
+def route_uvicorn() -> None:
+    """uvicorn's own loggers into app.log, and its access log off (ours replaces it).
+    uvicorn configures them when it starts: before importing the app with
+    `uvicorn app.main:app`, after it with `uvicorn.run(app)`, so this runs both from
+    setup() and again at application startup (main.lifespan)."""
+    uvicorn = logging.getLogger("uvicorn")
+    uvicorn.handlers = []
+    uvicorn.propagate = True
+    access = logging.getLogger("uvicorn.access")
+    access.handlers = []
+    access.propagate = False
+    access.disabled = True
+
+
 def setup() -> None:
-    """Configure the three logs. Called once when app.main is imported, after
-    uvicorn's own logging setup, which it partly overrides. Idempotent."""
+    """Configure the four logs. Called once when app.main is imported. Idempotent."""
     global _configured
     if _configured:
         return
     _configured = True
 
-    directory = Path(os.environ.get("LOG_DIR", "").strip() or _DEFAULT_DIR)
+    directory = log_dir()
     directory.mkdir(parents=True, exist_ok=True)
     retention = _env_int("LOG_RETENTION_DAYS", 90)
     level = logging.getLevelName(os.environ.get("LOG_LEVEL", "INFO").strip().upper())
@@ -97,16 +114,10 @@ def setup() -> None:
     root.setLevel(level)
     for handler in (_file_handler(directory, "app.log", _APP_FORMAT, retention), console):
         root.addHandler(handler)
-    # uvicorn's loggers don't propagate to the root: send them to the same place.
-    uvicorn = logging.getLogger("uvicorn")
-    uvicorn.handlers = []
-    uvicorn.propagate = True
+    route_uvicorn()
     # httpx logs every outgoing request (with the indicator in the URL) at INFO.
     for noisy in ("httpx", "httpcore"):
         logging.getLogger(noisy).setLevel(max(level, logging.WARNING))
-    # Our access log replaces uvicorn's.
-    logging.getLogger("uvicorn.access").disabled = True
-
     # ── auth, config
     for logger, filename in ((auth_log, "auth.log"), (config_log, "config.log")):
         handler = _file_handler(directory, filename, _AUTH_FORMAT, retention)

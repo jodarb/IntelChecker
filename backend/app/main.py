@@ -10,6 +10,7 @@ from app.core import logs
 logs.setup()  # before the other imports, so module-level log calls already land in the files
 
 from app.core import auth
+from app.core import logreader
 from app.core import db as history_db
 from app.core import weights as weights_store
 from app.core import connectors
@@ -34,6 +35,7 @@ log = logging.getLogger("intelchecker")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    logs.route_uvicorn()
     history_db.init_db()
     auth.init_db()
     task = asyncio.create_task(torexitlist.start_background_refresh())
@@ -651,6 +653,20 @@ def reset_weights(admin: dict = IsAdmin):
     defaults = weights_store.reset_weights()
     config_change("weights.reset", by=admin["username"], **logs.diff(before, defaults))
     return defaults
+
+
+# ── Logs (admin) ──────────────────────────────────────────────────────────────
+# The four files of app/core/logs.py, read back newest first for the Admin page.
+
+@app.get("/logs", dependencies=[IsAdmin])
+def list_logs():
+    return logreader.list_logs()
+
+
+@app.get("/logs/{name}", dependencies=[IsAdmin])
+def read_log(name: str, file: str | None = None, q: str = "", level: str = "",
+             status: str = "", event: str = "", limit: int = 500):
+    return JSONResponse(logreader.read_log(name, file, q, level, status, event, limit), headers=_NO_STORE)
 
 
 # Saving is part of running a lookup, so it needs the "analyze" permission. The

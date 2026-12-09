@@ -1,8 +1,8 @@
-# Página Admin — usuarios, pesos del veredicto y umbrales
+# Página Admin — usuarios, pesos del veredicto, umbrales y logs
 
 *English: [admin.md](admin.md)*
 
-La página **Admin** (cabecera → **Admin**, o `/admin`) controla cómo convierte IntelChecker las respuestas en bruto de cada fuente CTI en las dos puntuaciones que se muestran en cada consulta — el **Knowledge Score** y el **Risk Score** — y en la etiqueta de **cuadrante** que aparece debajo.
+La página **Admin** (cabecera → **Admin**, o `/admin`) tiene dos pestañas: **Pesos del veredicto**, que se describe aquí, y **Logs** ([§ Logs](#logs)). Los pesos controlan cómo convierte IntelChecker las respuestas en bruto de cada fuente CTI en las dos puntuaciones que se muestran en cada consulta — el **Knowledge Score** y el **Risk Score** — y en la etiqueta de **cuadrante** que aparece debajo.
 
 Nada de esta página cambia *qué* fuentes se consultan ni *qué* devuelven. Solo cambia cuánto cuenta cada respuesta.
 
@@ -66,6 +66,8 @@ El backend escribe cuatro logs en **`backend/data/logs/`** (dentro del volumen d
 | `access.log` | Una línea por petición en el *Combined Log Format* de Apache — cliente, usuario, hora, línea de petición, estado, bytes, referer, user agent — más el tiempo de respuesta en microsegundos (`%D` de Apache). Las rutas son las del backend, sin el prefijo `/api`. Se conserva la query string (p. ej. `/history?indicator=…`); los indicadores de las consultas van en el cuerpo de la petición y no se registran. |
 
 La dirección del cliente es la cabecera `X-Real-IP` que pone el proxy nginx. Las peticiones enviadas directamente al puerto del backend (`BACKEND_PORT`) pueden poner esa cabecera ellas mismas, así que no expongas ese puerto fuera del host si necesitas fiarte de la IP de los logs. Otros ajustes en `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (imprimir también las líneas de acceso por stdout).
+
+**Consultarlos.** Los admins leen los cuatro logs en **Admin → Logs** (`/admin?section=logs`), los más recientes primero: una pestaña por log, **Fichero** (hoy o un día anterior ya rotado), **Buscar** (texto en cualquier parte de la entrada: usuario, IP, ruta, evento…), **Nivel** (ese nivel o superior; app, auth y config), **Evento** (auth y config; `login.*`, `token.*`… incluyen todos los eventos del grupo), **Estado** (access: 2xx, 3xx, 4xx, 5xx o errores), **Mostrar** (las últimas 200–5000 entradas que coinciden), **Actualizar** / **Actualizar solo (10 s)** y **Exportar** (las entradas mostradas, como líneas en bruto en un fichero `.log`). Al pulsar una fila se ve la entrada completa (trazas, user agent, línea en bruto). El filtrado se hace en el backend sobre el fichero entero (`GET /logs`, `GET /logs/{name}`, solo admin), no solo sobre las filas en pantalla.
 
 ---
 

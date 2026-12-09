@@ -1,8 +1,8 @@
-# Admin page — users, verdict weights and thresholds
+# Admin page — users, verdict weights, thresholds and logs
 
 *Español: [admin.es.md](admin.es.md)*
 
-The **Admin** page (header → **Admin**, or `/admin`) controls how IntelChecker turns the raw answers of each CTI source into the two scores shown on every lookup — the **Knowledge Score** and the **Risk Score** — and into the **quadrant** label shown under them.
+The **Admin** page (header → **Admin**, or `/admin`) has two tabs: **Verdict weights**, described here, and **Logs** ([§ Logs](#logs)). The weights control how IntelChecker turns the raw answers of each CTI source into the two scores shown on every lookup — the **Knowledge Score** and the **Risk Score** — and into the **quadrant** label shown under them.
 
 Nothing on this page changes *which* sources are queried or *what* they return. It only changes how much each answer counts.
 
@@ -66,6 +66,8 @@ The backend writes four logs to **`backend/data/logs/`** (inside the data volume
 | `access.log` | One line per request in Apache's *Combined Log Format* — client, user, time, request line, status, bytes, referer, user agent — plus the response time in microseconds (Apache `%D`). Paths are the backend's, without the `/api` prefix. Query strings are kept (e.g. `/history?indicator=…`); lookup indicators travel in the request body and are not logged. |
 
 The client address is the `X-Real-IP` header set by the nginx proxy. Requests sent straight to the backend port (`BACKEND_PORT`) can set that header themselves, so don't expose that port beyond the host if the IP in the logs must be trusted. Other settings in `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (also print access lines on stdout).
+
+**Viewing them.** Admins read the four logs on **Admin → Logs** (`/admin?section=logs`), newest entry first: one tab per log, **File** (today or an earlier rotated day), **Search** (text anywhere in the entry: user, IP, path, event…), **Level** (that level and above; app, auth and config), **Event** (auth and config; `login.*`, `token.*`… match every event of the group), **Status** (access: 2xx, 3xx, 4xx, 5xx or errors), **Show** (last 200–5000 matching entries), **Refresh** / **Auto-refresh (10 s)** and **Export** (the entries shown, as raw lines in a `.log` file). Click a row for the full entry (tracebacks, user agent, raw line). Filtering runs on the backend over the whole file (`GET /logs`, `GET /logs/{name}`, admin only), not just the rows on screen.
 
 ---
 
