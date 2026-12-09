@@ -6,15 +6,16 @@
 
 ### One indicator in. One explainable verdict out.
 
-**IntelChecker queries 30+ threat intelligence sources in parallel and turns their answers into a single, traceable verdict, in seconds.**
+**IntelChecker queries every threat intelligence source you enable in parallel and turns their answers into a single, traceable verdict, in seconds.**
 Built for SOC analysts and CTI teams who triage IPs, domains, URLs, hashes, ASNs, threat actors, CVEs and companies all day.
 
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
 </div>
 
@@ -34,13 +35,13 @@ IntelChecker replaces that routine with **one search**:
 ## How it works
 
 ```
-  ┌──────────────┐     ┌────────────────────────────────┐     ┌─────────────────────────────┐
-  │  Indicator   │ ──▶ │  30+ sources queried in        │ ──▶ │  Knowledge 0–10             │
-  │  IP · domain │     │  parallel, each normalised to  │     │  Risk      0–10             │
-  │  URL · hash  │     │  hit / clean / context /       │     │  ─────────────────────────  │
-  │  ASN · actor │     │  no data, plus a depth of      │     │  Quadrant: Confirmed ·      │
-  │  CVE · company│    │  record                        │     │  Isolated signal · Benign … │
-  └──────────────┘     └────────────────────────────────┘     └─────────────────────────────┘
+  ┌───────────────┐     ┌────────────────────────────────┐     ┌─────────────────────────────┐
+  │  Indicator    │ ──▶ │  Every source queried in       │ ──▶ │  Knowledge 0–10             │
+  │  IP · domain  │     │  parallel, each normalised to  │     │  Risk      0–10             │
+  │  URL · hash   │     │  hit / clean / context /       │     │  ─────────────────────────  │
+  │  ASN · actor  │     │  no data, plus a depth of      │     │  Quadrant: Confirmed ·      │
+  │  CVE · company│     │  record                        │     │  Isolated signal · Benign … │
+  └───────────────┘     └────────────────────────────────┘     └─────────────────────────────┘
 ```
 
 | Score | Question it answers | How |
@@ -49,10 +50,12 @@ IntelChecker replaces that routine with **one search**:
 | 🔥 **Risk** | *Of the sources that issued a verdict, how bad is it?* | Weighted average of their 0–10 subscores, ignoring "no data" |
 
 Together they place the indicator in a **quadrant**:
-- *Malicious · Confirmed*: act on it.
+- *Malicious · Confirmed*: high risk, and well known. Act on it.
 - *Isolated signal · Verify*: high risk, but few sources know it.
-- *Known · Benign*.
-- *Unknown*.
+- *Known · Benign*: well known, with explicit clean verdicts and no source flagging it.
+- *Known · Low-level signals*: well known, with risk signals too weak to add up to high risk. Not a clean bill of health.
+- *Known · No risk verdict*: sources have context on it, but none issued a verdict.
+- *Unknown*: too few sources have a record to say anything.
 
 For CVEs the quadrants are worded as exploitation risk. Companies are not scored: their lookup only gathers information. Threat actors have no Risk score: their report shows Activity next to Knowledge. Weights and thresholds are tunable per source from the Admin page. The full formulas are in the [user guide](docs/user-guide.md).
 
@@ -66,8 +69,8 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | 🗺️ **Explainable** | The matrix view replays, source by source, how each answer moved both scores; *How is this calculated?* lists every contribution |
 | 🏢 **Your own intel** | Any number of **MISP** and **OpenCTI** instances (partners, ISACs, internal), with TLS / mTLS, added at runtime from the UI |
 | 🐞 **Vulnerabilities** | CVE lookups across NVD, CISA KEV, VulnCheck KEV, EPSS, OTX and OpenCTI: severity, exploitation probability, known exploitation, public exploits |
-| 🎭 **Threat actors** | Its own search tab: candidates even for misspelled names (`Gentleman` → *The Gentlemen*), then a Summary — name, aliases, the main description, activity (active / recent / dormant) and Knowledge, type, MITRE code, country, sites, active since, lineage, victims, most targeted sectors and countries — and exportable tables of TTPs, arsenal, CVEs, IOCs, reports and victims, built from whichever actor sources are deployed, every value with its source |
-| 🏭 **Companies** | Its own search tab and report. Pick the company from Wikidata candidates, then get sector, countries and subsidiaries (Wikidata, GLEIF, the US / UK / French company registers), ransomware leak-site claims (dark web), infostealer infections of employees, public breaches and recent incident news (all keyless), plus the threats Recorded Future ties to it when configured. Risk / knowledge scores are not shown for companies for now |
+| 🎭 **Threat actors** | Its own search tab, tolerant of misspellings (`Gentleman` → *The Gentlemen*). One profile merged from every actor source: aliases, activity (active / recent / dormant), targeted sectors and countries, and exportable tables of TTPs, arsenal, CVEs, IOCs, reports and victims, every value with its source |
+| 🏭 **Companies** | Its own search tab and report: sector, countries and subsidiaries from Wikidata, GLEIF and national company registers; ransomware leak-site claims, infostealer infections, public breaches and incident news; and the threat actors most likely to target it |
 | 🔌 **API** | `POST /lookup` with per-user tokens: every source plus the same verdict in one call, logged in History, ready for SOAR / scripts |
 | 🔐 **Access control** | Sign-in required; Admin · Analyst · Reader roles; server-side sessions; keys managed and tested from the **Connectors** page |
 | 🕓 **History** | Every lookup is stored with a frozen snapshot of every source's answer; recurring indicators are flagged |
@@ -75,7 +78,7 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 
 ## 🔎 Sources
 
-**42 integrations across 8 indicator types.** 21 of them work with no API key at all, and most others have a free tier.
+Many sources work with no API key at all, and most others have a free tier.
 
 | Category | Sources |
 |---|---|
@@ -88,59 +91,7 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | **Companies** | Wikidata · GLEIF · ransomware.live · Hudson Rock · Have I Been Pwned · GDELT · SEC EDGAR · Companies House · Annuaire des Entreprises · Recorded Future |
 | **Your platforms** | MISP (N instances) · OpenCTI (N instances, 6.0+) |
 
-<details>
-<summary><b>Full coverage table (which types each source supports)</b></summary>
-
-| Source | IP | Domain | URL | Hash | ASN | Threat Actor | CVE | Company |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| [AbuseIPDB](https://www.abuseipdb.com) | ✅ | | | | | | | |
-| [VirusTotal](https://www.virustotal.com) | ✅ | ✅ | ✅ | ✅ | | | | |
-| [ThreatFox · abuse.ch](https://threatfox.abuse.ch) | ✅ | | | ✅ | | | | |
-| [AlienVault OTX](https://otx.alienvault.com) | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ | |
-| [IPinfo](https://ipinfo.io) | ✅ | | | | | | | |
-| [Shodan](https://www.shodan.io) | ✅ | | | | ✅ | | | |
-| [Tor Exit Nodes (dan.me.uk)](https://www.dan.me.uk/tornodes) | ✅ | | | | | | | |
-| [URLhaus · abuse.ch](https://urlhaus.abuse.ch) | ✅ | ✅ | ✅ | ✅ | | | | |
-| [MITRE ATT&CK](https://attack.mitre.org) | | | | | | ✅ | | |
-| [RIPEstat](https://stat.ripe.net) | ✅ | | | | ✅ | | | |
-| [urlscan.io](https://urlscan.io) | | ✅ | ✅ | | | | | |
-| [MalwareBazaar · abuse.ch](https://bazaar.abuse.ch) | | | | ✅ | | | | |
-| [PhishTank](https://phishtank.org) | | | ✅ | | | | | |
-| [MISP](https://www.misp-project.org) *(any number of instances)* | ✅ | ✅ | ✅ | ✅ | | | | |
-| [OpenCTI](https://filigran.io/platforms/opencti/) *(any number of instances, 6.0+)* | ✅ | ✅ | ✅ | ✅ | | ✅ | ✅ | |
-| [Recorded Future](https://www.recordedfuture.com) *(+ Insikt links, Threat Map)* | ✅ | ✅ | ✅ | ✅ | | ✅ | | ✅ |
-| [ANY.RUN](https://any.run) *(TI Lookup)* | ✅ | ✅ | ✅ | ✅ | | | | |
-| [GreyNoise](https://greynoise.io) *(Community)* | ✅ | | | | | | | |
-| [Hybrid Analysis](https://hybrid-analysis.com) *(Falcon Sandbox)* | ✅ | ✅ | ✅ | ✅ | | | | |
-| [Google Safe Browsing](https://safebrowsing.google.com) | | | ✅ | | | | | |
-| [TweetFeed](https://tweetfeed.live) | ✅ | ✅ | ✅ | ✅ | | | | |
-| [CrowdSec CTI](https://www.crowdsec.net/cti) | ✅ | | | | | | | |
-| [CIRCL hashlookup](https://hashlookup.circl.lu) *(known-good files)* | | | | ✅ | | | | |
-| RDAP *(domain registration / age)* | | ✅ | ✅ | | | | | |
-| [Tranco](https://tranco-list.eu) *(top 1M domains)* | | ✅ | | | | | | |
-| [Malpedia](https://malpedia.caad.fkie.fraunhofer.de) | | | | | | ✅ | | |
-| [Spamhaus](https://www.spamhaus.org) *(ZEN, DBL, ASN-DROP)* | ✅ | ✅ | ✅ | | ✅ | | | |
-| [OpenPhish](https://openphish.com) *(community feed)* | ✅ | ✅ | ✅ | | | | | |
-| [YARAify · abuse.ch](https://yaraify.abuse.ch) | | | | ✅ | | | | |
-| [SSLBL · abuse.ch](https://sslbl.abuse.ch) *(certificate SHA-1)* | | | | ✅ | | | | |
-| [CIRCL Passive DNS](https://www.circl.lu/services/passive-dns/) | ✅ | ✅ | | | | | | |
-| [NVD (NIST)](https://nvd.nist.gov) *(CVSS, CWE, affected products)* | | | | | | | ✅ | |
-| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) *(known exploited)* | | | | | | | ✅ | |
-| [EPSS · FIRST](https://www.first.org/epss) *(exploitation probability)* | | | | | | | ✅ | |
-| [Kaspersky OpenTIP](https://opentip.kaspersky.com) | ✅ | ✅ | ✅ | ✅ | | | | |
-| [VulnCheck KEV](https://vulncheck.com/kev) *(known exploited, earlier and wider than CISA)* | | | | | | | ✅ | |
-| [Wikidata](https://www.wikidata.org) *(sector, countries, subsidiaries)* | | | | | | | | ✅ |
-| [GLEIF](https://www.gleif.org) *(legal entity, LEI, parent / subsidiaries)* | | | | | | | | ✅ |
-| [ransomware.live](https://www.ransomware.live) *(ransomware leak-site victims, group profiles)* | | | | | | ✅ | | ✅ |
-| [Hudson Rock](https://www.hudsonrock.com/free-tools) *(infostealer infections, by domain)* | | | | | | | | ✅ |
-| [Have I Been Pwned](https://haveibeenpwned.com) *(public breaches, by domain)* | | | | | | | | ✅ |
-| [GDELT](https://www.gdeltproject.org) *(incident news, 90 days)* | | | | | | | | ✅ |
-| [SEC EDGAR](https://www.sec.gov/edgar) *(US-listed companies: SIC industry, incorporation, subsidiaries by country; needs a contact User-Agent)* | | | | | | | | ✅ |
-| [Companies House](https://find-and-update.company-information.service.gov.uk) *(UK register: SIC 2007 activity, registered office; free key)* | | | | | | | | ✅ |
-| [Annuaire des Entreprises](https://annuaire-entreprises.data.gouv.fr) *(French register: NAF activity, head office, size)* | | | | | | | | ✅ |
-| Threat landscape *(most likely actors: ransomware.live, MISP Galaxy, MITRE ATT&CK, OpenCTI)* | | | | | | | | ✅ |
-
-</details>
+**[docs/connectors.md](docs/connectors.md)** has the full table: which indicator types each source supports, the credential it needs and whether it is free.
 
 Per-source notes (passive lookups, shared keys, limits, MISP / OpenCTI multi-instance and mTLS) are in [docs/sources.md](docs/sources.md).
 
@@ -149,7 +100,7 @@ Per-source notes (passive lookups, shared keys, limits, MISP / OpenCTI multi-ins
 All you need is Docker + Docker Compose. No API key is mandatory: sources without one show as *Not configured*, and the keyless ones work out of the box.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/jodarb/IntelChecker.git
 cd IntelChecker
 
 cp backend/.env.example backend/.env     # optional: initial admin, session settings
@@ -167,10 +118,11 @@ Users, connectors, weights and thresholds are all managed from the UI. History, 
 **Update to a new version**
 
 ```bash
-docker compose down
 git pull
-docker compose up --build -d      # add `build --no-cache` if a container serves stale code
+docker compose up --build -d
 ```
+
+If a container still serves old code, rebuild without cache: `docker compose build --no-cache && docker compose up -d`.
 
 `backend/.env` and `backend/data/` (history, users, connectors and saved weights) are not touched by an update.
 
@@ -178,39 +130,11 @@ docker compose up --build -d      # add `build --no-cache` if a container serves
 
 Admins manage every key from the **Connectors** page: set, replace, remove and **Test** a key, and add or edit MISP and OpenCTI instances, with no restart. Keys are stored in `backend/data/connectors.json`, with permissions 0600 and in clear like `.env`, so protect the volume and its backups. Each key is listed by its last four characters; an admin can reveal one on demand, and every reveal is logged.
 
-The variables below still work in `backend/.env` as a fallback; a key saved on Connectors wins. `MISP_<N>_*` / `OPENCTI_<N>_*` instances in `.env` are used until the first MISP / OpenCTI change on Connectors, which copies them over.
+Every key also works as a variable in `backend/.env` as a fallback; a key saved on Connectors wins. `MISP_<N>_*` / `OPENCTI_<N>_*` instances in `.env` are used until the first MISP / OpenCTI change on Connectors, which copies them over. The variable name of every key, and where to get it, is in [docs/connectors.md](docs/connectors.md).
 
-<details>
-<summary><b>Environment variables and where to get each key</b></summary>
+## 🕵️ What leaves your network
 
-| Variable | Service | Free tier |
-|---|---|:---:|
-| `ABUSEIPDB_API_KEY` | [AbuseIPDB](https://www.abuseipdb.com/api) | ✅ |
-| `VIRUSTOTAL_API_KEY` | [VirusTotal](https://www.virustotal.com/gui/join-us) | ✅ |
-| `ABUSECH_AUTH_KEY` | [ThreatFox, URLhaus, MalwareBazaar & YARAify](https://auth.abuse.ch/register) | ✅ |
-| `ALIENVAULT_API_KEY` | [AlienVault OTX](https://otx.alienvault.com) | ✅ |
-| `IPINFO_API_KEY` | [IPinfo](https://ipinfo.io/signup) | ✅ |
-| `SHODAN_API_KEY` | [Shodan](https://account.shodan.io/register) | ✅ |
-| `URLSCAN_API_KEY` | [urlscan.io](https://urlscan.io/user/signup) | ✅ |
-| `PHISHTANK_API_KEY` *(optional)* | [PhishTank](https://phishtank.org/api_register.php) | ✅ |
-| `RECORDED_FUTURE_API_KEY` | [Recorded Future](https://www.recordedfuture.com) | ❌ |
-| `ANYRUN_API_KEY` | [ANY.RUN](https://any.run) (TI Lookup) | ❌ |
-| `GREYNOISE_API_KEY` | [GreyNoise](https://viz.greynoise.io/account/) (Community) | ✅ 50/week |
-| `HYBRID_ANALYSIS_API_KEY` | [Hybrid Analysis](https://hybrid-analysis.com/my-account?tab=%23api-key-tab) | ✅ |
-| `GOOGLE_SAFE_BROWSING_API_KEY` | [Google Safe Browsing](https://developers.google.com/safe-browsing/v4/get-started) | ✅ |
-| `CROWDSEC_API_KEY` | [CrowdSec CTI](https://app.crowdsec.net/settings/cti-api-keys) | ✅ small monthly quota |
-| `MALPEDIA_API_KEY` *(optional)* | [Malpedia](https://malpedia.caad.fkie.fraunhofer.de/user/register) | ✅ |
-| `CIRCL_PDNS_CREDENTIALS` (`user:password`) | [CIRCL Passive DNS](https://www.circl.lu/services/passive-dns/) | ✅ on request |
-| `NVD_API_KEY` *(optional)* | [NVD](https://nvd.nist.gov/developers/request-an-api-key) — raises the limit from 5 to 50 requests / 30 s | ✅ |
-| `KASPERSKY_OPENTIP_API_KEY` | [Kaspersky OpenTIP](https://opentip.kaspersky.com/token) | ✅ daily quota |
-| `VULNCHECK_API_KEY` | [VulnCheck](https://vulncheck.com/settings/tokens) (Community) | ✅ |
-| `SPAMHAUS_DQS_KEY` *(optional)* | [Spamhaus DQS](https://www.spamhaus.com/free-trial/sign-up-for-a-free-data-query-service-account/) — only if your DNS resolver is a public one | ✅ |
-| `MISP_<N>_NAME` / `_URL` / `_KEY` / … | [MISP](https://www.misp-project.org) — any number of instances (better: add them on Connectors) | n/a |
-| `OPENCTI_<N>_NAME` / `_URL` / `_KEY` / … | [OpenCTI](https://filigran.io/platforms/opencti/) — any number of instances; `KEY` is a user's API token (better: add them on Connectors) | n/a |
-
-</details>
-
-Tor Exit Nodes, MITRE ATT&CK, RIPEstat, PhishTank, TweetFeed, CIRCL hashlookup, RDAP, Tranco, Malpedia, Spamhaus, OpenPhish, SSLBL, NVD, CISA KEV and EPSS need no key.
+Lookups are passive: IntelChecker only searches what each source already has, and never submits a file, URL or sample for analysis or scanning. The indicator itself is still sent to every enabled source, so the provider sees what you looked up. Admins choose which sources are configured on **Connectors**, and analysts can switch any of them off in their browser from the source list under the search box. For sensitive investigations, leave only your own MISP / OpenCTI instances and the sources you trust enabled. Details: [docs/sources.md](docs/sources.md#passive-lookups-nothing-is-submitted).
 
 ## 🧱 Under the hood
 
@@ -228,10 +152,15 @@ Tor Exit Nodes, MITRE ATT&CK, RIPEstat, PhishTank, TweetFeed, CIRCL hashlookup, 
 | [docs/user-guide.md](docs/user-guide.md) | Reading a lookup: Knowledge / Risk formulas, quadrants, Summary, matrix, history and search frequency |
 | [docs/admin.md](docs/admin.md) | Users and roles, Connectors, every Admin setting and its effect, default weights, per-source scoring rules |
 | [docs/api.md](docs/api.md) | API tokens, `POST /lookup` and the other endpoints, with curl / Python examples |
+| [docs/connectors.md](docs/connectors.md) | Every source: indicator types supported, credential (variable name, where to get it), free tier |
 | [docs/sources.md](docs/sources.md) | Notes on each integration, MISP / OpenCTI multi-instance and mutual TLS |
 | [docs/development.md](docs/development.md) | Running without Docker, configuration files, project structure, architecture, tests |
 
 The same user and admin guidance is built into the app (header → **Docs**) and shows the live weights of your deployment.
+
+## 📄 License
+
+[MIT](LICENSE)
 
 ---
 
