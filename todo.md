@@ -28,7 +28,6 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 - [ ] **Historial antiguo.** Las entradas anteriores no tienen leak sites, `exact` de Malpedia, `persona` de RF ni la lista completa de víctimas. Se muestran con valores por defecto: sin fila Sites, la coincidencia exacta deducida de los alias y solo las 15 últimas víctimas (la tabla lo avisa).
 - [ ] **Tamaño del historial.** Cada búsqueda de un grupo de ransomware guarda ahora todas sus víctimas (hasta 5.000, cinco campos): unos cientos de KB por entrada en los grupos grandes. Vigilar `history.db`; si crece demasiado, guardar solo las últimas en el snapshot.
 - [ ] **Tabla de CVE del actor.** No marca cuáles están en CISA KEV (haría falta consultar cada CVE); hoy se ve con *Consultar*. Valorar cruzarla con la lista KEV que ya se descarga en `feeds.py`.
-- [ ] **Captura del README.** `docs/screenshot.png` muestra la ficha de actor antigua; rehacerla con el nuevo resumen (la nueva vista es de `26f5641`).
 - [ ] **Títulos de leak sites.** Son texto controlado por el atacante. El resumen ya no los muestra; quedan en el JSON crudo de ransomware.live.
 
 ## Empresas
@@ -38,6 +37,9 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 ---
 
 ## Hecho (2026-12-09)
+
+**Documentación**
+- [x] **Captura del README** (`docs/screenshot.png`) con la nueva vista de actor: entrada 19 del historial (The Gentlemen), modo claro, en inglés, 1499 px de ancho a 2x; encuadre de la cabecera al final del resumen (botones incluidos). El aviso de contraseña por defecto se ocultó solo en la captura.
 
 **Calidad**
 - [x] **Sin `any` en el frontend.** Fuera los bloques `eslint-disable no-explicit-any` de `actorProfile.ts`, `actorActivity.ts`, `intelAggregates.ts`, `components/company/CompanyReport.tsx` y `scripts/verdict-cli.ts`. Cada fuente se lee con una interfaz mínima de los campos que usa, como en `verdictEngine.ts`; las comprobaciones en tiempo de ejecución (`?.`, `str()`, `arr()`, `typeof`) siguen igual.
