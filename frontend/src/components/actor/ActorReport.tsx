@@ -10,6 +10,8 @@ import VerdictExplainerModal from '@/components/results/VerdictExplainerModal'
 import { HideScores } from '@/components/results/scoreVisibility'
 import { useAuth } from '@/auth/context'
 import { apiJson } from '@/lib/api'
+import { useFetchJson } from '@/hooks/useFetchJson'
+import { downloadCsv, downloadJson } from '@/lib/export'
 import { useI18n } from '@/i18n/useI18n'
 import { fmtDate } from '@/lib/format'
 import { countryName } from '@/lib/countries'
@@ -57,17 +59,6 @@ interface Column<R> {
   exportable?: boolean
 }
 
-function download(name: string, type: string, body: string) {
-  const url = URL.createObjectURL(new Blob([body], { type }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-const csvCell = (v: string) => (/[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
-
 function TableModal<R>({ title, subtitle, columns, rows, file, onClose }: {
   title: string; subtitle?: string; columns: Column<R>[]; rows: R[]; file: string; onClose: () => void
 }) {
@@ -82,13 +73,10 @@ function TableModal<R>({ title, subtitle, columns, rows, file, onClose }: {
     const k = q.trim().toLowerCase()
     return k ? rows.filter(r => columns.some(c => c.value(r).toLowerCase().includes(k))) : rows
   }, [q, rows, columns])
-  const base = file.replace(/[^\w.-]+/g, '_')
   const cols = columns.filter(c => c.exportable !== false)
-  // Exports what is shown (the filter applies); BOM so Excel reads UTF-8.
-  const exportCsv = () => download(`${base}.csv`, 'text/csv;charset=utf-8',
-    '\ufeff' + [cols.map(c => csvCell(c.header)).join(','), ...shown.map(r => cols.map(c => csvCell(c.value(r))).join(','))].join('\n'))
-  const exportJson = () => download(`${base}.json`, 'application/json',
-    JSON.stringify(shown.map(r => Object.fromEntries(cols.map(c => [c.header, c.value(r)]))), null, 2))
+  // Exports what is shown (the filter applies).
+  const exportCsv = () => downloadCsv(file, cols.map(c => c.header), shown.map(r => cols.map(c => c.value(r))))
+  const exportJson = () => downloadJson(file, shown.map(r => Object.fromEntries(cols.map(c => [c.header, c.value(r)]))))
   const btn = 'flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium border border-border hover:bg-muted/60 transition-colors text-muted-foreground hover:text-foreground'
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose}>
@@ -587,6 +575,12 @@ function BigButton({ icon, label, count, sub, onClick }: { icon: React.ReactNode
 const ARTIFACT_TYPES: ArtifactType[] = ['ip', 'domain', 'url', 'hash']
 const riskClass = (r: number) => (r >= 65 ? 'text-red-700 dark:text-red-400 bg-red-500/10' : r >= 25 ? 'text-amber-700 dark:text-amber-400 bg-amber-500/10' : 'text-muted-foreground bg-muted/40')
 
+/** GET /cve/kev: which of the actor's CVEs are in today's CISA KEV catalog. */
+interface KevEntry { name?: string | null; date_added?: string | null; ransomware?: string | null; link?: string }
+interface KevMatch { listed: Record<string, KevEntry>; list_updated?: string | null }
+
+type CveRow = ProfileItem & { kev: KevEntry | null }
+
 const TECHNIQUE = /^(T\d{4}(\.\d{3})?|TA\d{4})$/i
 const attackUrl = (id: string) => `https://attack.mitre.org/${id.startsWith('TA') ? 'tactics' : 'techniques'}/${id.replace('.', '/')}`
 
@@ -602,6 +596,13 @@ function Lists({ p }: { p: ActorProfile }) {
   const iocs = ARTIFACT_TYPES.flatMap(k => p.artifacts[k]).sort((a, b) => (b.risk ?? -1) - (a.risk ?? -1))
   const highRisk = iocs.filter(a => (a.risk ?? 0) >= 65).length
   const cvesCorroborated = p.vulns.filter(x => x.sources.length > 1).length
+  // One request for every CVE; KEV-listed ones first (stable: the profile order stays within each group).
+  const kevUrl = p.vulns.length ? `/api/cve/kev?ids=${encodeURIComponent(p.vulns.slice(0, 500).map(v => v.value).join(','))}` : null
+  const kev = useFetchJson<KevMatch>(kevUrl)
+  const cves: CveRow[] = p.vulns
+    .map(v => ({ ...v, kev: kev.data?.listed[v.value.toUpperCase()] ?? null }))
+    .sort((a, b) => Number(!!b.kev) - Number(!!a.kev))
+  const inKev = cves.filter(c => c.kev).length
   const reports = p.incidents.filter(i => i.kind === 'report').length
   return (
     <div className="flex flex-wrap gap-3 pt-4 border-t border-border">
@@ -610,7 +611,7 @@ function Lists({ p }: { p: ActorProfile }) {
       <BigButton icon={<Wrench className="h-6 w-6" />} label={t('ar.x.arsenal')} count={arsenal.length} onClick={() => setOpen('arsenal')}
         sub={arsenal.length ? t('ar.x.arsenalSub', { own: p.arsenal.length, mentioned: p.arsenalMentioned.length }) : noSource} />
       <BigButton icon={<Bug className="h-6 w-6" />} label={t('ar.x.cves')} count={p.vulns.length} onClick={() => setOpen('cves')}
-        sub={p.vulns.length ? t('ar.x.cvesSub', { n: cvesCorroborated }) : noSource} />
+        sub={p.vulns.length ? (kev.data ? t('ar.x.cvesSubKev', { k: inKev, n: cvesCorroborated }) : t('ar.x.cvesSub', { n: cvesCorroborated })) : noSource} />
       <BigButton icon={<Fingerprint className="h-6 w-6" />} label="IOCs" count={iocs.length} onClick={() => setOpen('iocs')}
         sub={iocs.length ? t('ar.x.iocsSub', { n: highRisk }) : noSource} />
       <BigButton icon={<FileText className="h-6 w-6" />} label={t('ar.x.reports')} count={p.incidents.length} onClick={() => setOpen('reports')}
@@ -628,9 +629,20 @@ function Lists({ p }: { p: ActorProfile }) {
       )}
       {open === 'cves' && (
         <TableModal title={`${t('ar.x.cves')} · ${p.name}`} subtitle={t('ar.x.cvesHint')} file={`${p.name}_cves`} onClose={() => setOpen(null)}
-          rows={p.vulns} columns={[
+          rows={cves} columns={[
             { header: 'CVE', value: r => r.value, className: 'font-mono text-xs whitespace-nowrap',
               render: r => <a href={`https://nvd.nist.gov/vuln/detail/${r.value}`} target="_blank" rel="noreferrer" className="text-primary hover:underline">{r.value}</a> },
+            { header: t('ar.x.kev'), className: 'text-xs whitespace-nowrap',
+              value: r => (r.kev ? [r.kev.date_added ?? 'yes', r.kev.ransomware === 'Known' ? 'ransomware' : ''].filter(Boolean).join(' · ') : ''),
+              render: r => (r.kev
+                ? (
+                  <span className="inline-flex items-center gap-1.5" title={r.kev.name ?? undefined}>
+                    <a href={r.kev.link} target="_blank" rel="noreferrer" className="rounded px-1.5 py-0.5 font-semibold text-red-700 dark:text-red-400 bg-red-500/10 hover:underline">KEV</a>
+                    {r.kev.date_added && <span className="text-muted-foreground">{t('ar.x.kevAdded', { date: fmtDate(r.kev.date_added, locale) ?? r.kev.date_added })}</span>}
+                    {r.kev.ransomware === 'Known' && <span title={t('ar.x.kevRansomwareTip')} className="rounded px-1.5 py-0.5 font-medium text-amber-700 dark:text-amber-400 bg-amber-500/10">{t('ar.x.kevRansomware')}</span>}
+                  </span>
+                )
+                : <span className="text-muted-foreground">{kev.loading ? t('ar.x.kevLoading') : kev.failed ? t('ar.x.kevFailed') : t('ar.x.kevNo')}</span>) },
             countColumn(t('ar.x.n')),
             srcColumn(t('ar.x.sources')),
             lookUpColumn(),

@@ -135,6 +135,7 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | [Hudson Rock](https://www.hudsonrock.com/free-tools) *(infostealer infections, by domain)* | | | | | | | | ✅ |
 | [Have I Been Pwned](https://haveibeenpwned.com) *(public breaches, by domain)* | | | | | | | | ✅ |
 | [GDELT](https://www.gdeltproject.org) *(incident news, 90 days)* | | | | | | | | ✅ |
+| Threat landscape *(most likely actors: ransomware.live, MISP Galaxy, MITRE ATT&CK, OpenCTI)* | | | | | | | | ✅ |
 
 </details>
 

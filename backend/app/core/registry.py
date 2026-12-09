@@ -55,6 +55,7 @@ STATIC_ENGINES: dict[str, dict] = {
     "hudsonrock":     _engine("Hudson Rock (infostealers)", ["company"], None),
     "hibp":           _engine("Have I Been Pwned", ["company"], None),
     "gdelt":          _engine("GDELT (news)", ["company"], None),
+    "landscape":      _engine("Threat landscape", ["company"], None),
 }
 
 # MISP and OpenCTI are multi-instance: any number of servers, managed from the Connectors page

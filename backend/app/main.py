@@ -19,7 +19,7 @@ from app.services import (
     crowdsec, hashlookup, rdap, tranco, malpedia,
     spamhaus, openphish, yaraify, sslbl, circlpdns,
     nvd, cisakev, epss, opentip, vulncheckkev,
-    wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt,
+    wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape,
 )
 from app.core import company as company_core
 from app.core import actor as actor_core
@@ -90,6 +90,7 @@ _SERVICES = {
     "hudsonrock": hudsonrock,
     "hibp": hibp,
     "gdelt": gdelt,
+    "landscape": landscape,
 }
 
 
@@ -522,6 +523,15 @@ async def company_resolve(q: str):
     return await company_core.resolve(q[:200])
 
 
+# The company report's "most likely actors" for a sector / country the analyst picks
+# (the landscape source computes the same from Wikidata / GLEIF at lookup time).
+@app.get("/company/landscape", dependencies=[CanAnalyze])
+async def company_landscape(sector: str = "", country: str = "", country_name: str = ""):
+    if not sector and not country:
+        raise auth.api_error(422, "InvalidIndicator", "Pick a sector or a country.")
+    return await landscape.compute(sector or None, country or None, country_name[:80] or None)
+
+
 @app.get("/actor/resolve", dependencies=[CanAnalyze])
 async def actor_resolve(q: str):
     """Threat actor candidates for a name or alias, for the Actors search box: each one
@@ -530,6 +540,19 @@ async def actor_resolve(q: str):
     if not q:
         raise auth.api_error(422, "InvalidIndicator", "The query is empty.")
     return await actor_core.resolve(q[:100])
+
+
+# The actor report's CVE table, crossed with today's CISA KEV catalog (also for history
+# entries: KEV status is reference data, not part of the frozen snapshot).
+@app.get("/cve/kev", dependencies=[CanReadHistory])
+async def cve_kev(ids: str):
+    values = [v for v in ids.split(",") if v.strip()]
+    if not values:
+        raise auth.api_error(422, "InvalidIndicator", "No CVE ids given.")
+    result = await cisakev.match(values)
+    if "error" in result:
+        raise auth.api_error(502, result["error"].get("code", "ServiceUnavailable"), result["error"].get("message", "CISA KEV unavailable."))
+    return result
 
 
 @app.get("/mitre/aliases", dependencies=[SignedIn])

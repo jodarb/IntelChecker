@@ -1019,6 +1019,16 @@ function hibpDepth(raw: unknown): Depth {
   return typeof count === 'number' && count > 0 ? 1 : 0
 }
 
+// Threat landscape: a high-tier actor → full record; any ranked actor → basic.
+interface LandscapeResponse { found?: unknown; ransomware?: unknown; apt?: unknown }
+function landscapeDepth(raw: unknown): Depth {
+  const d = raw as LandscapeResponse | null | undefined
+  if (d?.found !== true) return 0
+  const items = [...arr<{ tier?: unknown } | null>(d?.ransomware), ...arr<{ tier?: unknown } | null>(d?.apt)]
+  if (items.some(x => x?.tier === 'high')) return 1
+  return items.length ? 0.5 : 0
+}
+
 // GDELT: only articles whose title names the company count; 1–2 → basic, 3+ → full.
 function gdeltDepth(raw: unknown): Depth {
   const d = raw as CompanyExposureResponse | null | undefined
@@ -1068,6 +1078,7 @@ const DEPTH_FNS: Record<string, (data: unknown) => Depth> = {
   hudsonrock: hudsonRockDepth,
   hibp: hibpDepth,
   gdelt: gdeltDepth,
+  landscape: landscapeDepth,
 }
 
 // ── Assessment & aggregation ─────────────────────────────────────────────────

@@ -140,6 +140,15 @@ async def check_actor(name: str) -> dict:
     return group
 
 
+async def groups() -> list[dict] | dict:
+    """Every group once (name, aliases, description, url), or {"error": …}. Used by the
+    company threat landscape to find groups whose description names a sector / country."""
+    error = await _ensure_fresh()
+    if error:
+        return error
+    return list({id(g): g for g in _index.values()}.values())
+
+
 async def alias_lists() -> dict:
     """Group and software names with their aliases. Empty lists if the dataset
     can't be fetched (e.g. no internet) — callers treat it as best-effort."""

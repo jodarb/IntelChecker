@@ -1,13 +1,16 @@
-import { Building2, Skull, KeyRound, DatabaseZap, Newspaper, Loader2, ExternalLink, CalendarClock } from 'lucide-react'
+import { Building2, Skull, KeyRound, DatabaseZap, Newspaper, Loader2 } from 'lucide-react'
 import type { QueryResult } from '@/registry'
 import { useI18n } from '@/i18n/useI18n'
 import { fmtDate } from '@/lib/format'
 import { countryName } from '@/lib/countries'
 import { parseCompany } from '@/lib/company'
 import { HideScores } from '@/components/results/scoreVisibility'
+import LikelyActors from '@/components/company/LikelyActors'
+import Timeline from '@/components/company/Timeline'
 
 // The company report: who the company is (profile), how exposed it is (four exposure
-// tiles; no risk/knowledge verdict for now), what happened to it (incident timeline), then the per-source
+// tiles; no risk/knowledge verdict), who is most likely to attack it, what happened to it
+// (incident timeline, components/company/Timeline.tsx), then the per-source
 // detail passed in as `children`. Used live (CompanyReportPage) and for history
 // entries (HistoryDetailPage), from the same per-source payloads the cards render.
 
@@ -53,7 +56,6 @@ interface RansomwareLiveCompanyResponse {
   days_since_last?: number | null
   last_claim?: string | null
   groups?: string[]
-  matches?: { discovered?: string; attack_date?: string; group?: string; victim?: string; link?: string | null }[]
 }
 interface HudsonRockResponse {
   employees?: number
@@ -69,11 +71,10 @@ interface HibpResponse {
   accounts?: number
   days_since_latest?: number | null
   latest_breach?: string | null
-  breaches?: { breach_date?: string | null; title?: string; name?: string; pwn_count?: number | null; link?: string | null }[]
 }
 interface GdeltResponse {
   in_title?: number
-  articles?: { in_title?: boolean; title?: string; url?: string; seen?: string | null }[]
+  articles?: { in_title?: boolean; title?: string }[]
 }
 
 /** A source's payload (typed as `T`, the fields read from it), or why there is none. */
@@ -277,56 +278,6 @@ function ExposureTiles({ results }: { results: Results }) {
   )
 }
 
-// ── Incident timeline ────────────────────────────────────────────────────────
-
-interface Event { date: string; kind: 'ransomware' | 'stealer' | 'breach' | 'news'; text: string; href?: string }
-
-const KIND: Record<Event['kind'], { icon: React.ReactNode; cls: string }> = {
-  ransomware: { icon: <Skull className="h-3.5 w-3.5" />, cls: 'text-red-400' },
-  stealer: { icon: <KeyRound className="h-3.5 w-3.5" />, cls: 'text-amber-400' },
-  breach: { icon: <DatabaseZap className="h-3.5 w-3.5" />, cls: 'text-amber-400' },
-  news: { icon: <Newspaper className="h-3.5 w-3.5" />, cls: 'text-sky-400' },
-}
-
-function Timeline({ results }: { results: Results }) {
-  const { t, locale } = useI18n()
-  const events: Event[] = []
-  const rl = source<RansomwareLiveCompanyResponse>(results, 'ransomwarelive').d
-  for (const v of rl?.listed ? arr(rl?.matches) : []) {
-    const date = v?.discovered ?? v?.attack_date
-    if (date) events.push({ date, kind: 'ransomware', text: t('report.ev.claim', { group: v?.group ?? '?', victim: v?.victim ?? '' }), href: v?.link ?? undefined })
-  }
-  const hr = source<HudsonRockResponse>(results, 'hudsonrock').d
-  if (hr?.last_employee_compromised) events.push({ date: hr.last_employee_compromised, kind: 'stealer', text: t('report.ev.employee') })
-  if (hr?.last_user_compromised) events.push({ date: hr.last_user_compromised, kind: 'stealer', text: t('report.ev.user') })
-  for (const b of arr(source<HibpResponse>(results, 'hibp').d?.breaches)) {
-    if (b?.breach_date) events.push({ date: b.breach_date, kind: 'breach', text: t('report.ev.breach', { title: b?.title ?? b?.name ?? '', n: Number(b?.pwn_count ?? 0).toLocaleString(locale) }), href: b?.link ?? undefined })
-  }
-  for (const a of arr(source<GdeltResponse>(results, 'gdelt').d?.articles).filter(x => x?.in_title).slice(0, 8)) {
-    if (a?.seen) events.push({ date: a.seen, kind: 'news', text: a?.title || a?.url || '', href: a?.url })
-  }
-  events.sort((a, b) => String(b.date).localeCompare(String(a.date)))
-  if (events.length === 0) return null
-  return (
-    <div className="rounded-lg border border-border bg-muted/10 p-5 flex flex-col gap-3">
-      <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium inline-flex items-center gap-2">
-        <CalendarClock className="h-4 w-4" />{t('report.timeline')}
-      </p>
-      <ol className="flex flex-col gap-2">
-        {events.slice(0, 20).map((e, i) => (
-          <li key={i} className="grid grid-cols-[110px_20px_minmax(0,1fr)] items-baseline gap-2 text-sm">
-            <span className="text-xs text-muted-foreground tabular-nums">{fmtDate(e.date, locale)}</span>
-            <span className={KIND[e.kind].cls}>{KIND[e.kind].icon}</span>
-            {e.href
-              ? <a href={e.href} target="_blank" rel="noreferrer noopener" className="text-foreground hover:underline inline-flex items-start gap-1">{e.text}<ExternalLink className="h-3 w-3 mt-1 shrink-0 text-muted-foreground" /></a>
-              : <span className="text-foreground">{e.text}</span>}
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-}
-
 // ── Report ───────────────────────────────────────────────────────────────────
 
 export default function CompanyReport({
@@ -352,7 +303,9 @@ export default function CompanyReport({
         <ExposureTiles results={results} />
       </div>
 
-      <Timeline results={results} />
+      <LikelyActors results={results} />
+
+      <Timeline results={results} name={parseCompany(indicator).name || indicator} />
 
       <div className="flex flex-col gap-3">
         <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">{t('report.bySource')}</p>

@@ -36,7 +36,7 @@ ENGINE_IDS = [
     "mitreattack", "ripestat", "urlscan", "malwarebazaar", "phishtank", "recordedfuture", "anyrun",
     "greynoise", "hybridanalysis", "safebrowsing", "tweetfeed", "crowdsec", "hashlookup", "rdap", "tranco",
     "malpedia", "spamhaus", "openphish", "sslbl", "yaraify", "circlpdns", "nvd", "cisakev", "epss", "opentip", "vulncheckkev",
-    "wikidata", "gleif", "ransomwarelive", "hudsonrock", "hibp", "gdelt",
+    "wikidata", "gleif", "ransomwarelive", "hudsonrock", "hibp", "gdelt", "landscape",
     "misp_1", "misp_2", "opencti_1", "opencti_2",
 ]
 ERROR_CODES = ["NotFound", "MissingApiKey", "RateLimitExceeded", "Timeout", "NetworkError",
@@ -180,6 +180,10 @@ def payload(r: random.Random, engine: str):
         return obj(count=m(r.choice([0, 1, 3, -1, "2", True])), days_since_latest=m(r.choice(days)))
     if engine == "gdelt":
         return obj(in_title=m(r.choice([0, 1, 2, 3, 40, -1, "4", True])))
+    if engine == "landscape":
+        tiers = ["high", "medium", "low", "", None, "HIGH"]
+        items = lambda: m(r.choice([[], "x", [obj(tier=m(r.choice(tiers))) for _ in range(r.choice([1, 2, 3]))], [None, 3, "high"]]))  # noqa: E731
+        return obj(found=m(r.choice([True, False, 1, "true"])), ransomware=items(), apt=items())
     if engine == "vulncheckkev":
         return obj(listed=m(r.choice([True, False, 1])), ransomware=m(r.choice(["Known", "Unknown", ""])))
     if engine.startswith("opencti_"):

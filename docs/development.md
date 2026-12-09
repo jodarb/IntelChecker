@@ -56,7 +56,7 @@ IntelChecker/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI: /auth/*, /users, /connectors (keys, misp, opencti), /lookup,
-│   │   │                        #          /analyze/{engine}, /engines/status, /history, /weights, /mitre/aliases
+│   │   │                        #          /analyze/{engine}, /engines/status, /history, /weights, /mitre/aliases, /cve/kev, /company/landscape
 │   │   ├── core/
 │   │   │   ├── auth.py          # Users, roles, sessions, API tokens, permission dependencies
 │   │   │   ├── config.py        # .env loader; MISP_<N>_* / OPENCTI_<N>_* instances from .env

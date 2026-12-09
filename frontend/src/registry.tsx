@@ -40,6 +40,7 @@ import RansomwareLiveCard from '@/components/results/RansomwareLiveCard'
 import HudsonRockCard from '@/components/results/HudsonRockCard'
 import HibpCard from '@/components/results/HibpCard'
 import GdeltCard from '@/components/results/GdeltCard'
+import LandscapeCard from '@/components/results/LandscapeCard'
 
 export type IndicatorType = 'ip' | 'domain' | 'url' | 'hash' | 'asn' | 'threat-actor' | 'cve' | 'company'
 
@@ -358,6 +359,13 @@ export const STATIC_ENGINES: EngineConfig[] = [
     supports: ['company'],
     component: GdeltCard as React.ComponentType<CardProps>,
     logo: '/logos/gdelt.png',
+  },
+  {
+    id: 'landscape',
+    label: 'Threat landscape',
+    supports: ['company'],
+    component: LandscapeCard as React.ComponentType<CardProps>,
+    logo: '/logos/landscape.svg',
   },
 ]
 

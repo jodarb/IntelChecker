@@ -318,6 +318,53 @@ class OpenCTIEngine:
         out.update(self._context(await self._query(client, Q.ACTOR_CONTEXT, {"id": match["id"]}), match["id"], 300))
         return out
 
+    async def targeting(self, sector_term: str | None, sector_rx, country_name: str | None) -> dict:
+        """Company threat landscape: intrusion sets / threat actor groups this instance
+        says target the sector or the country. {"actors": [{name, aliases, sector,
+        country}]} or {"error": …}. `sector_rx(name)` tells which sector entities count."""
+        if not self._url or not self._inst["key"]:
+            return {"error": {"code": "MissingApiKey", "message": f"{self._name} is not fully configured."}}
+        cert = self._client_cert()
+        if isinstance(cert, dict):
+            return cert
+        headers = {"Authorization": f"Bearer {self._inst['key']}", "Accept": "application/json"}
+        try:
+            async with httpx.AsyncClient(timeout=_TIMEOUT, verify=self._inst["verify_ssl"], cert=cert,
+                                         headers=headers) as client:
+                found = await self._query(client, Q.TARGET_ENTITIES, {"sector": sector_term or "", "country": country_name or ""})
+                sector_ids = {n.get("id") for n in _edges(found.get("sectors"))
+                              if sector_term and isinstance(n.get("name"), str) and sector_rx(n["name"])}
+                country_ids = {n.get("id") for n in _edges(found.get("countries"))
+                               if country_name and str(n.get("name") or "").casefold() == country_name.casefold()}
+                ids = [i for i in sector_ids | country_ids if i]
+                if not ids:
+                    return {"actors": []}
+                rels = await self._query(client, Q.TARGETED_BY, {"ids": ids})
+        except _GraphQLError as e:
+            return {"error": e.error}
+        except httpx.TimeoutException:
+            return {"error": {"code": "Timeout", "message": f"{self._name} request timed out after {_TIMEOUT} s."}}
+        except ssl.SSLError as e:
+            return {"error": {"code": "SSLError", "message": f"TLS error connecting to {self._name}: {e.reason or e}."}}
+        except httpx.RequestError:
+            return {"error": {"code": "NetworkError", "message": f"Could not reach {self._name}."}}
+        actors: dict[str, dict] = {}
+        for rel in _edges(rels.get("stixCoreRelationships")):
+            src = rel.get("from") or {}
+            name = (src.get("representative") or {}).get("main")
+            if not isinstance(name, str) or not name.strip():
+                continue
+            a = actors.setdefault(src.get("id") or name, {
+                "name": name.strip(), "sector": False, "country": False,
+                "aliases": [x for x in src.get("aliases") or [] if isinstance(x, str)][:10],
+                "link": self._link(src.get("id")),
+            })
+            if rel.get("toId") in sector_ids:
+                a["sector"] = True
+            if rel.get("toId") in country_ids:
+                a["country"] = True
+        return {"actors": list(actors.values())}
+
     async def dispatch(self, indicator: str, type: str) -> dict:
         if type not in SUPPORTED_TYPES:
             return {"error": {"code": "UnsupportedType", "message": f"{self._name} does not support type '{type}'."}}

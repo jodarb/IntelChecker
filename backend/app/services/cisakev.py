@@ -62,6 +62,38 @@ async def lookup(value: str) -> dict:
     }
 
 
+MATCH_MAX = 500
+
+
+async def match(values: list[str]) -> dict:
+    """Which of these CVEs are in the catalog (the threat actor's CVE table): one
+    download for the whole list, not one lookup per CVE. Unparseable ids are skipped."""
+    if err := await _feed.get():
+        return err
+    items = _feed.data["items"]
+    listed = {}
+    for value in values[:MATCH_MAX]:
+        cve_id = normalize_cve(value)
+        hit = items.get(cve_id) if cve_id else None
+        if hit:
+            listed[cve_id] = {
+                "name": hit.get("vulnerabilityName"),
+                "vendor": hit.get("vendorProject"),
+                "product": hit.get("product"),
+                "date_added": hit.get("dateAdded"),
+                "due_date": hit.get("dueDate"),
+                # "Known" or "Unknown"
+                "ransomware": hit.get("knownRansomwareCampaignUse"),
+                "link": f"https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext={cve_id}",
+            }
+    return {
+        "listed": listed,
+        "catalog_version": _feed.data["version"],
+        "catalog_size": _feed.size,
+        "list_updated": _feed.updated,
+    }
+
+
 async def dispatch(indicator: str, type: str) -> dict:
     if type != "cve":
         return {"error": {"code": "UnsupportedType", "message": f"CISA KEV does not support type '{type}'."}}

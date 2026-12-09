@@ -2,7 +2,7 @@
 
 Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. Al final, lo ya hecho en esta tanda.
 
-Última actualización: 2026-12-09 (sin `any` en el frontend). Estado: `tsc -b` y ESLint sin errores ni excepciones de `no-explicit-any`; 58 tests del frontend; los cuatro checks del backend (`actor_resolve`, `feeds_persist`, `company_unscored`, `ransomwarelive_actor`) en verde; paridad del veredicto 3000 casos sin diferencias.
+Última actualización: 2026-12-09 (sin `any` en el frontend; CVE × KEV; actores más probables y cronología desplegable en empresas). Estado: `tsc -b` y ESLint sin errores ni excepciones de `no-explicit-any`; 58 tests del frontend; los cuatro checks del backend (`actor_resolve`, `feeds_persist`, `company_unscored`, `ransomwarelive_actor`) en verde; paridad del veredicto 3000 casos sin diferencias.
 
 ## Verificación con datos reales
 
@@ -27,16 +27,31 @@ Lo que queda por hacer o decidir, ordenado por prioridad dentro de cada bloque. 
 - [ ] **ransomware.live y los alias de Malpedia.** Ahora prueba los alias de MITRE ATT&CK; los que solo da Malpedia ("Storm-1567" para Akira) no, porque exigirían llamadas externas. Valorar usar los sinónimos que Malpedia ya devuelve en la misma consulta de actor (habría que pasarlos al backend) si se ven casos reales.
 - [ ] **Historial antiguo.** Las entradas anteriores no tienen leak sites, `exact` de Malpedia, `persona` de RF ni la lista completa de víctimas. Se muestran con valores por defecto: sin fila Sites, la coincidencia exacta deducida de los alias y solo las 15 últimas víctimas (la tabla lo avisa).
 - [ ] **Tamaño del historial.** Cada búsqueda de un grupo de ransomware guarda ahora todas sus víctimas (hasta 5.000, cinco campos): unos cientos de KB por entrada en los grupos grandes. Vigilar `history.db`; si crece demasiado, guardar solo las últimas en el snapshot.
-- [ ] **Tabla de CVE del actor.** No marca cuáles están en CISA KEV (haría falta consultar cada CVE); hoy se ve con *Consultar*. Valorar cruzarla con la lista KEV que ya se descarga en `feeds.py`.
 - [ ] **Títulos de leak sites.** Son texto controlado por el atacante. El resumen ya no los muestra; quedan en el JSON crudo de ransomware.live.
 
 ## Empresas
 
+- [ ] **Actores más probables: probar con datos reales.**
+  - OpenCTI: las dos consultas nuevas (`TARGET_ENTITIES`, `TARGETED_BY`) validan contra el esquema 6.0 y master, pero no hay ninguna instancia configurada. Comprobar con una real que los sectores se encuentran por nombre (busca "Health", "Finance"…, y filtra con la regex del sector) y el volumen de relaciones *targets* (hoy hasta 500).
+  - Tabla de sectores (`core/sectors.py`): Wikidata → 12 categorías de ransomware.live por regex. Revisar con más empresas, sobre todo construcción, medios y telecomunicaciones.
+  - MITRE: el sector y el país salen de buscar texto en la descripción; vigilar falsos positivos.
+  - Ninguna empresa del historial aparece en ransomware.live: la cronología desplegable y "Ya publicó esta empresa" se probaron inyectando una reivindicación en el navegador.
 - [ ] **Desambiguación en Recorded Future.** `entity-match` elige por nombre y alias; no se puede filtrar por dominio. "Iberia" encuentra la aerolínea, pero otros nombres ambiguos pueden fallar. El endpoint de riesgo de terceros (`/v2/company`) necesita un permiso que la clave actual no tiene.
 
 ---
 
 ## Hecho (2026-12-09)
+
+**Empresas**
+- [x] **Actores más probables** (source nueva `landscape`, *Threat landscape*, sin puntuación). Sector y país desde Wikidata (industria, sede) y GLEIF (domicilio), traducidos a las 12 categorías de ransomware.live (`core/sectors.py`). Dos listas por puntos, con nivel alto / medio / bajo y cada motivo con su fuente:
+  - **Ransomware**: víctimas de cada grupo en los últimos 12 meses en el mismo sector y país (3 puntos cada una, hasta 10), en el sector y en el país (1 punto por cada 10, hasta 10), a la mitad si no tiene víctimas en 90 días. Del volcado de ransomware.live que ya se descargaba.
+  - **APT y estatales (fase 2)**: galaxia de actores de MISP (víctimas CFR y sectores, lo que muestra Malpedia; descarga nueva de GitHub, 24 h y en disco), descripciones de MITRE ATT&CK y relaciones *targets* de cada instancia de OpenCTI. 3 puntos por fuente que da sector y país, 1 si da uno.
+  - En el informe (`LikelyActors.tsx`) se combinan con los grupos que ya publicaron la empresa y los actores que Recorded Future vincula a ella, que van primero. **Cambiar** sector / país llama a `GET /company/landscape` (`analyze`); ese resultado no se guarda.
+  - Tests: `backend/tests/landscape_check.py` (7), `frontend/tests/landscape.test.ts` (3), paridad con la nueva profundidad de registro (0 diferencias), esquema de OpenCTI (2 consultas nuevas OK).
+- [x] **Cronología desplegable** (`components/company/Timeline.tsx`). Cada fila se abre con todo lo que da la fuente (ransomware: víctima, grupo, sector, país, fechas, datos robados, descripción y la página `.onion` como texto; Hudson Rock: cifras, familias, terceros; HIBP: cuentas, datos expuestos, verificada / sensible, descripción; GDELT: medio, idioma, país), *Ver en la fuente* y, para un grupo, su informe de actor. Filtros por tipo, *Ver todo* pasadas 20 filas, exportar CSV / JSON (helpers comunes en `lib/export.ts`). Hudson Rock pasa de una línea por fecha a "Infecciones de empleados (N)" / "de clientes (N)".
+
+**Actores**
+- [x] **CVE del actor × CISA KEV.** `GET /cve/kev?ids=…` (`history:read`, hasta 500) cruza todas las CVE de una vez con el catálogo que ya se descarga (`cisakev.match`, sin una consulta por CVE). La tabla pone primero las que están en KEV, con la fecha de alta y la marca *Ransomware* (`knownRansomwareCampaignUse`), y el botón dice cuántas hay. Es el catálogo de hoy también en el historial (dato de referencia, no forma parte de la instantánea). Test: `backend/tests/kev_match_check.py` (3). Probado con el catálogo real (1815 entradas); en el historial no hay ningún actor con CVE, así que la tabla se probó añadiendo CVE a una respuesta en el navegador.
 
 **Documentación**
 - [x] **Captura del README** (`docs/screenshot.png`) con la nueva vista de actor: entrada 19 del historial (The Gentlemen), modo claro, en inglés, 1499 px de ancho a 2x; encuadre de la cabecera al final del resumen (botones incluidos). El aviso de contraseña por defecto se ocultó solo en la captura.

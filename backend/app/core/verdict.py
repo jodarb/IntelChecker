@@ -847,6 +847,16 @@ def _hibp_depth(d: Any) -> float:
     return 1 if _is_num(count) and count > 0 else 0
 
 
+def _landscape_depth(d: Any) -> float:
+    # Threat landscape: a high-tier actor → full record; any ranked actor → basic.
+    if not isinstance(d, dict) or d.get("found") is not True:
+        return 0
+    items = [x for k in ("ransomware", "apt") for x in (d.get(k) if isinstance(d.get(k), list) else [])]
+    if any(isinstance(x, dict) and x.get("tier") == "high" for x in items):
+        return 1
+    return 0.5 if items else 0
+
+
 def _gdelt_depth(d: Any) -> float:
     n = _get(d, "in_title")
     if not _is_num(n) or n <= 0:
@@ -895,6 +905,7 @@ _DEPTH_FNS = {
     "hudsonrock": _hudsonrock_depth,
     "hibp": _hibp_depth,
     "gdelt": _gdelt_depth,
+    "landscape": _landscape_depth,
 }
 
 

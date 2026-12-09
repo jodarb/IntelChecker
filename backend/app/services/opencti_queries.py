@@ -189,6 +189,37 @@ query IcActorContext($id: String!) {
 }
 """
 
+# Company threat landscape: the sector and country entities by name, then the intrusion
+# sets / threat actor groups with a "targets" relationship to them.
+TARGET_ENTITIES = """
+query IcTargetEntities($sector: String, $country: String) {
+  sectors: stixDomainObjects(types: ["Sector"], search: $sector, first: 10) {
+    edges { node { id ... on Sector { name } } }
+  }
+  countries: stixDomainObjects(types: ["Country"], search: $country, first: 5) {
+    edges { node { id ... on Country { name } } }
+  }
+}
+"""
+
+TARGETED_BY = """
+query IcTargetedBy($ids: [String]) {
+  stixCoreRelationships(relationship_type: ["targets"], toId: $ids, fromTypes: ["Intrusion-Set", "Threat-Actor-Group"], first: 500) {
+    edges {
+      node {
+        toId
+        from {
+          ... on BasicObject { id entity_type }
+          ... on StixObject { representative { main } }
+          ... on IntrusionSet { aliases }
+          ... on ThreatActorGroup { aliases }
+        }
+      }
+    }
+  }
+}
+"""
+
 ALL = {
     "observables": OBSERVABLES,
     "indicators": INDICATORS,
@@ -198,4 +229,6 @@ ALL = {
     "actors.compat": ACTORS["compat"],
     "context": CONTEXT,
     "actor_context": ACTOR_CONTEXT,
+    "target_entities": TARGET_ENTITIES,
+    "targeted_by": TARGETED_BY,
 }
