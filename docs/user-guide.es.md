@@ -1,0 +1,172 @@
+# Guía de usuario — cómo leer una consulta
+
+*English: [user-guide.md](user-guide.md)*
+
+Cómo convierte IntelChecker las respuestas de cada fuente CTI en un veredicto, y cómo leer la página de resultados. El mismo contenido está en la aplicación (cabecera → **Docs**, en inglés y en español) junto con los pesos en vivo de este despliegue. Cada ajuste de Admin se explica en [admin.es.md](admin.es.md).
+
+---
+
+## 1. Hacer una consulta
+
+Inicia sesión con la cuenta que te ha dado tu admin (la primera vez se te pedirá que elijas tu propia contraseña). Lanzar consultas requiere el rol **Analista** o **Admin**; los **Lectores** solo pueden consultar el Historial. Los roles se describen en [admin.es.md § 0](admin.es.md#0-usuarios-y-roles).
+
+Tres pestañas bajo la cabecera cambian entre las herramientas de búsqueda: **Artefactos** (indicadores), **Actores** (actores de amenaza) y **Empresas**. Todas las fuentes que admiten el tipo se consultan **en paralelo**, y cada tarjeta aparece en cuanto responde su fuente.
+
+### Artefactos
+
+Escribe un indicador en la página de inicio, elige su tipo (IP, Dominio, URL, Hash de fichero, ASN, Vulnerabilidad (CVE)) y pulsa **Analizar**.
+
+- La lista de fuentes bajo el buscador muestra solo las fuentes configuradas (los admins ven además cuántas faltan, con un enlace a **Conectores**). Su interruptor apaga una fuente en ese navegador; las fuentes desactivadas no se consultan y no cuentan en ninguna puntuación.
+- Cada fuente muestra su peso **R** (risk) y **K** (knowledge). Las fuentes se ordenan por peso Risk y luego por peso Knowledge.
+- Las fuentes sin API key quedan fuera de la consulta y **no aparecen en la página de resultados** (el Resumen dice cuántas son).
+- **Orden de las tarjetas en la página de resultados** (y en las entradas del Historial): primero las fuentes con resultado, de mayor a menor subpuntuación de riesgo — limpio (0) antes que solo contexto — y, a igualdad, la de mayor aportación al Knowledge (peso Knowledge × profundidad). Después las que siguen cargando y, al final, las que no tienen resultado: sin registro, con error y las que has apagado. Las tarjetas suben a medida que llegan sus respuestas.
+- Las consultas son siempre en vivo: no se cachea nada.
+
+### Actores de amenaza
+
+La pestaña **Actores** busca actores de amenaza por nombre o alias (p. ej. `APT28`) solo con las fuentes de actores, y abre la misma página de resultados con un informe de actor (ver [§ 3](#resumen)).
+
+- Al pulsar **Buscar actor** se listan primero los actores que coinciden — aunque esté mal escrito: `Gentleman` encuentra *The Gentlemen* — con sus alias, sus fuentes y si es un grupo de ransomware. El elegido se consulta por el nombre que conocen más fuentes.
+- Las personas y los usuarios de foros que solo conoce Recorded Future se listan aparte. *Buscar tal cual* se salta la lista.
+- Las respuestas de Malpedia y Recorded Future se reutilizan durante 15 minutos, así que repetir o reformular una búsqueda no vuelve a gastar su cuota.
+
+### Empresas
+
+La pestaña **Empresas** (`/companies`) tiene sus propias fuentes y un **informe de empresa** en lugar de los resultados de artefactos. Las empresas **no se puntúan**: una consulta de empresa solo recopila información, sin Risk, sin Knowledge y sin cuadrante.
+
+Un nombre de empresa es ambiguo («Iberia» es una aerolínea, una suite para piano y una península), así que al pulsar **Buscar empresa** se listan primero las organizaciones de **Wikidata** que coinciden, con su país, dominio e id de Wikidata. Al elegir una se busca como `Nombre (dominio, Q-id[, LEI])`, de modo que todas las fuentes — y el historial — se refieren a esa entidad exacta. *Buscar tal cual* usa solo lo que has escrito. También puedes escribir ese formato tú mismo, p. ej. `Iberia (iberia.com)`, o solo un dominio. Hudson Rock y Have I Been Pwned buscan por dominio: sin él lo indican y quedan fuera del Knowledge.
+
+El informe muestra el perfil (sector, sede, países, entidad legal, matriz, empleados, web), cuatro recuadros de exposición (dark web · ransomware, infostealers, brechas de datos, incidentes en las noticias), los **actores más probables**, una **cronología de incidentes** y, al final, las tarjetas por fuente.
+
+**Actores más probables** (la fuente *Threat landscape*) lista quién ha atacado a empresas como esta, en dos columnas:
+
+- **Grupos de ransomware** — víctimas que cada grupo ha publicado en leak sites en los últimos 12 meses: del sector *y* el país de la empresa, 3 puntos cada una (hasta 10); del sector en cualquier país y del país en cualquier sector, 1 punto por cada 10 víctimas (hasta 10 cada uno); del sector en los demás países donde la empresa tiene entidades, 1 punto por víctima (hasta 10). Se reduce a la mitad si la última publicación del grupo tiene más de 90 días.
+- **APT y actores estatales** — catálogos que dicen que el actor ataca al sector o al país: los threat actors de la galaxia de MISP (con las víctimas sospechadas del CFR, los datos que muestra Malpedia), las descripciones de grupos de MITRE ATT&CK y las relaciones *targets* de cada instancia de OpenCTI. 3 puntos por cada fuente que da sector y país, 2 por el sector y otro país donde la empresa tiene entidades, 1 por cada fuente que da solo el sector o solo el país. Estos catálogos no tienen fechas, así que dicen quién *ha* atacado, no quién está activo.
+- Cada actor muestra un nivel (alto / medio / bajo), sus puntos y cada motivo con su fuente. Los grupos que ya publicaron a la empresa (ransomware.live) y los actores que Recorded Future relaciona con ella van primero, como alto. Es una clasificación, no una probabilidad.
+- **El perfil de la empresa** decide la clasificación. El sector sale primero del registro oficial del país de la sede (el NAF francés, los códigos SIC de Reino Unido), después de SEC EDGAR (SIC de EE. UU.), OpenCTI y Wikidata; el país, de Wikidata, GLEIF, SEC EDGAR y OpenCTI; y los demás países donde la empresa tiene entidades (*También en*, hasta 8), de sus filiales en Wikidata, GLEIF y el informe anual de la SEC. Todo se traduce a los doce sectores de ransomware.live, cada uno con la fuente de la que sale. **Cambiar** permite al analista elegir otros (ese resultado se muestra, pero no se guarda con la consulta).
+
+La **cronología de incidentes** tiene una fila por evento — publicación en un leak site, infecciones por infostealer de empleados y de clientes, brecha, titular de noticias —, de más reciente a más antiguo; al pulsar una fila se abre todo lo que su fuente devolvió sobre él (ransomware: víctima, grupo, sector, país, fechas de ataque y de publicación, datos robados, la descripción del post y su página .onion como texto para copiar; Hudson Rock: recuentos, familias de stealer, dominios de terceros; HIBP: cuentas, datos expuestos, verificada / sensible, descripción; GDELT: medio, idioma, país), con *Ver en <fuente>* y, para un grupo, su informe de actor. Filtros por tipo, *Ver todo* a partir de 20 filas y exportación a CSV / JSON de lo que se muestra. Las entradas del Historial de empresas se abren en el mismo informe.
+
+## 2. Las dos puntuaciones
+
+Cada consulta produce **dos puntuaciones independientes** y un cuadrante que combina ambas.
+
+### Resultados por fuente
+
+Antes de puntuar, la respuesta de cada fuente se clasifica:
+
+| Resultado | Significado | Knowledge | Risk |
+|---|---|:-:|:-:|
+| **Señal de riesgo** | Devolvió una señal de maliciosidad | ✓ | ✓ |
+| **Evaluado limpio** | Lo evaluó explícitamente como benigno (escaneo de fichero en VT 0/70, GreyNoise RIOT, lista blanca de AbuseIPDB) | ✓ | ✓ |
+| **Solo contexto** | Tiene datos pero ningún veredicto (puertos de Shodan, geolocalización de IPinfo) | ✓ | — |
+| **Sin registro** | Respondió pero no lo conoce («no encontrado») | suma 0 | — |
+| **Sin respuesta** | La consulta falló o aún está cargando | suma 0 | — |
+
+**«No encontrado» nunca es «limpio».** Una fuente que nunca ha visto un indicador no ha respondido por él.
+
+### Knowledge Score (0–10) — cuánto se sabe
+
+Mide cuánta de la cobertura configurada tiene información sobre el indicador, sea buena o mala. Cada fuente valora la **profundidad de su registro**: `Ninguna` (0), `Básica` (0,5 — un perfil genérico, un único reporte) o `Rica` (1 — varios reportes, muestras, veredictos…).
+
+```
+cobertura = Σ(peso_knowledge × profundidad) / Σ(peso_knowledge de todas las fuentes contadas para el tipo)
+knowledge = round(10 × min(1, cobertura ÷ knowledge_full_at))      # knowledge_full_at = 70 % por defecto
+```
+
+- **Solo crece** a medida que responden las fuentes; una fuente sin registro no suma nada.
+- **Satura**: en cuanto el `knowledge_full_at` % del peso contado tiene registro, el Knowledge ya es 10 — un indicador no necesita que lo conozcan *todas* las fuentes.
+- Una fuente que falla por un motivo **temporal** (límite de peticiones, tiempo agotado, red, servicio no disponible) queda fuera del total. Un fallo persistente (clave no válida, acceso denegado) o una fuente que aún está cargando cuenta con profundidad 0.
+- Las fuentes que responden a casi todo (IPinfo, RIPEstat) o que solo dicen sí/no (lista de salida Tor, Safe Browsing) tienen pesos Knowledge bajos, para que no inflen la puntuación.
+
+### Risk Score (0–10) — cuánto riesgo, según las fuentes con veredicto
+
+```
+risk = round(Σ(peso_risk × subpuntuación) / Σ(peso_risk))
+```
+
+Solo participan las fuentes con un veredicto real (*Señal de riesgo* o *Evaluado limpio*). Si ninguna lo emitió, Risk muestra **Sin datos**, nunca un `0` limpio. Una fuente con mucho peso arrastra la media hacia su propia subpuntuación en ambos sentidos.
+
+### Cuadrante
+
+| | Risk < umbral | Risk ≥ umbral |
+|---|---|---|
+| **Knowledge ≥ umbral** | Conocido · Benigno / Conocido · Señales débiles / Conocido · Sin veredicto de riesgo | Malicioso · Confirmado |
+| **Knowledge < umbral** | Desconocido | Señal aislada · Verificar |
+
+En la casilla «conocido, riesgo bajo» la etiqueta depende de *por qué* el riesgo es bajo:
+
+- **Conocido · Benigno** — al menos una fuente lo evaluó explícitamente como limpio, y ninguna fuente sola llegó al umbral de riesgo.
+- **Conocido · Señales débiles** — la media es baja pero está formada por señales de riesgo (o una señal fuerte quedó diluida). No es una confirmación de que sea benigno.
+- **Conocido · Sin veredicto de riesgo** — las fuentes tienen contexto, pero ninguna emitió veredicto.
+
+Las **vulnerabilidades (CVE)** usan los mismos cuadrantes con etiquetas sobre *riesgo de explotación*: *Riesgo de explotación alto*, *Riesgo alto · Pocos datos*, *Conocido · Riesgo bajo*, *Conocido · Riesgo moderado* (p. ej. un CVE grave con explotación improbable), *Conocido · Sin puntuar* y *CVE desconocido*. El Risk combina el CVSS de NVD, la probabilidad EPSS, CISA KEV y VulnCheck KEV (explotación conocida) y OTX (visto explotado, exploits públicos).
+
+Las **empresas** no tienen puntuaciones: su consulta solo recopila información (el perfil, los recuadros de exposición y la cronología de incidentes del informe de empresa), así que no tienen Risk, ni Knowledge, ni cuadrante — ni en pantalla, ni en el Historial, ni en la API.
+
+Los **actores de amenaza** no tienen Risk ni cuadrante (ninguna fuente emite veredicto de riesgo sobre un actor): su informe muestra la **Actividad** junto al Knowledge — *Activo* (visto en los últimos 90 días), *Activo recientemente* (último año), *Inactivo* (más antiguo) o *Sin datos de actividad* —, con la última operación (víctimas publicadas en su leak site según ransomware.live, last seen de OpenCTI), el último informe (pulses de OTX, informes de OpenCTI, cambios en el Threat Map de Recorded Future) y los recuentos de los últimos 90 días. Las ediciones de perfil (MITRE ATT&CK, Malpedia) no cuentan. En el Historial se mide desde el día de la consulta, y la lista del Historial solo muestra su Knowledge. La actividad no forma parte del veredicto.
+
+Umbrales por defecto: knowledge ≥ 4, risk ≥ 5 (ambos editables en Admin). Las reglas de subpuntuación y profundidad de cada fuente están en [admin.es.md § 6](admin.es.md#6-referencia-valores-por-defecto-y-reglas-por-fuente).
+
+## 3. La página de resultados
+
+### Resumen
+
+- **Panel de puntuaciones** (derecha) — una tarjeta con el borde y el brillo del color del cuadrante, con la **etiqueta del cuadrante**, el indicador de **Risk** (semicírculo, degradado verde → rojo, con una marca en el umbral de «riesgo alto»), la barra de **Knowledge** (su marca vertical, con su etiqueta debajo, es el umbral de «conocido»), cuántas fuentes han respondido y los botones **Ver matriz** / **¿Cómo se calcula?**.
+- **Marcado por** — dice «**N** fuentes lo marcan como malicioso · M han respondido · K sin configurar»: N fuentes devolvieron una señal de riesgo (cada una con su subpuntuación), M respondieron y K admiten el tipo pero no tienen API key (solo aparece si K > 0). Debajo se listan las fuentes que dieron un veredicto limpio. Las fuentes con peso Risk 0 aparecen con borde discontinuo (lo marcaron pero no cuentan en el Risk).
+- **Familias de malware** — solo de campos estructurados (ThreatFox, MalwareBazaar, OTX, galaxias de MISP, malware relacionado de OpenCTI, VirusTotal, Hybrid Analysis, ANY.RUN, TweetFeed, Malpedia, SSLBL), con los alias fusionados (Qbot / QakBot / Pinkslipbot) mediante una tabla integrada más los alias de software de MITRE ATT&CK. Las familias que solo vienen de pulses masivos de OTX (resúmenes semanales, feeds con ≥ 100 indicadores) se descartan. Pulsa una familia para ver exactamente de dónde sale: fuente, campo, valor en bruto y pulse / evento de MISP.
+- **Relación con actores de amenaza** — una fila por actor con todas las fuentes que relacionan el indicador con él (adversarios de pulses de OTX, galaxias de actor de MISP, actores relacionados de OpenCTI, actores y malware que Recorded Future relaciona con el indicador (solo si su riesgo RF es ≥ 25: por debajo, las relaciones describen qué usa esa infraestructura), el perfil de actor de Malpedia y nombres de actores encontrados en las etiquetas de cualquier fuente, comparados con MITRE ATT&CK). Las reglas «Linked to APT» de Recorded Future aparecen como relación sin nombre. Si las fuentes respondieron y ninguna lo relaciona con un actor, el bloque lo indica. Las campañas (TweetFeed) se listan debajo.
+- **Ventana de actividad** — la primera fecha en que se vio y la última, entre todas las fuentes.
+- **GeoIP · ASN · ISP · Tor · Puertos** — contexto de red, con cuántas fuentes coinciden en cada valor.
+- **Perfil y exposición de empresa** — en consultas de empresa: publicaciones en leak sites de ransomware (número · grupos · última), infostealers (empleados / usuarios infectados), brechas públicas, titulares de incidentes, sector, país de la sede, países con filiales, entidad legal (LEI) y empleados. Los grupos de ransomware que la publicaron aparecen como relación con actores, y las familias de infostealer como familias de malware.
+- **Informe de actor de amenaza** — los actores tienen su propio **Resumen**, con las tarjetas por fuente debajo, como en los artefactos. De arriba abajo:
+  - A la derecha, un cuadro solo con la **Actividad** (activo / activo recientemente / inactivo, hace cuántos días y la fecha de la última operación o informe, con su fuente) y, debajo, el nivel de **Knowledge**.
+  - A la izquierda, el **nombre**; los **alias** como etiquetas (hasta 10: todos los demás nombres que dan las fuentes, primero los alias reales y después variantes del nombre; *Ver N*, siendo N todos los nombres, abre una tabla con todos ellos y las fuentes que da cada uno); y la **descripción** de la fuente con más peso Knowledge (Admin; a igualdad, MITRE ATT&CK, Malpedia, OpenCTI, ransomware.live), con su fuente encima, recortada a tres líneas con *Leer más*, y un botón *Otras descripciones* para las de las demás fuentes (el mismo texto en dos fuentes — OpenCTI suele copiar el de MITRE — cuenta una vez, con ambas).
+  - Después, filas **campo: valor**, cada valor con el nombre completo de las fuentes que lo dan: **Tipo** (lo que dice cada fuente agrupado en tipos comunes: ransomware y RaaS de ransomware.live, categorías de Recorded Future, *threat actor types* de OpenCTI, el patrocinador estatal de Malpedia y el tipo de incidente del CFR → ransomware, RaaS, patrocinado por un Estado, espionaje, cibercrimen, hacktivista, sabotaje, insider, persona / usuario de foros; cualquier otra cosa, tal como la escribe la fuente), **Código MITRE ATT&CK** (enlazado), **País** de origen, **Sites** (cuando una fuente asocia sitios al actor — hoy, los leak sites, chats de negociación y servidores de ficheros de ransomware.live —: cada dirección una vez, en línea / caída, su tipo y las fuentes que la reportan; como texto para copiar, nunca se abren), **Activo desde** (la fecha en que cada fuente lo vio por primera vez: la primera víctima en ransomware.live, el *first seen* de OpenCTI), **Linaje** (el grupo del que procede — ransomware.live: Akira → Conti, BlackSuit → Royal —, a un clic de su propio informe), **Víctimas publicadas** (grupos de ransomware; *Ver víctimas* abre una tabla con todas las víctimas que lista ransomware.live — fecha, víctima, dominio (a un clic de su consulta), sector, país —, exportable; las entradas guardadas antes solo muestran las 15 últimas) e **Identificado por**; debajo, los **sectores y países más atacados**.
+  - Cinco botones grandes que abren la lista completa en una tabla filtrable y exportable a CSV o JSON (se exportan las filas que se muestran): **TTPs (N)**; **Arsenal (N)**, que distingue *atribuido* (una fuente dice que lo usa, lleva su nombre o varias fuentes coinciden) de *mencionado junto a él* (una sola fuente lo nombra junto al actor); **CVE (N)** (Recorded Future, OpenCTI; cruzadas con el catálogo CISA KEV de hoy — también en las entradas del Historial —: primero las que están en él, con la fecha en que CISA las añadió y una marca *Ransomware* si CISA conoce campañas de ransomware que las usan, y el botón las cuenta; el CVE abre NVD y *Consultar* lo lanza con las fuentes de CVE); **IOCs (N)** (IPs, dominios, URLs y hashes que Recorded Future y OpenCTI asocian al actor, primero los de más riesgo, con quién da ese riesgo; *Consultar* lanza cada uno); e **Informes y campañas (N)** (informes, campañas e incidentes de OpenCTI y los pulses de OTX que nombran al actor, con fecha, tipo, fuente y enlace al original).
+  - El **País** funciona como el país de una IP: el valor de cada fuente se normaliza a un único código ISO («RU», «Russian Federation», «Russia-based» → RU Rusia) y cada país aparece una vez con las fuentes que lo dan — MITRE ATT&CK (su descripción: «China-based», «attributed to Russia's…»), Malpedia (país, patrocinador estatal), Recorded Future («China Nation State Sponsored») y OpenCTI (*originates-from*) —; primero el que dan más fuentes, con un aviso si no coinciden. No son los *países más atacados*, que son los de sus víctimas.
+  - Antes de construirlo, el informe comprueba **qué actor ha identificado cada fuente** y las agrupa por nombres compartidos: un actor confirmado (un catálogo curado coincide exactamente, o dos fuentes coinciden) tiene el Resumen tal cual; una sola fuente o la coincidencia más parecida, un usuario de foros de Recorded Future («una persona o alias, no un grupo») o fuentes que han encontrado actores distintos (con un enlace para buscar cada uno de los otros) llevan una línea de aviso arriba; y si ninguna fuente identifica un actor no hay Resumen, solo sugerencias *¿Buscabas…?* y las menciones en texto libre de OTX, sin verificar.
+  - Las tarjetas por fuente no muestran la subpuntuación ni el peso R de un actor (no hay Risk), solo K. Las entradas del Historial se abren en el mismo informe.
+- **CVSS · Explotada (KEV) · EPSS** — en consultas de CVE: la puntuación y severidad CVSS, si es una vulnerabilidad explotada conocida (lo indican CISA KEV, VulnCheck KEV y NVD) y la probabilidad EPSS con su percentil. La fecha de publicación en NVD es la *primera vez visto* del CVE.
+
+### Vista de matriz y desglose
+
+- **Ver matriz** representa Knowledge (X) × Risk (Y) y reproduce el veredicto fuente a fuente desde (0, 0), en el mismo orden que las tarjetas. Pasa el ratón por un paso para resaltarlo.
+- **¿Cómo se calcula?** muestra la contribución de cada fuente (peso, profundidad, subpuntuación) y las fórmulas con los números de la consulta.
+
+### Tarjetas por fuente
+
+Cada tarjeta enlaza al indicador en la herramienta original y tiene un botón `RAW` con el JSON exacto que devolvió. Su distintivo separa estas situaciones:
+
+| Distintivo | Significado |
+|---|---|
+| Píldora sólida (verde → rojo) | Un veredicto de riesgo real de 0 a 10. El `0` es un «evaluado y limpio» explícito. |
+| `Sin resultados` (suave, amarillo) | La fuente no tiene registro del indicador. |
+| `Sin puntuación` (suave, amarillo) | Datos reales, pero nada que puntuar (host de Shodan, geolocalización de IPinfo). |
+| `Error` (suave, rojo) | La consulta falló; la tarjeta dice por qué (clave no válida, límite de peticiones, tiempo agotado…). |
+| Apagada (gris, icono de apagado) | Desactivada en la página de inicio: no se consulta ni cuenta en ninguna puntuación. Aparece al final de la lista. (Las fuentes sin API key no se muestran.) |
+
+## 4. Historial y frecuencia de búsqueda
+
+Cada consulta completada se guarda en `backend/data/history.db` con el usuario que la lanzó (las hechas a través de la [API](api.md) llevan la marca **API**) y una **instantánea congelada**: ambas puntuaciones, el cuadrante, la contribución de cada fuente y su respuesta en bruto. **Historial** (cabecera) las lista, con filtro opcional por indicador; al abrir una se ve el resultado tal como fue — los cambios posteriores en los pesos nunca reescriben el historial. Las entradas anteriores al modelo de dos puntuaciones solo tienen Risk Score. **Relanzar** (en cada fila y arriba en cada entrada; Analistas y Admins) lanza en vivo la consulta del mismo indicador: los artefactos con el mismo tipo, los actores con el nombre guardado y las empresas con su `Nombre (dominio, Q-id, LEI)`, sin tener que volver a elegir.
+
+La tarjeta de **Frecuencia de búsqueda** cuenta cuántas *otras* veces se consultó el mismo indicador (la consulta actual nunca se cuenta a sí misma). Su color es el de la ventana más grave; cualquier coincidencia en las últimas 72 h es al menos amarilla:
+
+| Nivel | 24 h | 72 h | 30 d |
+|---|:-:|:-:|:-:|
+| ⬜ Gris — sin otra actividad | 0 | 0 | 0 |
+| 🟩 Verde — solo actividad antigua | — | — | 1–3 |
+| 🟨 Amarillo | 1 | 1–4 | 4–8 |
+| 🟧 Naranja | 2–4 | 5–7 | 9–15 |
+| 🟥 Rojo | 5+ | 8+ | 16+ |
+
+**Ver todo** abre el Historial filtrado por ese indicador.
+
+## 5. Qué sale de tu red
+
+Las consultas son **pasivas**: IntelChecker solo busca lo que cada fuente ya tiene. Nunca envía un fichero, una URL o una muestra para analizarla o escanearla: urlscan.io busca en su índice público, y ANY.RUN e Hybrid Analysis en sus informes existentes.
+
+- El indicador sí se envía a cada fuente activa que admite su tipo, así que **el proveedor ve lo que has consultado**.
+- Las fuentes que descargan una lista completa (nodos de salida Tor, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) la comprueban en el servidor: a ellas no se les envía el indicador. A Spamhaus se le pregunta por DNS, a través de tu resolver.
+- Apaga una fuente con su interruptor bajo el buscador (se recuerda en este navegador). Los admins deciden qué fuentes están configuradas en **Conectores**; la credencial y las limitaciones de cada una están en [connectors.md](connectors.md).
+- En investigaciones sensibles, deja activas solo tus instancias MISP / OpenCTI y las fuentes de confianza.

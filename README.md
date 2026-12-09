@@ -161,8 +161,8 @@ Lookups are passive: IntelChecker only searches what each source already has, an
 
 | Document | Contents |
 |---|---|
-| [docs/user-guide.md](docs/user-guide.md) | Reading a lookup: Knowledge / Risk formulas, quadrants, Summary, matrix, history and search frequency |
-| [docs/admin.md](docs/admin.md) | Users and roles, Connectors, every Admin setting and its effect, default weights, per-source scoring rules |
+| [docs/user-guide.md](docs/user-guide.md) · [ES](docs/user-guide.es.md) | Reading a lookup: Knowledge / Risk formulas, quadrants, Summary, matrix, history and search frequency |
+| [docs/admin.md](docs/admin.md) · [ES](docs/admin.es.md) | Users and roles, Connectors, every Admin setting and its effect, default weights, per-source scoring rules |
 | [docs/api.md](docs/api.md) | API tokens, `POST /lookup` and the other endpoints, with curl / Python examples |
 | [docs/connectors.md](docs/connectors.md) | Every source: indicator types supported, credential (variable name, where to get it), limitations |
 | [docs/sources.md](docs/sources.md) | Notes on each integration, MISP / OpenCTI multi-instance and mutual TLS |
