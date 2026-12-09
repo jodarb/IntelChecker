@@ -6,6 +6,9 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from app.core import logs
+logs.setup()  # before the other imports, so module-level log calls already land in the files
+
 from app.core import auth
 from app.core import db as history_db
 from app.core import weights as weights_store
@@ -23,6 +26,7 @@ from app.services import (
 )
 from app.core import company as company_core
 from app.core import actor as actor_core
+from app.core.logs import audit
 
 
 log = logging.getLogger("intelchecker")
@@ -38,6 +42,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(logs.AccessLogMiddleware)
 
 # No CORS middleware: the SPA reaches the API same-origin through the nginx (or Vite)
 # /api proxy, and the session cookie is SameSite=Strict, so cross-site requests are
@@ -168,8 +173,9 @@ def _me(user: dict) -> dict:
 
 
 @app.post("/auth/login")
-def login(req: LoginRequest, response: Response):
+def login(req: LoginRequest, request: Request, response: Response):
     token, user = auth.login(req.username, req.password)
+    request.scope[logs.SCOPE_USER] = user["username"]
     response.set_cookie(
         auth.COOKIE_NAME, token,
         max_age=auth.SESSION_TTL_SECONDS, httponly=True, samesite="strict",
@@ -196,7 +202,13 @@ def me(user: dict = Depends(auth.session_user)):
 
 @app.put("/auth/password")
 def change_password(req: PasswordChangeRequest, user: dict = Depends(auth.browser_session_user)):
-    auth.change_own_password(user["id"], req.current_password, req.new_password, user["token_hash"])
+    try:
+        auth.change_own_password(user["id"], req.current_password, req.new_password, user["token_hash"])
+    except HTTPException as e:
+        audit("password.change_failure", logging.WARNING, user=user["username"],
+              reason=(e.detail or {}).get("code") if isinstance(e.detail, dict) else e.status_code)
+        raise
+    audit("password.change", user=user["username"], was_temporary=user["must_change_password"])
     return _me({**user, "must_change_password": False})
 
 
@@ -207,19 +219,29 @@ def list_users():
     return auth.list_users()
 
 
-@app.post("/users", dependencies=[IsAdmin], status_code=201)
-def create_user(req: UserCreateRequest):
-    return auth.create_user(req.username, req.password, req.role)
+@app.post("/users", status_code=201)
+def create_user(req: UserCreateRequest, admin: dict = IsAdmin):
+    created = auth.create_user(req.username, req.password, req.role)
+    audit("user.create", by=admin["username"], user=created["username"], role=created["role"])
+    return created
 
 
 @app.patch("/users/{user_id}")
 def update_user(user_id: int, req: UserUpdateRequest, admin: dict = IsAdmin):
-    return auth.update_user(user_id, admin["id"], role=req.role, active=req.active, password=req.password)
+    before = auth.get_user(user_id)
+    updated = auth.update_user(user_id, admin["id"], role=req.role, active=req.active, password=req.password)
+    audit("user.update", by=admin["username"], user=updated["username"],
+          role=f"{before['role']}->{updated['role']}" if before and before["role"] != updated["role"] else None,
+          active=updated["active"] if before and before["active"] != updated["active"] else None,
+          password_reset=True if req.password is not None else None)
+    return updated
 
 
 @app.delete("/users/{user_id}", status_code=204)
 def delete_user(user_id: int, admin: dict = IsAdmin):
+    target = auth.get_user(user_id)
     auth.delete_user(user_id, admin["id"])
+    audit("user.delete", by=admin["username"], user=target["username"] if target else user_id)
     return Response(status_code=204)
 
 
@@ -230,15 +252,20 @@ def list_tokens(user_id: int):
     return auth.list_tokens(user_id)
 
 
-@app.post("/users/{user_id}/tokens", dependencies=[IsAdmin], status_code=201)
-def create_token(user_id: int, req: TokenCreateRequest):
+@app.post("/users/{user_id}/tokens", status_code=201)
+def create_token(user_id: int, req: TokenCreateRequest, admin: dict = IsAdmin):
     raw, token = auth.create_token(user_id, req.name, req.expires_in_days)
+    target = auth.get_user(user_id)
+    audit("token.create", by=admin["username"], user=target["username"] if target else user_id,
+          name=token["name"], prefix=token["prefix"], expires_in_days=req.expires_in_days or "never")
     return {**token, "token": raw}
 
 
-@app.delete("/users/{user_id}/tokens/{token_id}", dependencies=[IsAdmin], status_code=204)
-def delete_token(user_id: int, token_id: int):
+@app.delete("/users/{user_id}/tokens/{token_id}", status_code=204)
+def delete_token(user_id: int, token_id: int, admin: dict = IsAdmin):
+    target = auth.get_user(user_id)
     auth.delete_token(user_id, token_id)
+    audit("token.revoke", by=admin["username"], user=target["username"] if target else user_id, token_id=token_id)
     return Response(status_code=204)
 
 
@@ -306,21 +333,21 @@ _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 @app.get("/connectors/keys/{env_name}/reveal")
 def reveal_connector_key(env_name: str, user: dict = Depends(_admin_in_browser)):
     result = connectors.reveal_key(env_name)
-    log.warning("Admin %s revealed the %s key (source: %s)", user["username"], env_name, result["source"])
+    audit("secret.reveal", logging.WARNING, by=user["username"], key=env_name, source=result["source"])
     return JSONResponse(result, headers=_NO_STORE)
 
 
 @app.get("/connectors/opencti/{instance_id}/reveal")
 def reveal_opencti_key(instance_id: str, user: dict = Depends(_admin_in_browser)):
     result = connectors.reveal_instance_key("opencti", instance_id)
-    log.warning("Admin %s revealed the API token of OpenCTI instance %s", user["username"], instance_id)
+    audit("secret.reveal", logging.WARNING, by=user["username"], opencti_instance=instance_id)
     return JSONResponse(result, headers=_NO_STORE)
 
 
 @app.get("/connectors/misp/{instance_id}/reveal")
 def reveal_misp_key(instance_id: str, user: dict = Depends(_admin_in_browser)):
     result = connectors.reveal_misp_key(instance_id)
-    log.warning("Admin %s revealed the API key of MISP instance %s", user["username"], instance_id)
+    audit("secret.reveal", logging.WARNING, by=user["username"], misp_instance=instance_id)
     return JSONResponse(result, headers=_NO_STORE)
 
 

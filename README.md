@@ -125,7 +125,7 @@ docker compose up --build -d
 2. Go to **Connectors**: paste your API keys, add your MISP / OpenCTI instances and press **Test** on each one.
 3. Search your first indicator from the home page.
 
-Users, connectors, weights and thresholds are all managed from the UI. History, users, connectors and weights persist in the `backend/data/` volume.
+Users, connectors, weights and thresholds are all managed from the UI. History, users, connectors, weights and logs (`app.log`, `auth.log`, `access.log`) persist in the `backend/data/` volume.
 
 **Update to a new version**
 

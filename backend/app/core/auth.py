@@ -31,6 +31,7 @@ from pathlib import Path
 from fastapi import Depends, HTTPException, Request
 
 from app.core import config  # noqa: F401 — loads backend/.env before the settings below are read
+from app.core.logs import SCOPE_USER, audit
 
 log = logging.getLogger("intelchecker.auth")
 
@@ -196,6 +197,7 @@ def _bootstrap_admin(conn: sqlite3.Connection) -> None:
         )
     else:
         log.warning("No users found — created initial admin '%s' from ADMIN_USERNAME/ADMIN_PASSWORD.", username)
+    audit("user.bootstrap", logging.WARNING, user=username, role="admin", default_password=default)
 
 
 def list_users() -> list[dict]:
@@ -386,6 +388,7 @@ def login(username: str, password: str) -> tuple[str, dict]:
     now = time.time()
     with _failures_lock:
         if len(_recent_failures(key, now)) >= _MAX_FAILURES:
+            audit("login.throttled", logging.WARNING, user=username.strip())
             raise api_error(429, "TooManyAttempts",
                             "Too many failed sign-in attempts. Try again in a few minutes.")
 
@@ -395,6 +398,9 @@ def login(username: str, password: str) -> tuple[str, dict]:
         if not ok or not row["active"]:
             with _failures_lock:
                 _failures.setdefault(key, []).append(now)
+            # The log keeps the real reason; the client gets one message for all three.
+            reason = "unknown_user" if row is None else "bad_password" if not ok else "disabled"
+            audit("login.failure", logging.WARNING, user=username.strip(), reason=reason)
             # Same message for unknown user, wrong password and disabled account.
             raise api_error(401, "InvalidCredentials", "Invalid username or password.")
 
@@ -405,6 +411,7 @@ def login(username: str, password: str) -> tuple[str, dict]:
         conn.execute("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
                      (_token_hash(token), row["id"], int(now) + SESSION_TTL_SECONDS))
         conn.execute("UPDATE users SET last_login = datetime('now') WHERE id = ?", (row["id"],))
+        audit("login.success", user=row["username"], role=row["role"])
         return token, _public(conn.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = ?", (row["id"],)).fetchone())
 
 
@@ -417,8 +424,11 @@ def uses_default_password(user_id: int) -> bool:
 
 
 def logout(token: str) -> None:
+    user = _user_for_token(token)
     with _connect() as conn:
         conn.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+    if user is not None:
+        audit("logout", user=user["username"])
 
 
 def _token_hash(token: str) -> str:
@@ -446,8 +456,11 @@ def session_user(request: Request) -> dict:
     if scheme.lower() == "bearer" and credential.strip():
         user = _user_for_api_token(credential.strip())
         if user is None:
+            audit("token.rejected", logging.WARNING, prefix=credential.strip()[:len(API_TOKEN_PREFIX) + 6],
+                  path=request.url.path)
             raise api_error(401, "InvalidToken", "Invalid, expired or revoked API token.")
         user["auth"] = "token"
+        request.scope[SCOPE_USER] = user["username"]
         return user
 
     token = request.cookies.get(COOKIE_NAME)
@@ -456,6 +469,7 @@ def session_user(request: Request) -> dict:
         raise api_error(401, "NotAuthenticated", "Sign in to continue.")
     user["auth"] = "session"
     user["token_hash"] = _token_hash(token)
+    request.scope[SCOPE_USER] = user["username"]
     return user
 
 
@@ -476,8 +490,10 @@ def current_user(user: dict = Depends(session_user)) -> dict:
 
 
 def require(permission: str):
-    def dependency(user: dict = Depends(current_user)) -> dict:
+    def dependency(request: Request, user: dict = Depends(current_user)) -> dict:
         if permission not in PERMISSIONS.get(user["role"], set()):
+            audit("access.denied", logging.WARNING, user=user["username"], role=user["role"],
+                  permission=permission, method=request.method, path=request.url.path, via=user["auth"])
             raise api_error(403, "Forbidden", "Your role doesn't allow this action.")
         return user
     return dependency

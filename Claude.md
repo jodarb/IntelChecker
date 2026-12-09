@@ -8,7 +8,7 @@
 * **Authentication & roles:** every page and API call requires a session. Three roles: `admin` (everything + edit weights + manage users), `analyst` (run lookups + read history), `reader` (read history only). See §7.
 * **Asynchronous Processing:** Multi-threaded/asynchronous API requests that prevent thread blocking and resource starvation.
 * **Real-Time Data Streaming:** Dynamic frontend components that render individual API responses immediately as they are streamed from the backend.
-* **Near-stateless Operation:** Lookups are always executed in real time (no result caching). The only persisted state lives in `backend/data/` (Docker volume): `history.db` (SQLite query history with frozen snapshots of every lookup, plus who ran it), `users.db` (users, roles, sessions), `weights.json` (verdict weights/thresholds edited from the Admin page), `connectors.json` (API keys + MISP / OpenCTI instances edited from the Connectors page) and `feeds/` (last good download of the ransomware.live lists, the Tor exit list, the MISP galaxy threat actors and the SEC ticker list, `CachedFeed(persist=…)`, so a restart doesn't wait out its download limit).
+* **Near-stateless Operation:** Lookups are always executed in real time (no result caching). The only persisted state lives in `backend/data/` (Docker volume): `history.db` (SQLite query history with frozen snapshots of every lookup, plus who ran it), `users.db` (users, roles, sessions), `weights.json` (verdict weights/thresholds edited from the Admin page), `connectors.json` (API keys + MISP / OpenCTI instances edited from the Connectors page) `logs/` (`app.log`, `auth.log`, `access.log`, see §7) and `feeds/` (last good download of the ransomware.live lists, the Tor exit list, the MISP galaxy threat actors and the SEC ticker list, `CachedFeed(persist=…)`, so a restart doesn't wait out its download limit).
 
 ---
 
@@ -88,6 +88,7 @@ intelchecker/
 │   │   │   ├── sectors.py     # The landscape's 12 sectors (ransomware.live categories) + free-text classifier
 │   │   │   ├── industry.py    # NACE / NAF / UK SIC 2007 and US SIC codes → sectors
 │   │   │   ├── countries.py   # ISO country names and variants, offline (name ↔ code)
+│   │   │   ├── logs.py        # app.log / auth.log (audit) / access.log (Apache combined) + access middleware
 │   │   │   ├── memo.py        # @shared: joins concurrent identical calls (landscape ↔ company cards)
 │   │   │   └── db.py          # SQLite query history
 │   │   └── services/          # One async httpx client module per CTI source
@@ -125,5 +126,6 @@ intelchecker/
 * **Bootstrap:** on first start with no users, an admin is created from `ADMIN_USERNAME` / `ADMIN_PASSWORD`, defaulting to `admin` / `admin` (not forced to change; `/auth/me` returns `default_password: true` and the header shows a warning until it is changed). Admin-set passwords are temporary (`must_change_password`): `current_user` rejects them with `PasswordChangeRequired` until `/auth/password` is called.
 * **Safeguards:** at least one active admin always remains; admins can't change their own role, disable or delete themselves. Login is throttled per username (5 failures / 15 min).
 * **API tokens:** `api_tokens` table in `users.db`, created/revoked by admins (`/users/{id}/tokens`), sent as `Authorization: Bearer ick_…`, stored as SHA-256. `session_user` accepts a token or the cookie (`user["auth"]` = `token`/`session`); a token acts as its user with the current role, ignores `must_change_password`, and can't change the password (`browser_session_user`). `POST /lookup` (analyze) runs every source + the Python verdict and saves to history with `via='api'`. Usage doc: `docs/api.md`.
+* **Logs** (`backend/app/core/logs.py`, `logs.setup()` at the top of `main.py`): `backend/data/logs/` (`LOG_DIR`), rotated at midnight, `LOG_RETENTION_DAYS` (90). `app.log` = root logger (+ stderr; use `logging.getLogger(__name__)`); `auth.log` = security audit via `logs.audit("event", level, key=value…)` — the client IP is added from a contextvar, values are escaped; **log every new auth/admin action there and never a password, key or full token**; `access.log` = `AccessLogMiddleware`, Apache Combined + µs, user taken from `request.scope[logs.SCOPE_USER]` (set by `session_user`). Client IP = `X-Real-IP` from nginx.
 * **Frontend:** `AuthGate` (in `main.tsx`) shows Login / forced password change before anything else mounts; routes are wrapped with `<Allowed permission=…>` in `App.tsx`; use `useAuth().can(...)` to hide actions. All backend calls go through `lib/api.ts` (`apiFetch`/`apiJson`) so a 401 signs the UI out. Auth error codes are translated via `authError.<code>` keys (`i18n/messages/auth.ts`).
 
