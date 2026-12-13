@@ -21,6 +21,7 @@ Type an indicator on the home page, pick its type (IP, Domain, URL, File Hash, A
 - Sources without an API key are left out of the lookup and **not shown on the results page** at all (the Summary says how many there are).
 - **Card order on the results page** (and in History entries): first the sources with a result, highest risk subscore first — clean (0) before context-only — and, on ties, the larger Knowledge contribution (knowledge weight × depth). Then the sources still loading, and at the end those without a result: no record, errors, and sources you switched off. Cards move up as their answers arrive.
 - Lookups are always live — nothing is cached.
+- **Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically (IP, domain, URL, hash, ASN or CVE). Defanged values such as `hxxp://` or `example[.]com` are accepted. Lines that aren't recognised, duplicates and lines starting with `#` are skipped. Up to 200 artifacts per batch are analyzed, three at a time, with the sources enabled on the home page. The table shows each artifact's Risk, Knowledge and quadrant as it finishes, links each one to its History entry and exports to CSV. Each artifact uses the quota of every source for its type.
 
 ### Threat actors
 

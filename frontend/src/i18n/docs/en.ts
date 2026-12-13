@@ -53,6 +53,7 @@ export const docsEn = {
       'Each source shows two chips: **R** (its risk weight) and **K** (its knowledge weight). Sources are sorted by risk weight, then knowledge weight.',
       'Only configured sources are listed. Sources without an API key are left out of the lookup entirely; admins see how many there are and a link to [Connectors](/connectors) to set them up.',
       'Lookups are always live — nothing is cached. Every completed lookup is saved to [History](/history) together with the user who ran it.',
+      '**Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically, and defanged values (`hxxp://`, `example[.]com`) are accepted. Lines that aren\'t recognised, duplicates and `#` comments are skipped. Up to 200 per batch are analyzed, three at a time, with the enabled sources. Each artifact\'s Risk, Knowledge and quadrant appear as it finishes, linked to its History entry and exportable to CSV. Mind the sources\' quotas.',
       'Running lookups needs the **Analyst** or **Admin** role. **Readers** can only browse History; they don\'t see the home page search.',
       'The **EN / ES** selector in the header switches the interface language; the choice is remembered on this browser.',
     ],

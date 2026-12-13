@@ -21,6 +21,7 @@ Escribe un indicador en la página de inicio, elige su tipo (IP, Dominio, URL, H
 - Las fuentes sin API key quedan fuera de la consulta y **no aparecen en la página de resultados** (el Resumen dice cuántas son).
 - **Orden de las tarjetas en la página de resultados** (y en las entradas del Historial): primero las fuentes con resultado, de mayor a menor subpuntuación de riesgo — limpio (0) antes que solo contexto — y, a igualdad, la de mayor aportación al Knowledge (peso Knowledge × profundidad). Después las que siguen cargando y, al final, las que no tienen resultado: sin registro, con error y las que has apagado. Las tarjetas suben a medida que llegan sus respuestas.
 - Las consultas son siempre en vivo: no se cachea nada.
+- **Bulk** (junto a **Analizar**) analiza muchos artefactos a la vez. Pégalos uno por línea, o adjunta / arrastra un fichero `.txt`. El tipo de cada línea se detecta automáticamente (IP, dominio, URL, hash, ASN o CVE). Se aceptan valores desactivados como `hxxp://` o `example[.]com`. Se omiten las líneas no reconocidas, los duplicados y las que empiezan por `#`. Se analizan hasta 200 artefactos por lote, de tres en tres, con las fuentes activas en la página de inicio. La tabla muestra el Risk, el Knowledge y el cuadrante de cada artefacto según termina, enlaza cada uno a su entrada del Historial y se exporta a CSV. Cada artefacto gasta la cuota de todas las fuentes de su tipo.
 
 ### Actores de amenaza
 

@@ -543,7 +543,8 @@ async def lookup(req: LookupRequest, user: dict = CanAnalyze):
         }
         history_id = history_db.save_query(
             indicator, req.type, verdict["risk"], verdict["knowledge"], verdict["quadrant"],
-            snapshot, verdict["contributions"], user["username"], via="api",
+            snapshot, verdict["contributions"], user["username"],
+            via="api" if user.get("auth") == "token" else "ui",   # the bulk lookup on the home page uses a session
         )
 
     sources = {}

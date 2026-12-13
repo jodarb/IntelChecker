@@ -53,6 +53,7 @@ export const docsEs: DocsContent = {
       'Cada fuente muestra dos etiquetas: **R** (su peso Risk) y **K** (su peso Knowledge). Las fuentes se ordenan por peso Risk y luego por peso Knowledge.',
       'Solo se muestran las fuentes configuradas. Las que no tienen API key quedan totalmente fuera de la consulta; los admins ven cuántas son y un enlace a [Conectores](/connectors) para configurarlas.',
       'Las consultas son siempre en vivo — no se cachea nada. Cada consulta completada se guarda en el [Historial](/history) junto con el usuario que la lanzó.',
+      '**Bulk** (junto a **Analizar**) analiza muchos artefactos a la vez. Pégalos uno por línea, o adjunta / arrastra un fichero `.txt`. El tipo de cada línea se detecta automáticamente y se aceptan valores desactivados (`hxxp://`, `example[.]com`). Se omiten las líneas no reconocidas, los duplicados y los comentarios con `#`. Se analizan hasta 200 por lote, de tres en tres, con las fuentes activas. El Risk, el Knowledge y el cuadrante de cada artefacto aparecen según termina, enlazados a su entrada del Historial y exportables a CSV. Ojo con las cuotas de las fuentes.',
       'Lanzar análisis requiere el rol **Analista** o **Admin**. Los **Lectores** solo pueden consultar el Historial; no ven el buscador de la página de inicio.',
       'El selector **EN / ES** de la cabecera cambia el idioma de la interfaz; la elección se recuerda en este navegador.',
     ],

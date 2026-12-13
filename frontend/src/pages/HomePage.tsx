@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import { Search, ListPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -14,16 +14,15 @@ import Layout from '@/components/Layout'
 import EngineStatusPanel from '@/components/EngineStatusPanel'
 import { useI18n } from '@/i18n/useI18n'
 import { ARTIFACT_TYPES } from '@/registry'
-
-// "cve 2021 44228", "cve-2021-44228" → "CVE-2021-44228", so history entries group together.
-const normalizeIndicator = (value: string, type: string) =>
-  type === 'cve' ? value.toUpperCase().replace(/^CVE[\s_\u2010-\u2015-]+(\d{4})[\s_\u2010-\u2015-]+(\d+)$/, 'CVE-$1-$2') : value
+import { normalizeIndicator } from '@/lib/detect'
+import BulkLookupModal from '@/components/BulkLookupModal'
 
 export default function HomePage() {
   const navigate = useNavigate()
   const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [iocType, setIocType] = useState('ip')
+  const [bulkOpen, setBulkOpen] = useState(false)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,11 +61,18 @@ export default function HomePage() {
               autoFocus
             />
           </div>
-          <Button type="submit" className="w-full gap-2" disabled={!query.trim()}>
-            <Search className="h-4 w-4" />
-            {t('home.analyze')}
-          </Button>
+          <div className="flex gap-2">
+            <Button type="submit" className="flex-1 gap-2" disabled={!query.trim()}>
+              <Search className="h-4 w-4" />
+              {t('home.analyze')}
+            </Button>
+            <Button type="button" variant="outline" className="gap-2" onClick={() => setBulkOpen(true)} title={t('bulk.openTitle')}>
+              <ListPlus className="h-4 w-4" />
+              {t('bulk.open')}
+            </Button>
+          </div>
         </form>
+        <BulkLookupModal open={bulkOpen} onClose={() => setBulkOpen(false)} />
 
         <EngineStatusPanel selectedType={iocType} />
       </main>

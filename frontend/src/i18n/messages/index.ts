@@ -17,14 +17,15 @@ import activity from './activity'
 import actorReport from './actorReport'
 import companyReport from './companyReport'
 import logs from './logs'
+import bulk from './bulk'
 
 export const messages = {
   en: {
     ...common.en, ...layout.en, ...home.en, ...results.en, ...summary.en,
-    ...verdict.en, ...history.en, ...admin.en, ...cards.en, ...auth.en, ...connectors.en, ...company.en, ...actor.en, ...activity.en, ...actorReport.en, ...companyReport.en, ...logs.en
+    ...verdict.en, ...history.en, ...admin.en, ...cards.en, ...auth.en, ...connectors.en, ...company.en, ...actor.en, ...activity.en, ...actorReport.en, ...companyReport.en, ...logs.en, ...bulk.en
   },
   es: {
     ...common.es, ...layout.es, ...home.es, ...results.es, ...summary.es,
-    ...verdict.es, ...history.es, ...admin.es, ...cards.es, ...auth.es, ...connectors.es, ...company.es, ...actor.es, ...activity.es, ...actorReport.es, ...companyReport.es, ...logs.es
+    ...verdict.es, ...history.es, ...admin.es, ...cards.es, ...auth.es, ...connectors.es, ...company.es, ...actor.es, ...activity.es, ...actorReport.es, ...companyReport.es, ...logs.es, ...bulk.es
   },
 }

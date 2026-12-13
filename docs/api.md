@@ -35,7 +35,7 @@ Browsers can also use the session cookie from `POST /auth/login`, which is what 
 
 ## 2. `POST /lookup` — full lookup with verdict
 
-Queries every configured source for the type in parallel, computes the verdict with the current Admin weights — the **same engine as the UI**, so scores match the results page — and stores the lookup in History under the token's user (marked **API**).
+Queries every configured source for the type in parallel, computes the verdict with the current Admin weights — the **same engine as the UI**, so scores match the results page — and stores the lookup in History under the token's user (marked **API** when called with a token; the home page's **Bulk** lookup uses this endpoint with the browser session, and its entries aren't marked).
 
 Request body:
 
