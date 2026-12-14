@@ -115,11 +115,13 @@ All you need is Docker + Docker Compose. No API key is mandatory: sources withou
 git clone https://github.com/jodarb/IntelChecker.git
 cd IntelChecker
 
-cp backend/.env.example backend/.env     # optional: initial admin, session settings
+cp backend/.env.example backend/.env     # required: initial admin, session settings
 cp .env.example .env                     # optional: change FRONTEND_PORT / BACKEND_PORT
 
 docker compose up --build -d
 ```
+
+`backend/.env` must exist even if you leave it as copied: `docker-compose.yml` loads it into the backend and Compose refuses to start without it. The root `.env` only sets the host ports and can be skipped.
 
 1. Open `http://<host>:8080` (or your `FRONTEND_PORT`) and sign in. On first start the backend creates the admin **`admin` / `admin`**, and a warning stays visible until you change that password. Do it before going to production, or set `ADMIN_USERNAME` / `ADMIN_PASSWORD` in `backend/.env` beforehand.
 2. Go to **Connectors**: paste your API keys, add your MISP / OpenCTI instances and press **Test** on each one.
