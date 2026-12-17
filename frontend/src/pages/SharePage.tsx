@@ -53,6 +53,9 @@ interface PastEvent {
 }
 type Uploaded = Record<string, PastEvent[]>
 
+/** Any event of the destination that holds an artifact, whoever created it */
+type MispEvent = Pick<PastEvent, 'event_id' | 'url'> & { info: string | null }
+
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
 const cellSelect = 'h-8 rounded-md border border-input bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
 const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground'
@@ -152,7 +155,8 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
   const target = targets.find(x => x.id === targetId) ?? targets[0]
   const tags = pickedTags.filter(tag => target.tags.includes(tag))   // each destination has its own
   const unsupported = entries.filter(e => !toArtifact(e.type, e.indicator)).length
-  const uploaded = useUploaded(target, rows)
+  const uploaded = useCheck<PastEvent>('/misp/uploaded', target, rows)
+  const existing = useCheck<MispEvent>('/misp/check', target, rows, 500)
 
   const lines = useMemo(() => parseBulk(text), [text])
   const typed = useMemo(() => {
@@ -272,6 +276,8 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
           {tooMany && <p role="alert" className="text-xs text-red-400">{t('mispEvent.tooMany', { max: MAX_ATTRIBUTES })}</p>}
           <UploadedWarning target={target} rows={rows} found={uploaded.found} />
           {uploaded.error && <p className="text-xs text-amber-600 dark:text-amber-400">{t('mispEvent.checkFailed', { name: target.name, reason: uploaded.error })}</p>}
+          {existing.checking && <p className="text-xs text-muted-foreground">{t('mispEvent.searching', { name: target.name })}</p>}
+          {existing.error && <p className="text-xs text-amber-600 dark:text-amber-400">{t('mispEvent.searchFailed', { name: target.name, reason: existing.error })}</p>}
           {rows.length === 0 ? <p className="text-sm text-muted-foreground">{rich(t('mispEvent.noArtifacts'))}</p> : (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[56rem] text-xs">
@@ -287,7 +293,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
                 </thead>
                 <tbody>
                   {rows.map(r => (
-                    <ArtifactRow key={r.key} row={r} target={target} uploaded={uploaded.found[r.value] ?? []}
+                    <ArtifactRow key={r.key} row={r} target={target} events={existing.found[r.value] ?? (existing.error ? uploaded.found[r.value] : undefined) ?? []}
                       onChange={change => update(r.key, change)} onRemove={() => setRows(prev => prev.filter(x => x.key !== r.key))} />
                   ))}
                 </tbody>
@@ -408,13 +414,36 @@ function HistoryPicker({ present, ticked, onToggle }: {
   )
 }
 
+const MAX_LINKS = 10
+
+/** The ids of the MISP events an artifact is in, the newest ones first and the rest on demand. */
+function EventLinks({ events }: { events: MispEvent[] }) {
+  const { t, tn } = useI18n()
+  const [all, setAll] = useState(false)
+  if (events.length === 0) return null
+  return (
+    <span className="mt-1 flex flex-wrap gap-x-2 text-muted-foreground">
+      {tn('mispEvent.existing', events.length)}
+      {(all ? events : events.slice(0, MAX_LINKS)).map((e, i) => (
+        <a key={i} href={e.url} target="_blank" rel="noreferrer" title={e.info ?? undefined} className="text-primary hover:underline">#{e.event_id}</a>
+      ))}
+      {!all && events.length > MAX_LINKS && (
+        <button type="button" onClick={() => setAll(true)} className="underline hover:text-foreground">
+          {t('mispEvent.repeatedMore', { n: events.length - MAX_LINKS })}
+        </button>
+      )}
+    </span>
+  )
+}
+
 /** Whether the artifact goes with the IDS flag: the user's choice, unless the admin requires it. */
 const flagged = (r: EventArtifact, target: Target) => canFlagIds(r.mispType) && (target.ids_required || r.toIds)
 
-function ArtifactRow({ row: r, target, uploaded, onChange, onRemove }: {
+function ArtifactRow({ row: r, target, events, onChange, onRemove }: {
   row: EventArtifact
   target: Target
-  uploaded: PastEvent[]
+  /** Where it already is: every event of the MISP, or only ours if it couldn't be asked */
+  events: MispEvent[]
   onChange: (change: Partial<EventArtifact>) => void
   onRemove: () => void
 }) {
@@ -425,14 +454,7 @@ function ArtifactRow({ row: r, target, uploaded, onChange, onRemove }: {
     <tr className="border-t border-border/60 align-top">
       <td className="px-3 py-2 min-w-64 max-w-sm">
         <span className="font-mono text-foreground break-all">{r.value}</span>
-        {uploaded.length > 0 && (
-          <span className="mt-1 flex flex-wrap gap-x-2 text-amber-600 dark:text-amber-400">
-            {t('mispEvent.already')}
-            {uploaded.map(e => (
-              <a key={e.id} href={e.url} target="_blank" rel="noreferrer" title={e.info} className="underline">#{e.event_id}</a>
-            ))}
-          </span>
-        )}
+        <EventLinks events={events} />
       </td>
       <td className="px-2 py-1.5">
         {types.length > 1 ? (
@@ -468,11 +490,11 @@ function ArtifactRow({ row: r, target, uploaded, onChange, onRemove }: {
   )
 }
 
-/** The artifacts already uploaded to the destination from IntelChecker, and in which events
- *  (POST /misp/check: our own record, MISP is not asked). Each value is asked once. */
-function useUploaded(target: Target, rows: EventArtifact[]) {
+/** Asks the backend about the artifacts of the event ({value: events}), each value once.
+ *  `delay` waits for the rows to stop changing, for the questions that reach MISP. */
+function useCheck<T>(path: string, target: Target, rows: EventArtifact[], delay = 0) {
   const i18n = useI18n()
-  const [state, setState] = useState<{ target: string; asked: Set<string>; found: Uploaded; error: string | null }>(
+  const [state, setState] = useState<{ target: string; asked: Set<string>; found: Record<string, T[]>; error: string | null }>(
     { target: target.id, asked: new Set(), found: {}, error: null })
   const current = state.target === target.id
   const pending = useMemo(
@@ -482,7 +504,7 @@ function useUploaded(target: Target, rows: EventArtifact[]) {
   useEffect(() => {
     if (pending.length === 0) return
     let live = true
-    const done = (found: Uploaded, error: string | null) => {
+    const done = (found: Record<string, T[]>, error: string | null) => {
       if (!live) return
       setState(prev => {
         const same = prev.target === target.id
@@ -492,13 +514,15 @@ function useUploaded(target: Target, rows: EventArtifact[]) {
         }
       })
     }
-    apiJson<Uploaded>('/misp/check', 'POST', { instance: target.id, values: pending })
-      .then(found => done(found, null))
-      .catch(err => done({}, authErrorText(i18n, err)))
-    return () => { live = false }
-  }, [pending, target.id, i18n])
+    const timer = setTimeout(() => {
+      apiJson<Record<string, T[]>>(path, 'POST', { instance: target.id, values: pending })
+        .then(found => done(found, null))
+        .catch(err => done({}, err instanceof ApiError && err.code === 'MispRejected' ? err.message : authErrorText(i18n, err)))
+    }, delay)
+    return () => { live = false; clearTimeout(timer) }
+  }, [path, delay, pending, target.id, i18n])
 
-  return { found: current ? state.found : {}, error: current ? state.error : null }
+  return { found: current ? state.found : {}, error: current ? state.error : null, checking: pending.length > 0 }
 }
 
 const MAX_LISTED = 5

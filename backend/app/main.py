@@ -803,7 +803,13 @@ def misp_targets():
 
 
 @app.post("/misp/check", dependencies=[CanShare])
-def misp_check(req: MispCheckRequest):
+async def misp_check(req: MispCheckRequest):
+    """Every event of the destination that holds each value, whoever created it."""
+    return await misp_push.find_existing(req.instance, req.values)
+
+
+@app.post("/misp/uploaded", dependencies=[CanShare])
+def misp_uploaded(req: MispCheckRequest):
     """Which values were already uploaded there from here, and in which events."""
     return misp_push.already_uploaded(req.instance, req.values)
 

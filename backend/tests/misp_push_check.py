@@ -62,9 +62,10 @@ class FakeMisp:
             return httpx.Response(200, json={"saved": True, "success": True})
         if path == "/attributes/restSearch":
             values = body["value"] if isinstance(body["value"], list) else [body["value"]]
-            return httpx.Response(200, json={"response": {"Attribute": [
-                {**a, "event_id": e["id"], "Event": {"id": e["id"], "uuid": e["uuid"], "info": e["info"]}}
-                for e in self.events.values() for a in e["Attribute"] if a["value"] in values]}})
+            rows = [{**a, "event_id": e["id"], "Event": {"id": e["id"], "uuid": e["uuid"], "info": e["info"]}}
+                    for e in self.events.values() for a in e["Attribute"] if a["value"] in values]
+            start = body.get("limit", 1000) * (body.get("page", 1) - 1)
+            return httpx.Response(200, json={"response": {"Attribute": rows[start:start + body.get("limit", 1000)]}})
         if path == "/users/view/me.json":
             return httpx.Response(200, json={"User": {"email": "a@b.c"}, "Organisation": {"name": "ORG"},
                                              "Role": {"name": "User", "perm_add": True, "perm_publish": False, "perm_tagger": "1",
@@ -282,6 +283,20 @@ class CreateTest(Base):
         self.assertEqual(self.misp.calls[-1][1], "/events/publish/1")
         self.fails("MispExportNotFound", lambda: asyncio.run(misp_push.publish(99)))
 
+    def test_events_of_the_misp_that_hold_a_value(self):
+        self.create(attribute(), attribute("13335", "AS"))
+        self.misp.events["x"] = {"id": "10", "uuid": "x", "info": "Other", "Attribute": [attribute(), attribute("9.9.9.9")]}
+        found = asyncio.run(misp_push.find_existing(self.inst, ["1.2.3.4", "9.9.9.9", "AS13335", "8.8.8.8"]))
+        self.assertEqual({v: [e["event_id"] for e in events] for v, events in found.items()},
+                         {"1.2.3.4": ["10", "1"], "9.9.9.9": ["10"], "AS13335": ["1"]})
+        self.assertEqual(found["9.9.9.9"][0], {"event_id": "10", "info": "Other", "url": "https://misp.test/events/view/10"})
+
+    def test_every_page_of_the_search_is_read(self):
+        for i in range(1, 6):
+            self.misp.events[str(i)] = {"id": str(i), "uuid": str(i), "info": "E", "Attribute": [attribute()]}
+        with mock.patch.object(misp_push, "_SEARCH_PAGE", 2):
+            self.assertEqual(len(asyncio.run(misp_push.find_existing(self.inst, ["1.2.3.4"]))["1.2.3.4"]), 5)
+
     def test_already_uploaded(self):
         # Someone else's event on that MISP is not reported, nor is MISP asked.
         self.misp.events["x"] = {"id": "1", "uuid": "x", "info": "Other", "Attribute": [attribute("9.9.9.9")]}
@@ -380,6 +395,7 @@ class ApiTest(Base):
     def test_analyst_not_allowed_to_share(self):
         for method, path, body in (("GET", "/misp/targets", None), ("POST", "/misp/events", self.request()),
                                    ("POST", "/misp/check", {"instance": self.inst, "values": ["1.2.3.4"]}),
+                                   ("POST", "/misp/uploaded", {"instance": self.inst, "values": ["1.2.3.4"]}),
                                    ("POST", "/misp/events/1/publish", None)):
             self.assertEqual(self.call("analyst", method, path, can_share=False, json=body).status_code, 403, path)
         self.assertEqual(self.misp.calls, [])

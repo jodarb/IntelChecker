@@ -176,7 +176,8 @@ Pon nombre al evento, indica su fecha, nivel de amenaza y estado del análisis, 
 
 - **IDS** solo viene marcado en las consultas cuyo Risk llegó al umbral. Los artefactos escritos a mano empiezan sin marcar, y los ASN y CVE nunca la llevan. Si el admin la ha hecho obligatoria en el destino, los demás artefactos van todos marcados y la casilla no se puede cambiar. Otras herramientas pueden alertar o bloquear con los valores marcados.
 - El **comentario** solo lleva la fecha, las dos puntuaciones y el cuadrante, nunca datos de las fuentes.
-- Un **aviso** indica los artefactos que ya se subieron a esa MISP desde IntelChecker, con el evento en el que están, su fecha y quién lo creó. Aun así puedes subirlos. Usa el registro propio de IntelChecker: no avisa de los eventos creados por otros medios ni envía nada a la MISP antes de que subas el evento.
+- Un **aviso** indica los artefactos que ya se subieron a esa MISP desde IntelChecker, con el evento en el que están, su fecha y quién lo creó. Aun así puedes subirlos. Solo cuenta los eventos creados desde IntelChecker, según su propio registro.
+- **Debajo de cada artefacto** salen los números de todos los eventos de esa MISP en los que está, los haya creado quien los haya creado. Para buscarlos, los valores se envían al destino en cuanto los añades.
 - El evento siempre se crea **sin publicar**. Después aparece un botón **Publicar** solo si un admin lo ha permitido; publicar puede sincronizar el evento con otras organizaciones.
 - Tras un timeout, **Reintentar** busca primero el evento, así que nunca se crea dos veces. Los artefactos o etiquetas que MISP rechace se indican con el resultado.
 

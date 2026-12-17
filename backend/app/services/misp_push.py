@@ -25,6 +25,8 @@ from app.core.cve import normalize_cve
 from app.services.misp import MispEngine
 
 MAX_ATTRIBUTES = 500
+_SEARCH_CHUNK = 50         # values per search for the events that hold them
+_SEARCH_PAGE, _SEARCH_PAGES = 1000, 5   # attributes per answer, answers per search
 _ADD_TIMEOUT = 40          # add + recovery stay under nginx's 60 s
 _TIMEOUT = 15
 
@@ -167,7 +169,38 @@ async def check_permissions(instance_id: str) -> dict:
     }
 
 
-# ── Already uploaded ──────────────────────────────────────────────────────────
+# ── Already there ─────────────────────────────────────────────────────────────
+
+async def find_existing(instance_id: str, values: list[str]) -> dict[str, list[dict]]:
+    """Every event of the MISP that holds each value, whoever created it, newest first:
+    {value: [{event_id, info, url}]}. The values are sent to it."""
+    inst = _target(instance_id)
+    asked: dict[str, list[str]] = {}
+    for v in dict.fromkeys(v.strip() for v in values if v.strip()):
+        asked.setdefault(_stored_form(v), []).append(v)
+    wanted = list(asked)[:MAX_ATTRIBUTES]
+    found: dict[str, dict[str, dict]] = {}
+    for i in range(0, len(wanted), _SEARCH_CHUNK):   # one at a time: the instance may be small
+        for page in range(1, _SEARCH_PAGES + 1):
+            r = await _call(inst, "POST", "/attributes/restSearch", {
+                "returnFormat": "json", "value": wanted[i:i + _SEARCH_CHUNK], "limit": _SEARCH_PAGE, "page": page})
+            if not r.is_success:
+                raise api_error(502, "MispRejected", _detail(r))
+            response = _json(r, inst).get("response")
+            attributes = response.get("Attribute") if isinstance(response, dict) else None
+            attributes = attributes if isinstance(attributes, list) else []
+            for a in attributes:
+                event_id = str(a.get("event_id") or "")
+                event = a.get("Event") if isinstance(a.get("Event"), dict) else {}
+                # "%" is a wildcard in MISP searches: keep exact matches only.
+                for value in asked.get(_stored_form(str(a.get("value", ""))), []) if event_id else []:
+                    found.setdefault(value, {})[event_id] = {
+                        "event_id": event_id, "info": event.get("info"), "url": f"{inst['url']}/events/view/{event_id}"}
+            if len(attributes) < _SEARCH_PAGE:
+                break
+    return {v: sorted(events.values(), key=lambda e: int(e["event_id"]) if e["event_id"].isdigit() else 0, reverse=True)
+            for v, events in found.items()}
+
 
 def _stored_form(value: str) -> str:
     """The value as an upload keeps it (normalize_value), whatever its type; casefolded."""
