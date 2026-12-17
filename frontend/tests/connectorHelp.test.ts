@@ -14,7 +14,7 @@ describe('connector help', () => {
   it('covers every connector of the backend, and nothing else', () => {
     assert.ok(keys.length > 15 && keyless.length > 10, 'backend lists parsed')
     const expected = [
-      ...[...keys, 'misp', 'opencti'].flatMap(id => [`connectorHelp.${id}.about`, `connectorHelp.${id}.key`]),
+      ...[...keys, 'misp', 'opencti', 'share'].flatMap(id => [`connectorHelp.${id}.about`, `connectorHelp.${id}.key`]),
       ...keyless.map(id => `connectorHelp.${id}.about`),
     ]
     assert.deepEqual(Object.keys(help.en).sort(), expected.sort())

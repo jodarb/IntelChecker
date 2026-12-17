@@ -11,6 +11,8 @@ export default defineConfig({
     },
   },
   server: {
+    // The optional company logos, outside this folder (src/lib/companyLogo.ts)
+    fs: { allow: ['.', '../logo-light.png', '../logo-dark.png'] },
     proxy: {
       '/api': {
         target: process.env.BACKEND_URL ?? 'http://localhost:8000',

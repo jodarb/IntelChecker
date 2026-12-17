@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, History, SlidersHorizontal, BookOpen, LogOut, UserRound, TriangleAlert, Users, Plug, Crosshair, Building2, VenetianMask, Menu, X, Upload } from 'lucide-react'
+import { Search, History, SlidersHorizontal, BookOpen, LogOut, UserRound, TriangleAlert, Users, Plug, Crosshair, Building2, VenetianMask, Menu, X, Share2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import HeaderControls from '@/components/HeaderControls'
 import { useAuth } from '@/auth/context'
-import { useMispUpload } from '@/hooks/useMispUpload'
+import { companyLogo } from '@/lib/companyLogo'
 import { rich } from '@/i18n/rich'
 import { useI18n } from '@/i18n/useI18n'
 
-export type SearchTab = 'artifacts' | 'actors' | 'companies'
+export type SearchTab = 'artifacts' | 'actors' | 'companies' | 'share'
 
 interface LayoutProps {
   children: React.ReactNode
@@ -16,15 +16,17 @@ interface LayoutProps {
   tab?: SearchTab
 }
 
-// The three search tools — artifacts (IOCs), threat actors and companies — as tabs right under the
-// header, not in the header menu: they are the app's two workspaces, the menu holds
-// everything else (history, admin, docs).
+// The three search tools — artifacts (IOCs), threat actors and companies — and Share (uploading
+// artifacts to MISP) as tabs right under the header, not in the header menu: they are the app's
+// workspaces, the menu holds everything else (history, admin, docs). Share sends data out
+// instead of looking it up, so it stands apart: on the right, with its own colour.
 function SearchTabs({ active }: { active: SearchTab }) {
   const { t } = useI18n()
   const tabs: { id: SearchTab; to: string; icon: React.ReactNode; label: string }[] = [
     { id: 'artifacts', to: '/', icon: <Crosshair className="h-5 w-5" />, label: t('tabs.artifacts') },
     { id: 'actors', to: '/actors', icon: <VenetianMask className="h-5 w-5" />, label: t('tabs.actors') },
     { id: 'companies', to: '/companies', icon: <Building2 className="h-5 w-5" />, label: t('tabs.companies') },
+    { id: 'share', to: '/share', icon: <Share2 className="h-5 w-5" />, label: t('tabs.share') },
   ]
   return (
     <nav aria-label={t('tabs.label')} className="border-b border-border px-2 sm:px-6 flex gap-1 shrink-0 bg-muted/10 overflow-x-auto">
@@ -35,7 +37,7 @@ function SearchTabs({ active }: { active: SearchTab }) {
             key={tab.id}
             to={tab.to}
             aria-current={on ? 'page' : undefined}
-            className={`search-tab inline-flex items-center gap-2 px-3 sm:px-5 py-3 whitespace-nowrap shrink-0 -mb-px border-b-[3px] rounded-t-md text-base transition-colors ${
+            className={`search-tab inline-flex items-center gap-2 px-3 sm:px-5 py-3 whitespace-nowrap shrink-0 -mb-px border-b-[3px] rounded-t-md text-base transition-colors ${tab.id === 'share' ? 'search-tab-share sticky right-0 ml-auto ' : ''}${
               on ? 'font-semibold text-foreground' : 'font-medium border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 hover:border-border'
             }`}
           >
@@ -48,14 +50,30 @@ function SearchTabs({ active }: { active: SearchTab }) {
   )
 }
 
+// Logo of the company running the app (optional), next to the brand behind a thin divider and
+// smaller than it; on phones it goes below. CSS picks the file of the current theme.
+function CompanyLogo({ logo }: { logo: NonNullable<typeof companyLogo> }) {
+  const { t } = useI18n()
+  const size = 'h-6 md:h-9 w-auto max-w-48 object-contain object-left'
+  return (
+    <div className="shrink-0 md:border-l md:border-border md:pl-5 md:py-2">
+      <img src={logo.light} alt={t('layout.companyLogo')} className={`${size} dark:hidden`} />
+      <img src={logo.dark} alt={t('layout.companyLogo')} className={`${size} hidden dark:block`} />
+    </div>
+  )
+}
+
 // Header menu entry. Between `md` and `xl` the labels don't fit next to the brand:
 // icon only, with the label as tooltip / accessible name (phones use the drop-down).
+// With a company logo next to the brand, the labels need a wider screen.
+const navLabelClass = companyLogo ? 'hidden min-[1640px]:inline' : 'hidden xl:inline'
+
 function NavItem({ to, icon, label }: { to: string; icon: React.ReactNode; label: string }) {
   return (
     <Button variant="ghost" size="sm" asChild className="gap-1.5" title={label}>
       <Link to={to} aria-label={label}>
         {icon}
-        <span className="hidden xl:inline">{label}</span>
+        <span className={navLabelClass}>{label}</span>
       </Link>
     </Button>
   )
@@ -64,7 +82,6 @@ function NavItem({ to, icon, label }: { to: string; icon: React.ReactNode; label
 export default function Layout({ children, tab }: LayoutProps) {
   const { t } = useI18n()
   const { user, can, logout } = useAuth()
-  const canUpload = useMispUpload()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -82,7 +99,6 @@ export default function Layout({ children, tab }: LayoutProps) {
     // Back to the search tools from anywhere (history, admin, docs…)
     ...(can('analyze') ? [{ to: '/', icon: <Search className="h-4 w-4" />, label: t('layout.search') }] : []),
     { to: '/history', icon: <History className="h-4 w-4" />, label: t('layout.history') },
-    ...(canUpload ? [{ to: '/misp', icon: <Upload className="h-4 w-4" />, label: t('layout.misp') }] : []),
     ...(can('admin') ? [
       { to: '/admin', icon: <SlidersHorizontal className="h-4 w-4" />, label: t('layout.admin') },
       { to: '/users', icon: <Users className="h-4 w-4" />, label: t('layout.users') },
@@ -96,6 +112,7 @@ export default function Layout({ children, tab }: LayoutProps) {
       <header className="border-b border-border px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0">
         {/* Brand, with the default admin / admin password warning right below the logo */}
         <div className="flex flex-col items-start gap-1.5 min-w-0">
+        <div className="flex flex-col md:flex-row items-start md:items-center gap-x-5 gap-y-2">
         <Link to="/" aria-label={t('layout.home')} className="flex items-center gap-3 hover:opacity-85 transition-opacity">
           <img src="/app-logo.png" alt="" className="h-14 sm:h-20 w-auto" />
           <span className="brand-wordmark flex flex-col">
@@ -107,6 +124,8 @@ export default function Layout({ children, tab }: LayoutProps) {
             </span>
           </span>
         </Link>
+        {companyLogo && <CompanyLogo logo={companyLogo} />}
+        </div>
         {user?.default_password && (
           <div role="alert" className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border-2 border-yellow-500/60 bg-yellow-500/10 text-xs sm:whitespace-nowrap text-yellow-800 dark:text-yellow-200">
             <TriangleAlert className="h-4 w-4 shrink-0 text-yellow-600 dark:text-yellow-400" />
@@ -114,8 +133,8 @@ export default function Layout({ children, tab }: LayoutProps) {
           </div>
         )}
         </div>
-        {/* Wide screens: the menu in the header (labels from `xl`, icons below) */}
-        <div className="hidden md:flex flex-wrap items-center gap-1">
+        {/* Wide screens: the menu in the header (labels when they fit, see NavItem; icons below) */}
+        <div className="ml-auto hidden md:flex flex-wrap items-center gap-1">
           {nav.map(n => <NavItem key={n.to} {...n} />)}
           <HeaderControls />
           {user && (
@@ -136,7 +155,7 @@ export default function Layout({ children, tab }: LayoutProps) {
           )}
         </div>
         {/* Phones: one menu button, the entries with their labels in a drop-down */}
-        <div ref={menuRef} className="md:hidden relative">
+        <div ref={menuRef} className="ml-auto md:hidden relative">
           <Button variant="ghost" size="icon" onClick={() => setMenuOpen(o => !o)}
             aria-expanded={menuOpen} aria-controls="app-menu" aria-label={t('layout.menu')}>
             {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}

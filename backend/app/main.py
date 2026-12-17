@@ -295,10 +295,16 @@ class MispRequest(BaseModel):
 
 
 class MispInstanceRequest(MispRequest):
-    """MISP only: tags that raise the risk, [{"tag": pattern, "score": 1-10}], and the
-    upload settings (connectors._PUSH_DEFAULTS; omitted fields keep their value)."""
+    """MISP only: tags that raise the risk, [{"tag": pattern, "score": 1-10}]."""
     risk_tags: list[dict] | None = None
-    push: dict | None = None
+
+
+class ShareRequest(MispRequest):
+    """A MISP that receives events, with the defaults of a new one."""
+    distribution: int | None = None
+    threat_level: int | None = None
+    tags: list[str] | None = None
+    allow_publish: bool | None = None
 
 
 # A harmless, well-known indicator per type, to check that a source accepts its key.
@@ -323,6 +329,7 @@ def list_connectors():
         "misp_from_env": not connectors.misp_managed_in_ui(),
         "opencti": connectors.list_instances("opencti"),
         "opencti_from_env": not connectors.managed_in_ui("opencti"),
+        "share": connectors.list_instances("share"),
         "cert_files": connectors.list_cert_files(),
         # Sources that need no key at all: listed so they can be tested too.
         "keyless": [
@@ -390,10 +397,8 @@ def _log_value(instance: dict, field: str):
     value = instance.get(field)
     if field == "risk_tags":
         return ", ".join(f"{r['tag']} ({r['score']})" for r in value or []) or "-"
-    if field == "push" and value:
-        return (f"{'on' if value['enabled'] else 'off'} publish={'on' if value['allow_publish'] else 'off'} "
-                f"distribution={value['distribution']} threat_level={value['threat_level']} "
-                f"tags={','.join(value['tags']) or '-'}")
+    if field == "tags":
+        return ", ".join(value or []) or "-"
     return value
 
 
@@ -403,7 +408,8 @@ def _create_instance(kind: str, req: MispRequest, admin: dict) -> dict:
                   name=created.get("name"), url=created.get("url"), verify_ssl=created.get("verify_ssl"),
                   client_cert=created.get("client_cert") or None,
                   risk_tags=_log_value(created, "risk_tags") if created.get("risk_tags") else None,
-                  push=_log_value(created, "push") if (created.get("push") or {}).get("enabled") else None)
+                  **{f: _log_value(created, f) for f in ("distribution", "threat_level", "tags", "allow_publish")
+                     if f in created})
     return created
 
 
@@ -417,9 +423,6 @@ def _update_instance(kind: str, instance_id: str, req: MispRequest, admin: dict)
                     if f != "key" and _log_value(before, f) != _log_value(updated, f)})
     if fields.get("key") is not None:
         changes["key"] = "changed"
-    push_key = (fields.get("push") or {}).get("key")
-    if push_key is not None:
-        changes["push_key"] = "changed" if push_key else "removed"
     config_change("connector.instance.update", by=admin["username"], kind=kind, instance=instance_id, **changes)
     return updated
 
@@ -447,9 +450,33 @@ def delete_misp_instance(instance_id: str, admin: dict = IsAdmin):
     return _delete_instance("misp", instance_id, admin)
 
 
-@app.post("/connectors/misp/{instance_id}/push/check", dependencies=[IsAdmin])
-async def check_misp_push(instance_id: str):
-    """What the upload key can do on the instance (add, tag, publish). Creates nothing."""
+# Share destinations: MISP servers that receive events (Share tab), not sources.
+
+@app.get("/connectors/share/{instance_id}/reveal")
+def reveal_share_key(instance_id: str, user: dict = Depends(_admin_in_browser)):
+    result = connectors.reveal_instance_key("share", instance_id)
+    audit("secret.reveal", logging.WARNING, by=user["username"], share_destination=instance_id)
+    return JSONResponse(result, headers=_NO_STORE)
+
+
+@app.post("/connectors/share", status_code=201)
+def create_share_destination(req: ShareRequest, admin: dict = IsAdmin):
+    return _create_instance("share", req, admin)
+
+
+@app.patch("/connectors/share/{instance_id}")
+def update_share_destination(instance_id: str, req: ShareRequest, admin: dict = IsAdmin):
+    return _update_instance("share", instance_id, req, admin)
+
+
+@app.delete("/connectors/share/{instance_id}", status_code=204)
+def delete_share_destination(instance_id: str, admin: dict = IsAdmin):
+    return _delete_instance("share", instance_id, admin)
+
+
+@app.post("/connectors/share/{instance_id}/check", dependencies=[IsAdmin])
+async def check_share_destination(instance_id: str):
+    """What the destination's key can do (add, tag, publish). Creates nothing."""
     return await misp_push.check_permissions(instance_id)
 
 
@@ -513,15 +540,12 @@ async def test_connector(engine: str):
 @app.get("/engines/status", dependencies=[SignedIn])
 def engines_status():
     result = {}
-    uploads = {m["id"] for m in misp_push.targets()}
     for name, meta in current_engines().items():
         entry = {"connected": is_connected(meta), "supports": meta["supports"]}
         if "name" in meta:
             entry["label"] = meta["name"]
         if "kind" in meta:
             entry["kind"] = meta["kind"]
-        if name in uploads:
-            entry["upload"] = True
         result[name] = entry
     return result
 
@@ -796,10 +820,12 @@ async def publish_misp_event(export_id: int, user: dict = CanAnalyze):
 
 
 @app.get("/history", dependencies=[CanReadHistory])
-def list_history_entries(indicator: str | None = None, ids: str | None = None):
+def list_history_entries(indicator: str | None = None, ids: str | None = None, q: str | None = None):
     if ids is not None:   # chosen entries, e.g. to build a MISP event from them
         wanted = [int(i) for i in ids.split(",") if i.strip().isascii() and i.strip().isdigit() and len(i) < 18]
         return [_unscored_company(e) for e in history_db.list_history(ids=wanted[:misp_push.MAX_ATTRIBUTES])]
+    if q and q.strip():   # indicators containing the text, over the whole history
+        return [_unscored_company(e) for e in history_db.list_history(q=q.strip())]
     # No cap when filtering to one indicator — the point is an accurate global
     # count, not just what fits in the default recent-activity page size.
     entries = history_db.list_history(limit=100000 if indicator else 200, indicator=indicator)

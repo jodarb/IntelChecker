@@ -22,7 +22,7 @@ Type an indicator on the home page, pick its type (IP, Domain, URL, File Hash, A
 - **Card order on the results page** (and in History entries): first the sources with a result, highest risk subscore first — clean (0) before context-only — and, on ties, the larger Knowledge contribution (knowledge weight × depth). Then the sources still loading, and at the end those without a result: no record, errors, and sources you switched off. Cards move up as their answers arrive.
 - Lookups are always live — nothing is cached.
 - **Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically (IP, domain, URL, hash, ASN or CVE). Defanged values such as `hxxp://` or `example[.]com` are accepted. Lines that aren't recognised, duplicates and lines starting with `#` are skipped. Up to 200 artifacts per batch are analyzed, three at a time, with the sources enabled on the home page. The table shows each artifact's Risk, Knowledge and quadrant as it finishes, links each one to its History entry and exports to CSV. Each artifact uses the quota of every source for its type.
-- **Upload to MISP** — see [MISP events](#uploading-a-misp-event).
+- **Share** (last tab) uploads artifacts to a MISP: see [Sharing artifacts](#sharing-artifacts-misp).
 
 ### Threat actors
 
@@ -164,19 +164,19 @@ The **Search Frequency** card counts how many *other* times the same indicator w
 
 **View all** opens History filtered to that indicator.
 
-### Uploading a MISP event
+### Sharing artifacts (MISP)
 
-Analysts and admins can create an event in any MISP instance where an admin allowed it ([Connectors](admin.md#connectors-api-keys-misp-and-opencti)); otherwise none of this is shown. Open it from:
+The **Share** tab, next to Artifacts, Actors and Companies, creates an event in a MISP with the artifacts you choose. Analysts and admins can use it once an admin has added the destination on [Connectors](admin.md#connectors-api-keys-misp-and-opencti) (**Share** section). Artifacts can come from:
 
-- **Upload to MISP** on the results page (once every source has answered), in a History entry or in a finished **Bulk** batch.
-- **History**: tick several lookups, then **Upload to MISP**.
-- **MISP event** in the header, to type the artifacts by hand, one per line. Both origins can be mixed in one event.
+- **Artifacts from History**, in the tab: tick them in the list. It shows the latest lookups, and the search covers the whole History.
+- **Add artifacts by hand**, in the tab: one per line, the type is detected.
+- **Upload to MISP** on the results page (once every source has answered), in a History entry, on several ticked History rows or in a finished **Bulk** batch. It opens the Share tab with them. These buttons only appear when there is a destination.
 
-Set the title, date, threat level, analysis status, distribution and tags, and review each artifact: MISP type, category, **IDS** flag (`to_ids`) and comment. Up to 500 artifacts per event; threat actors and companies can't be uploaded.
+Give the event a name, set its date, threat level, analysis status and distribution, and choose its tags among the ones an admin set up for the destination. Then review each artifact: MISP type, category, **IDS** flag (`to_ids`) and comment. Up to 500 artifacts per event; threat actors and companies can't be uploaded.
 
 - **IDS** is ticked only for lookups whose Risk reached the threshold. Hand-written artifacts start unticked, and ASNs and CVEs never carry it. Other tools may alert on or block flagged values.
 - The **comment** holds only the date, both scores and the quadrant, never data from the sources.
-- Artifacts already in that MISP show the events that have them. The check sends the values to the destination instance before you upload.
+- Artifacts already in that MISP show the events that have them. The check sends the values to the destination before you upload.
 - The event is always created **unpublished**. A **Publish** button appears afterwards only if an admin allowed it; publishing may synchronise the event with other organisations.
 - After a timeout, **Retry** looks for the event first, so it is never created twice. Artifacts or tags MISP refuses are listed with the result.
 
@@ -188,6 +188,6 @@ Lookups are **passive**: IntelChecker only searches what each source already has
 
 - The indicator itself is still sent to every enabled source that supports its type, so **the provider sees what you looked up**.
 - Sources that download a whole list (Tor exit nodes, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) check it on the server: the indicator is not sent to them. Spamhaus is asked over DNS, through your resolver. BORME is searched on a local index; only the issues where the company appears are then requested.
-- **Uploading a MISP event** is the exception: it sends the artifacts you choose, with their comments, to the instance you pick.
+- **Share** is the exception: it sends the artifacts you choose, with their comments, to the destination MISP.
 - Switch a source off with its toggle under the search box (remembered in this browser). Admins decide which sources are configured on **Connectors**; the credential and limitations of each one are in [connectors.md](connectors.md).
 - For sensitive investigations, leave only your own MISP / OpenCTI instances and the sources you trust enabled.

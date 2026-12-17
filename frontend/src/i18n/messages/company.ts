@@ -1,7 +1,8 @@
 // Company lookups: search-box resolver and the company source cards.
 const en = {
   // Search tabs, company search page and company report
-  'tabs.label': 'Search tools',
+  'tabs.label': 'Tools',
+  'tabs.share': 'Share',
   'tabs.artifacts': 'Artifacts',
   'tabs.companies': 'Companies',
   'companies.title': 'Company Intelligence',
@@ -203,7 +204,8 @@ const en = {
 }
 
 const es: Record<keyof typeof en, string> = {
-  'tabs.label': 'Herramientas de búsqueda',
+  'tabs.label': 'Herramientas',
+  'tabs.share': 'Share',
   'tabs.artifacts': 'Artefactos',
   'tabs.companies': 'Empresas',
   'companies.title': 'Inteligencia de empresas',

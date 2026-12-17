@@ -98,6 +98,17 @@ body {
 .search-tab[aria-current='page'] svg,
 .search-tab[aria-selected='true'] svg { color: var(--tab-accent); }
 
+/* Share: always tinted, in the blue of the buttons. Opaque, because on phones it stays in view at the right
+   while the other tabs scroll under it. */
+.search-tab-share { --tab-accent: #2563eb; --tab-tint: 16%; color: var(--color-foreground); }
+.dark .search-tab-share { --tab-accent: #60a5fa; --tab-tint: 22%; }
+.search-tab-share:hover, .dark .search-tab-share:hover { --tab-tint: 30%; }
+.search-tab-share[aria-current='page'], .dark .search-tab-share[aria-current='page'] { --tab-tint: 38%; }
+.search-tab-share, .search-tab-share[aria-current='page'] {
+  background-color: color-mix(in oklab, var(--tab-accent) var(--tab-tint), var(--color-background));
+}
+.search-tab-share svg { color: var(--tab-accent); }
+
 /* Indeterminate progress stripe (Connectors → Test). */
 @keyframes progress-indeterminate {
   0% { transform: translateX(-100%); }

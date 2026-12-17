@@ -39,6 +39,7 @@ The Vite dev server proxies `/api/*` to `http://localhost:8000` (see `frontend/v
 | `backend/.env` | Initial admin / session settings, plus fallback API keys and MISP / OpenCTI instances (the Connectors page wins). Gitignored; template in `backend/.env.example`. Rebuild after changes. |
 | `backend/data/connectors.json` | API keys and MISP / OpenCTI instances saved from the Connectors page (`app/core/connectors.py`), mode 0600. Re-read when it changes; no restart needed. |
 | `.env` (repo root) | `FRONTEND_PORT` / `BACKEND_PORT` for Docker Compose (defaults `8080` / `8000`). Not passed into any container. Template in `.env.example`. |
+| `logo-light.png` / `logo-dark.png` (repo root) | Optional company logo for the header, one per theme; a single file serves both (`frontend/src/lib/companyLogo.ts`). Gitignored. Read when the frontend is built: rebuild (or restart `npm run dev`) after adding, replacing or removing one. |
 | `backend/data/weights.json` | Verdict weights, thresholds and Knowledge saturation, written by the Admin page. No rebuild needed. |
 | `backend/data/history.db` | SQLite query history, created on first run. |
 | `backend/data/feeds/` | Last good download of the ransomware.live lists, the Tor exit list, the MISP galaxy threat actors and the SEC ticker list (gzip), so a restart doesn't wait out their 30-minute download limits (`CachedFeed(persist=…)` in `app/core/feeds.py`). Safe to delete. |
@@ -89,7 +90,7 @@ IntelChecker/
 │   │   ├── landscape_check.py   # Likely-actor ranking, company profile, presence countries (offline)
 │   │   ├── registries_check.py  # SEC EDGAR, Companies House, Annuaire: entity choice, codes → sectors (offline)
 │   │   ├── ct_osv_borme_check.py  # ThreatFox matching, BORME, Certificate Transparency, OSV (offline)
-│   │   ├── misp_push_check.py   # Uploading MISP events: settings, retries, permissions, own uploads (offline)
+│   │   ├── misp_push_check.py   # Share: destinations, retries, permissions, own uploads (offline)
 │   │   └── fixtures/
 │   ├── certs/                   # mTLS client certs — gitignored, mounted
 │   ├── data/                    # history.db, users.db, weights.json, connectors.json, logs/ — gitignored, mounted

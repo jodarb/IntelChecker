@@ -22,7 +22,7 @@ Escribe un indicador en la página de inicio, elige su tipo (IP, Dominio, URL, H
 - **Orden de las tarjetas en la página de resultados** (y en las entradas del Historial): primero las fuentes con resultado, de mayor a menor subpuntuación de riesgo — limpio (0) antes que solo contexto — y, a igualdad, la de mayor aportación al Knowledge (peso Knowledge × profundidad). Después las que siguen cargando y, al final, las que no tienen resultado: sin registro, con error y las que has apagado. Las tarjetas suben a medida que llegan sus respuestas.
 - Las consultas son siempre en vivo: no se cachea nada.
 - **Bulk** (junto a **Analizar**) analiza muchos artefactos a la vez. Pégalos uno por línea, o adjunta / arrastra un fichero `.txt`. El tipo de cada línea se detecta automáticamente (IP, dominio, URL, hash, ASN o CVE). Se aceptan valores desactivados como `hxxp://` o `example[.]com`. Se omiten las líneas no reconocidas, los duplicados y las que empiezan por `#`. Se analizan hasta 200 artefactos por lote, de tres en tres, con las fuentes activas en la página de inicio. La tabla muestra el Risk, el Knowledge y el cuadrante de cada artefacto según termina, enlaza cada uno a su entrada del Historial y se exporta a CSV. Cada artefacto gasta la cuota de todas las fuentes de su tipo.
-- **Subir a MISP** — ver [Eventos MISP](#subir-un-evento-a-misp).
+- **Share** (última pestaña) sube artefactos a una MISP: ver [Compartir artefactos](#compartir-artefactos-misp).
 
 ### Actores de amenaza
 
@@ -164,19 +164,19 @@ La tarjeta de **Frecuencia de búsqueda** cuenta cuántas *otras* veces se consu
 
 **Ver todo** abre el Historial filtrado por ese indicador.
 
-### Subir un evento a MISP
+### Compartir artefactos (MISP)
 
-Analistas y admins pueden crear un evento en cualquier instancia MISP en la que un admin lo haya permitido ([Conectores](admin.es.md#conectores-api-keys-misp-y-opencti)); si no hay ninguna, nada de esto aparece. Se abre desde:
+La pestaña **Share**, junto a Artefactos, Actores y Empresas, crea un evento en una MISP con los artefactos que elijas. Pueden usarla analistas y admins cuando un admin haya añadido el destino en [Conectores](admin.es.md#conectores-api-keys-misp-y-opencti) (sección **Share**). Los artefactos pueden venir de:
 
-- **Subir a MISP** en la página de resultados (cuando han respondido todas las fuentes), en una entrada del Historial o en un lote de **Bulk** terminado.
-- **Historial**: marca varias consultas y pulsa **Subir a MISP**.
-- **Evento MISP** en la cabecera, para escribir los artefactos a mano, uno por línea. Los dos orígenes se pueden mezclar en un mismo evento.
+- **Artefactos del historial**, en la pestaña: márcalos en la lista. Muestra las últimas consultas, y la búsqueda recorre todo el Historial.
+- **Añadir artefactos a mano**, en la pestaña: uno por línea, con detección del tipo.
+- **Subir a MISP** en la página de resultados (cuando han respondido todas las fuentes), en una entrada del Historial, en varias filas marcadas del Historial o en un lote de **Bulk** terminado. Abre la pestaña Share con ellos. Estos botones solo aparecen si hay un destino.
 
-Indica el título, la fecha, el nivel de amenaza, el estado del análisis, la distribución y las etiquetas, y revisa cada artefacto: tipo MISP, categoría, marca **IDS** (`to_ids`) y comentario. Hasta 500 artefactos por evento; los actores de amenaza y las empresas no se pueden subir.
+Pon nombre al evento, indica su fecha, nivel de amenaza, estado del análisis y distribución, y elige sus etiquetas entre las que un admin haya configurado para el destino. Después revisa cada artefacto: tipo MISP, categoría, marca **IDS** (`to_ids`) y comentario. Hasta 500 artefactos por evento; los actores de amenaza y las empresas no se pueden subir.
 
 - **IDS** solo viene marcado en las consultas cuyo Risk llegó al umbral. Los artefactos escritos a mano empiezan sin marcar, y los ASN y CVE nunca la llevan. Otras herramientas pueden alertar o bloquear con los valores marcados.
 - El **comentario** solo lleva la fecha, las dos puntuaciones y el cuadrante, nunca datos de las fuentes.
-- Los artefactos que ya están en esa MISP muestran los eventos que los tienen. La comprobación envía los valores a la instancia de destino antes de que subas el evento.
+- Los artefactos que ya están en esa MISP muestran los eventos que los tienen. La comprobación envía los valores al destino antes de que subas el evento.
 - El evento siempre se crea **sin publicar**. Después aparece un botón **Publicar** solo si un admin lo ha permitido; publicar puede sincronizar el evento con otras organizaciones.
 - Tras un timeout, **Reintentar** busca primero el evento, así que nunca se crea dos veces. Los artefactos o etiquetas que MISP rechace se indican con el resultado.
 
@@ -188,6 +188,6 @@ Las consultas son **pasivas**: IntelChecker solo busca lo que cada fuente ya tie
 
 - El indicador sí se envía a cada fuente activa que admite su tipo, así que **el proveedor ve lo que has consultado**.
 - Las fuentes que descargan una lista completa (nodos de salida Tor, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) la comprueban en el servidor: a ellas no se les envía el indicador. A Spamhaus se le pregunta por DNS, a través de tu resolver. BORME se busca en un índice local; después solo se piden los boletines en los que aparece la empresa.
-- **Subir un evento a MISP** es la excepción: envía los artefactos que elijas, con sus comentarios, a la instancia que indiques.
+- **Share** es la excepción: envía los artefactos que elijas, con sus comentarios, a la MISP de destino.
 - Apaga una fuente con su interruptor bajo el buscador (se recuerda en este navegador). Los admins deciden qué fuentes están configuradas en **Conectores**; la credencial y las limitaciones de cada una están en [connectors.md](connectors.md).
 - En investigaciones sensibles, deja activas solo tus instancias MISP / OpenCTI y las fuentes de confianza.

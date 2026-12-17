@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { CircleHelp, ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Plus, ShieldOff, Trash2, KeyRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { apiJson } from '@/lib/api'
+import { ApiError, apiJson } from '@/lib/api'
 import { useEngines } from '@/hooks/useEngines'
 import { useVerdictWeights } from '@/hooks/useVerdictWeights'
 import type { IndicatorType } from '@/registry'
@@ -12,7 +12,7 @@ import type { MessageKey } from '@/i18n/types'
 import { rich } from '@/i18n/rich'
 import { authErrorText } from '@/i18n/errors'
 import RiskTagsEditor, { cleanRiskTags, type RiskTag } from './RiskTagsEditor'
-import MispPushEditor, { pushBody, type MispPush, type MispPushBody } from './MispPushEditor'
+import { ShareCheckResult, ShareSettingsFields, type ShareCheck, type SharePermissions, type ShareSettings } from './ShareDestination'
 import ConnectorTestPanel, { type EngineTestResult, type RowTest } from './ConnectorTest'
 
 interface KeyConnector {
@@ -29,7 +29,8 @@ interface KeyConnector {
   hint: string
 }
 
-interface PlatformInstance {
+/** MISP and OpenCTI sources, and the MISP destinations of the Share tab (with ShareSettings). */
+interface PlatformInstance extends Partial<ShareSettings> {
   id: string
   name: string
   url: string
@@ -40,10 +41,9 @@ interface PlatformInstance {
   hint: string
   connected: boolean
   risk_tags?: RiskTag[]   // MISP only
-  push?: MispPush         // MISP only
 }
 
-type Kind = 'misp' | 'opencti'
+type Kind = 'misp' | 'opencti' | 'share'
 
 interface ConnectorsData {
   keys: KeyConnector[]
@@ -51,6 +51,7 @@ interface ConnectorsData {
   misp_from_env: boolean
   opencti: PlatformInstance[]
   opencti_from_env: boolean
+  share: PlatformInstance[]
   cert_files: string[]
   keyless: { id: string; label: string }[]
 }
@@ -60,19 +61,28 @@ type Message = { kind: 'ok' | 'error'; text: string }
 /** Per-platform wording, logo and URL hint of a multi-instance section. */
 const KIND_UI = {
   misp: {
+    label: 'MISP', add: 'connectors.mispAdd',
     logo: '/logos/misp.png', placeholder: 'https://misp.example.org',
     title: 'connectors.misp', subtitle: 'connectors.mispSubtitle', fromEnv: 'connectors.mispFromEnv',
     empty: 'connectors.mispEmpty', keyLabel: 'connectors.mispKey', deleteConfirm: 'connectors.mispDeleteConfirm',
     created: 'connectors.mispCreated', updated: 'connectors.mispUpdated', deleted: 'connectors.mispDeleted',
   },
   opencti: {
+    label: 'OpenCTI', add: 'connectors.mispAdd',
     logo: '/logos/opencti.png', placeholder: 'https://opencti.example.org',
     title: 'connectors.opencti', subtitle: 'connectors.openctiSubtitle', fromEnv: 'connectors.openctiFromEnv',
     empty: 'connectors.openctiEmpty', keyLabel: 'connectors.openctiKey', deleteConfirm: 'connectors.openctiDeleteConfirm',
     created: 'connectors.openctiCreated', updated: 'connectors.openctiUpdated', deleted: 'connectors.openctiDeleted',
   },
+  share: {
+    label: 'Share', add: 'connectors.shareAdd',
+    logo: '/logos/misp.png', placeholder: 'https://misp.example.org',
+    title: 'connectors.share', subtitle: 'connectors.shareSubtitle', fromEnv: 'connectors.mispFromEnv',
+    empty: 'connectors.shareEmpty', keyLabel: 'connectors.mispKey', deleteConfirm: 'connectors.shareDeleteConfirm',
+    created: 'connectors.shareCreated', updated: 'connectors.shareUpdated', deleted: 'connectors.shareDeleted',
+  },
 } as const
-const KINDS: Kind[] = ['misp', 'opencti']
+const KINDS: Kind[] = ['misp', 'opencti', 'share']
 type Filter = 'all' | 'configured' | 'pending' | 'keyless'
 /** `optional`: no key, but the source works without one. */
 type Status = 'ui' | 'env' | 'none' | 'incomplete' | 'optional'
@@ -282,6 +292,7 @@ export default function ConnectorsPanel() {
   const [keyValue, setKeyValue] = useState('')
   const [editing, setEditing] = useState<string | null>(null)   // "<kind>:<id>", or "<kind>:new"
   const [filter, setFilter] = useState<Filter>('all')
+  const [shareChecks, setShareChecks] = useState<Record<string, ShareCheck>>({})   // by destination
   const [openHelp, setOpenHelp] = useState<string | null>(null)   // connector key, engine id or kind
 
   const engineOf = (id: string) => engines.find(e => e.id === id)
@@ -339,6 +350,17 @@ export default function ConnectorsPanel() {
     setTests(ts => ts[rowId] ? { ...ts, [rowId]: { ...ts[rowId], finishedAt: Date.now() } } : ts)
   }
 
+  /** A destination is never queried: its test asks MISP what the key is allowed to do. */
+  const checkShare = async (id: string) => {
+    const put = (check: ShareCheck) => setShareChecks(cs => ({ ...cs, [id]: check }))
+    put({ busy: true })
+    try {
+      put({ busy: false, result: await apiJson<SharePermissions>(`/connectors/share/${id}/check`, 'POST') })
+    } catch (err) {
+      put({ busy: false, error: err instanceof ApiError && err.code === 'MispRejected' ? err.message : authErrorText(i18n, err) })
+    }
+  }
+
   const closeTest = (rowId: string) => setTests(ts => { const rest = { ...ts }; delete rest[rowId]; return rest })
 
   const testPanel = (rowId: string) =>
@@ -378,8 +400,8 @@ export default function ConnectorsPanel() {
   if (!data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
 
   const keyStatus = (c: KeyConnector): Status => c.source ?? (c.optional ? 'optional' : 'none')
-  const fromEnv = (kind: Kind) => (kind === 'misp' ? data.misp_from_env : data.opencti_from_env)
-  const instancesOf = (kind: Kind) => (kind === 'misp' ? data.misp : data.opencti ?? [])
+  const fromEnv = (kind: Kind) => (kind === 'misp' ? data.misp_from_env : kind === 'opencti' ? data.opencti_from_env : false)
+  const instancesOf = (kind: Kind) => data[kind] ?? []
   const instanceStatus = (kind: Kind, m: PlatformInstance): Status => (!m.connected ? 'incomplete' : fromEnv(kind) ? 'env' : 'ui')
 
   const groups = [
@@ -401,7 +423,7 @@ export default function ConnectorsPanel() {
   // Every testable row in view: configured keys (and optional ones), complete MISP instances, keyless sources.
   const testable: [string, string[]][] = [
     ...keys.filter(c => c.configured || c.optional).map(c => [c.key, c.engines] as [string, string[]]),
-    ...KINDS.flatMap(k => visible(k)).filter(m => m.connected).map(m => [m.id, [m.id]] as [string, string[]]),
+    ...KINDS.filter(k => k !== 'share').flatMap(k => visible(k)).filter(m => m.connected).map(m => [m.id, [m.id]] as [string, string[]]),
     ...(showKeyless ? data.keyless.map(k => [k.id, [k.id]] as [string, string[]]) : []),
   ]
   const testableRequests = testable.reduce((n, [, ids]) => n + ids.length, 0)
@@ -533,14 +555,14 @@ export default function ConnectorsPanel() {
         const all = instancesOf(kind)
         return (
           <section key={kind} className="rounded-xl border border-border bg-muted/10 overflow-visible">
-            <TableHeader title={t(ui.title)} help={helpButton(kind, kind === 'misp' ? 'MISP' : 'OpenCTI')} action={editing !== `${kind}:new` && (
+            <TableHeader title={t(ui.title)} help={helpButton(kind, ui.label)} action={editing !== `${kind}:new` && (
               <Button size="sm" disabled={busy} onClick={() => setEditing(`${kind}:new`)} className="h-7 gap-1 px-2.5 text-xs">
-                <Plus className="h-3.5 w-3.5" /> {t('connectors.mispAdd')}
+                <Plus className="h-3.5 w-3.5" /> {t(ui.add)}
               </Button>
             )} />
             {openHelp === kind && (
               <div className="p-4 border-b border-border/60">
-                <HelpPanel id={kind} label={kind === 'misp' ? 'MISP' : 'OpenCTI'} need="required" />
+                <HelpPanel id={kind} label={ui.label} need="required" />
               </div>
             )}
             {fromEnv(kind) && all.length > 0 && (
@@ -570,7 +592,6 @@ export default function ConnectorsPanel() {
                   {!m.verify_ssl && <span className="text-amber-600 dark:text-amber-400"> · <ShieldOff className="inline h-3 w-3 -mt-0.5" /> {t('connectors.mispVerifySslOff')}</span>}
                   {m.client_cert && <> · mTLS</>}
                   {!!m.risk_tags?.length && <> · {tn('connectors.riskTagsCount', m.risk_tags.length)}</>}
-                  {m.push?.enabled && <> · {t('connectors.pushOn')}</>}
                 </>}
                 keyCell={<KeyCell hint={m.hint} has={m.has_key} />}
                 setup={
@@ -580,10 +601,13 @@ export default function ConnectorsPanel() {
                     {m.connected ? t('connectors.mispEdit') : t('connectors.complete')}
                   </Button>
                 }
-                testButton={m.connected && (
+                testButton={m.connected && (kind === 'share' ? (
+                  <TestButton testing={!!shareChecks[m.id]?.busy} disabled={busy || !!shareChecks[m.id]?.busy}
+                    title={t('connectors.shareCheckTitle')} onClick={() => checkShare(m.id)} />
+                ) : (
                   <TestButton testing={isTesting(m.id)} disabled={busy || isTesting(m.id)}
                     title={t('connectors.testTitle')} onClick={() => test(m.id, [m.id])} />
-                )}
+                ))}
                 >
                 {editing === `${kind}:${m.id}` && (
                   <InstanceForm kind={kind} instance={m} certFiles={data.cert_files} busy={busy}
@@ -592,10 +616,14 @@ export default function ConnectorsPanel() {
                     onSubmit={async body => {
                       const ok = await run(() => apiJson(`/connectors/${kind}/${m.id}`, 'PATCH', body),
                         t(ui.updated, { name: body.name ?? m.name }))
-                      if (ok) setEditing(null)
+                      if (ok) {
+                        setEditing(null)
+                        setShareChecks(cs => { const rest = { ...cs }; delete rest[m.id]; return rest })
+                      }
                     }} />
                 )}
                 {testPanel(m.id)}
+                {shareChecks[m.id] && <ShareCheckResult check={shareChecks[m.id]} />}
               </Row>
             ))}
           </section>
@@ -633,7 +661,7 @@ export default function ConnectorsPanel() {
   )
 }
 
-interface InstanceBody {
+interface InstanceBody extends Partial<ShareSettings> {
   name?: string
   url?: string
   key?: string
@@ -641,7 +669,6 @@ interface InstanceBody {
   client_cert?: string
   client_key?: string
   risk_tags?: RiskTag[]
-  push?: MispPushBody
 }
 
 function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, onCancel, onDelete }: {
@@ -663,7 +690,10 @@ function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, o
   const [clientCert, setClientCert] = useState(instance?.client_cert ?? '')
   const [clientKey, setClientKey] = useState(instance?.client_key ?? '')
   const [riskTags, setRiskTags] = useState<RiskTag[]>(instance?.risk_tags ?? [])
-  const [push, setPush] = useState<MispPushBody>(() => pushBody(instance?.push))
+  const [share, setShare] = useState<ShareSettings>({
+    distribution: instance?.distribution ?? 0, threat_level: instance?.threat_level ?? 4,
+    tags: instance?.tags ?? [], allow_publish: instance?.allow_publish ?? false,
+  })
   const isNew = !instance
   // Keep a previously selected file listed even if it was removed from backend/certs/.
   const options = (current: string) => (current && !certFiles.includes(current) ? [current, ...certFiles] : certFiles)
@@ -675,10 +705,8 @@ function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, o
       client_cert: clientCert, client_key: clientCert ? clientKey : '',
     }
     if (key.trim()) body.key = key.trim()
-    if (kind === 'misp') {
-      body.risk_tags = cleanRiskTags(riskTags)
-      body.push = push
-    }
+    if (kind === 'misp') body.risk_tags = cleanRiskTags(riskTags)
+    if (kind === 'share') Object.assign(body, share)
     onSubmit(body)
   }
 
@@ -729,10 +757,10 @@ function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, o
         {t('connectors.mispVerifySsl')}
       </label>
       {kind === 'misp' && <RiskTagsEditor value={riskTags} onChange={setRiskTags} riskWeight={riskWeight} />}
-      {kind === 'misp' && <MispPushEditor instanceId={instance?.id} saved={instance?.push} value={push} onChange={setPush} />}
+      {kind === 'share' && <ShareSettingsFields value={share} onChange={setShare} />}
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={busy || !name.trim() || !url.trim() || ((isNew || !instance?.has_key) && !key.trim())}>
-          {busy ? (isNew ? t('connectors.mispAdding') : t('connectors.saving')) : (isNew ? t('connectors.mispAdd') : t('connectors.save'))}
+          {busy ? (isNew ? t('connectors.mispAdding') : t('connectors.saving')) : (isNew ? t(KIND_UI[kind].add) : t('connectors.save'))}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>{t('connectors.cancel')}</Button>
         {onDelete && (

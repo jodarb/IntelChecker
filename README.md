@@ -129,6 +129,17 @@ docker compose up --build -d
 
 Users, connectors, weights and thresholds are all managed from the UI. History, users, connectors, weights and logs (`app.log`, `auth.log`, `config.log`, `access.log`) persist in the `backend/data/` volume.
 
+**Add your company logo (optional)**
+
+Save it in the repository root, one file per theme, and rebuild with `docker compose up --build -d`:
+
+| File | Used in |
+|---|---|
+| `logo-light.png` | Light theme: a logo with dark lettering |
+| `logo-dark.png` | Dark theme: a logo with white or light lettering |
+
+It shows in the header, next to the IntelChecker brand. With only one of the files, that one is used in both themes; with neither, nothing is shown. To change or remove a logo, replace or delete its file and rebuild. PNGs with a transparent background and little empty margin work best. Both files are gitignored, so updates don't touch them.
+
 **Update to a new version**
 
 ```bash

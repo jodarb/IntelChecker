@@ -1,4 +1,4 @@
-// Building a MISP event from artifacts (pages/MispEventPage.tsx). Pure logic, tested in
+// Building a MISP event from artifacts (pages/SharePage.tsx). Pure logic, tested in
 // tests/mispEvent.test.ts. The types and categories mirror ATTRIBUTE_TYPES / NO_IDS in
 // backend/app/services/misp_push.py, which validates every event again.
 import type { ArtifactType } from '@/lib/detect'
@@ -104,7 +104,7 @@ export function newUuid(): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
-export const mispEventUrl = (historyIds: number[]) => `/misp?history=${historyIds.join(',')}`
+export const mispEventUrl = (historyIds: number[]) => `/share?history=${historyIds.join(',')}`
 
 /** Local date as YYYY-MM-DD (toISOString would give the UTC day). */
 export function today(now = new Date()): string {

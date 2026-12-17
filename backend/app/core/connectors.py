@@ -91,15 +91,16 @@ DEFAULT_OPENCTI_KNOWLEDGE_WEIGHT = 9
 
 _MISP_ID_RE = re.compile(r"^misp_(\d+)$")
 _OPENCTI_ID_RE = re.compile(r"^opencti_(\d+)$")
+_SHARE_ID_RE = re.compile(r"^share_(\d+)$")
 _MAX_SECRET = 1024
 _MAX_RISK_TAGS = 200
 _MAX_TAG_LENGTH = 255
-_MAX_PUSH_TAGS = 50
+_MAX_SHARE_TAGS = 200
 
-# Uploading events to a MISP instance (services/misp_push.py): off until an admin allows
-# it. `key` is an optional API key with write permission ("" = use the lookup key).
-_PUSH_DEFAULTS = {"enabled": False, "key": "", "distribution": 0, "threat_level": 4,
-                  "tags": [], "allow_publish": False}
+# Defaults of a share destination (a MISP that receives events, services/misp_push.py):
+# what a new event starts with, the only tags that can be chosen for it, and whether it
+# can be published from here.
+_SHARE_DEFAULTS = {"distribution": 0, "threat_level": 4, "tags": [], "allow_publish": False}
 
 
 # ── Persistence ───────────────────────────────────────────────────────────────
@@ -234,17 +235,25 @@ def list_keys() -> list[dict]:
 
 _KINDS: dict[str, dict] = {
     "misp": {
-        "label": "MISP", "id_re": _MISP_ID_RE, "env": lambda: config.MISP_INSTANCES,
+        "label": "MISP instance", "id_re": _MISP_ID_RE, "env": lambda: config.MISP_INSTANCES,
         "weight": DEFAULT_MISP_WEIGHT, "knowledge_weight": DEFAULT_MISP_KNOWLEDGE_WEIGHT,
         "not_found": "MispNotFound", "name_exists": "MispNameExists",
     },
     "opencti": {
-        "label": "OpenCTI", "id_re": _OPENCTI_ID_RE, "env": lambda: config.OPENCTI_INSTANCES,
+        "label": "OpenCTI instance", "id_re": _OPENCTI_ID_RE, "env": lambda: config.OPENCTI_INSTANCES,
         "weight": DEFAULT_OPENCTI_WEIGHT, "knowledge_weight": DEFAULT_OPENCTI_KNOWLEDGE_WEIGHT,
         "not_found": "OpenctiNotFound", "name_exists": "OpenctiNameExists",
     },
+    # MISP servers that receive events (Share tab). Never queried as a source, so the
+    # weights are unused; a server used for both is set up once in each section.
+    "share": {
+        "label": "share destination", "id_re": _SHARE_ID_RE, "env": lambda: [],
+        "weight": 0, "knowledge_weight": 0,
+        "not_found": "ShareNotFound", "name_exists": "ShareNameExists",
+    },
 }
-INSTANCE_KINDS = tuple(_KINDS)
+# The kinds that are sources: each instance is an engine with its own weights.
+INSTANCE_KINDS = ("misp", "opencti")
 
 
 def _kind(kind: str) -> dict:
@@ -280,8 +289,8 @@ def instances(kind: str) -> list[dict]:
             "client_key": str(m.get("client_key") or ""),
             "weight": m.get("weight", k["weight"]),
             "knowledge_weight": m.get("knowledge_weight", k["knowledge_weight"]),
-            **({"risk_tags": m.get("risk_tags") or [],
-                "push": {**_PUSH_DEFAULTS, **(m.get("push") or {})}} if kind == "misp" else {}),
+            **({"risk_tags": m.get("risk_tags") or []} if kind == "misp" else {}),
+            **({f: m.get(f, default) for f, default in _SHARE_DEFAULTS.items()} if kind == "share" else {}),
         } for m in _stored(kind)),
         key=lambda m: int(k["id_re"].match(m["id"]).group(1)),
     )
@@ -302,20 +311,15 @@ def list_instances(kind: str) -> list[dict]:
         "has_key": bool(m["key"]),
         "hint": _hint(m["key"]),
         "connected": bool(m["url"]) and bool(m["key"]),
-        **({"risk_tags": m["risk_tags"], "push": _public_push(m["push"])} if kind == "misp" else {}),
+        **({"risk_tags": m["risk_tags"]} if kind == "misp" else {}),
+        **({f: m[f] for f in _SHARE_DEFAULTS} if kind == "share" else {}),
     } for m in instances(kind)]
-
-
-def _public_push(push: dict) -> dict:
-    """Upload settings without the key."""
-    return {**{k: v for k, v in push.items() if k != "key"},
-            "has_key": bool(push["key"]), "hint": _hint(push["key"])}
 
 
 def reveal_instance_key(kind: str, instance_id: str) -> dict:
     inst = get_instance(kind, instance_id)
     if inst is None:
-        raise api_error(404, _kind(kind)["not_found"], f"That {_kind(kind)['label']} instance no longer exists.")
+        raise api_error(404, _kind(kind)["not_found"], f"That {_kind(kind)['label']} no longer exists.")
     return {"value": inst["key"], "source": "ui" if managed_in_ui(kind) else "env"}
 
 
@@ -354,8 +358,8 @@ def _validate_risk_tags(value) -> list[dict]:
 
 def validate_tags(value) -> list[str]:
     """Tag names for an uploaded event: trimmed, without repeats."""
-    if not isinstance(value, list) or len(value) > _MAX_PUSH_TAGS:
-        raise api_error(422, "InvalidMispTags", f"At most {_MAX_PUSH_TAGS} tags.")
+    if not isinstance(value, list) or len(value) > _MAX_SHARE_TAGS:
+        raise api_error(422, "InvalidMispTags", f"At most {_MAX_SHARE_TAGS} tags.")
     out: dict[str, str] = {}
     for tag in value:
         tag = tag.strip() if isinstance(tag, str) else ""
@@ -365,32 +369,24 @@ def validate_tags(value) -> list[str]:
     return list(out.values())
 
 
-def _validate_push(value, current: dict | None) -> dict:
-    """Upload settings merged over the current ones: omitted fields (and a null key)
-    keep their value, an empty key removes it."""
+def _validate_share(fields: dict) -> dict:
+    """The fields only a share destination has."""
     def fail(message: str):
-        raise api_error(422, "InvalidMispPush", message)
+        raise api_error(422, "InvalidShareSettings", message)
 
-    out = {**_PUSH_DEFAULTS, **(current or {})}
-    if value is None:
-        return out
-    if not isinstance(value, dict):
-        fail("push must be an object.")
-    for field in ("enabled", "allow_publish"):
-        if field in value:
-            if not isinstance(value[field], bool):
-                fail(f"{field} must be true or false.")
-            out[field] = value[field]
+    out = {}
     for field, low, high in (("distribution", 0, 3), ("threat_level", 1, 4)):
-        if field in value:
-            v = value[field]
+        if field in fields:
+            v = fields[field]
             if isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high:
                 fail(f"{field} must be a whole number from {low} to {high}.")
             out[field] = v
-    if "tags" in value:
-        out["tags"] = validate_tags(value["tags"])
-    if value.get("key") is not None:
-        out["key"] = _validate_secret(value["key"], "API key") if value["key"] != "" else ""
+    if "tags" in fields:
+        out["tags"] = validate_tags(fields["tags"])
+    if "allow_publish" in fields:
+        if not isinstance(fields["allow_publish"], bool):
+            fail("allow_publish must be true or false.")
+        out["allow_publish"] = fields["allow_publish"]
     return out
 
 
@@ -404,7 +400,7 @@ def _validate(kind: str, fields: dict, current: dict | None, others: list[dict])
         if not 1 <= len(name) <= 64:
             raise api_error(422, "InvalidMispName", "The name must be 1–64 characters.")
         if any(o["name"].casefold() == name.casefold() for o in others):
-            raise api_error(409, k["name_exists"], f"A {k['label']} instance named {name} already exists.")
+            raise api_error(409, k["name_exists"], f"A {k['label']} named {name} already exists.")
         out["name"] = name
     if "url" in fields or current is None:
         url = fields.get("url")
@@ -433,8 +429,8 @@ def _validate(kind: str, fields: dict, current: dict | None, others: list[dict])
         raise api_error(422, "InvalidCertFile", "A client key needs a client certificate.")
     if kind == "misp" and "risk_tags" in fields:
         out["risk_tags"] = _validate_risk_tags(fields["risk_tags"])
-    if kind == "misp" and "push" in fields:
-        out["push"] = _validate_push(fields["push"], current and current.get("push"))
+    if kind == "share":
+        out.update(_validate_share(fields))
     return out
 
 
@@ -474,7 +470,7 @@ def update_instance(kind: str, instance_id: str, fields: dict) -> dict:
         items = _for_write(kind, data)
         inst = next((m for m in items if m.get("id") == instance_id), None)
         if inst is None:
-            raise api_error(404, k["not_found"], f"That {k['label']} instance no longer exists.")
+            raise api_error(404, k["not_found"], f"That {k['label']} no longer exists.")
         others = [m for m in instances(kind) if m["id"] != instance_id]
         inst.update(_validate(kind, fields, inst, others))
         _write(data)
@@ -487,7 +483,7 @@ def delete_instance(kind: str, instance_id: str) -> None:
         data = _copy()
         items = _for_write(kind, data)
         if not any(m.get("id") == instance_id for m in items):
-            raise api_error(404, k["not_found"], f"That {k['label']} instance no longer exists.")
+            raise api_error(404, k["not_found"], f"That {k['label']} no longer exists.")
         data[kind] = [m for m in items if m.get("id") != instance_id]
         _write(data)
 

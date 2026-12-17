@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["LOG_DIR"] = tempfile.mkdtemp()
 
 from app import main  # noqa: E402
-from app.core import auth, connectors, db  # noqa: E402
+from app.core import auth, connectors, db, registry, weights  # noqa: E402
 from app.core.verdict import get_engine_subscore  # noqa: E402
 from app.services import misp, misp_push  # noqa: E402
 
@@ -89,9 +89,9 @@ class Base(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         db.init_db()
-        self.inst = connectors.create_instance("misp", {
-            "name": "Ours", "url": "https://misp.test", "key": "read-key",
-            "push": {"enabled": True, "key": "write-key-123456", "tags": ["tlp:amber"]}})["id"]
+        self.inst = connectors.create_instance("share", {
+            "name": "Ours", "url": "https://misp.test", "key": "write-key-123456", "tags": ["tlp:amber"]})["id"]
+        self.source = connectors.create_instance("misp", {"name": "Ours", "url": "https://misp.test", "key": "read-key"})["id"]
 
     def request(self, *attributes, **kw):
         return {"instance": self.inst, "uuid": UUID, "info": "Phishing", "date": "2026-12-17", "distribution": 0,
@@ -108,29 +108,29 @@ class Base(unittest.TestCase):
 
 
 class SettingsTest(Base):
-    def test_off_by_default(self):
-        other = connectors.create_instance("misp", {"name": "B", "url": "https://b.test", "key": "k"})
-        self.assertFalse(other["push"]["enabled"])
-        self.assertEqual([t["id"] for t in misp_push.targets()], [self.inst])
-        self.fails("MispPushDisabled", lambda: self.create(instance=other["id"]))
+    def test_destinations_are_not_sources(self):
+        self.assertEqual((self.inst, self.source), ("share_1", "misp_1"))
+        self.assertEqual([t["id"] for t in misp_push.targets()], ["share_1"])
+        self.assertNotIn("share_1", registry.engines())
+        self.assertNotIn("share_1", weights._defaults()["engines"])
+        self.fails("ShareNotFound", lambda: self.create(instance="misp_1"))
+        self.assertEqual(self.misp.calls, [])
 
-    def test_key_never_listed_and_kept(self):
-        listed = connectors.list_misp()[0]["push"]
+    def test_defaults_and_edit(self):
+        listed = connectors.list_instances("share")[0]
+        self.assertEqual((listed["distribution"], listed["threat_level"], listed["tags"], listed["allow_publish"]),
+                         (0, 4, ["tlp:amber"], False))
         self.assertNotIn("key", listed)
-        self.assertEqual((listed["has_key"], listed["hint"]), (True, "3456"))
         self.assertNotIn("write-key", json.dumps(misp_push.targets()))
-        connectors.update_instance("misp", self.inst, {"push": {"allow_publish": True}})
-        self.assertEqual(connectors.get_misp(self.inst)["push"]["key"], "write-key-123456")
-        self.assertEqual(connectors.get_misp(self.inst)["push"]["tags"], ["tlp:amber"])
-        connectors.update_instance("misp", self.inst, {"push": {"key": ""}})
-        self.create()
-        self.assertEqual(self.misp.calls[-1][2], "read-key")
+        connectors.update_instance("share", self.inst, {"allow_publish": True})
+        self.assertEqual(connectors.get_instance("share", self.inst)["key"], "write-key-123456")
+        self.assertEqual(misp_push.targets()[0]["tags"], ["tlp:amber"])
 
     def test_invalid(self):
-        for bad in ({"enabled": 1}, {"distribution": 4}, {"distribution": True}, {"threat_level": 0}, "x"):
-            self.fails("InvalidMispPush", lambda: connectors.update_instance("misp", self.inst, {"push": bad}))
-        for tags in ("x", [""], ["a\nb"], ["t"] * 51):
-            self.fails("InvalidMispTags", lambda: connectors.update_instance("misp", self.inst, {"push": {"tags": tags}}))
+        for bad in ({"allow_publish": 1}, {"distribution": 4}, {"distribution": True}, {"threat_level": 0}):
+            self.fails("InvalidShareSettings", lambda: connectors.update_instance("share", self.inst, bad))
+        for tags in ("x", [""], ["a\nb"], ["t"] * 201):
+            self.fails("InvalidMispTags", lambda: connectors.update_instance("share", self.inst, {"tags": tags}))
 
     def test_permissions_of_the_key(self):
         result = asyncio.run(misp_push.check_permissions(self.inst))
@@ -159,6 +159,12 @@ class CreateTest(Base):
         self.assertEqual(result["rejected"], [{"type": "ip-dst", "value": "5.6.7.8", "reason": "Not valid"}])
         self.assertEqual((result["missing_tags"], result["attributes"]), (["tlp:amber"], 1))
         self.assertEqual(db.list_misp_exports("5.6.7.8"), [])
+
+    def test_only_the_tags_of_the_destination(self):
+        self.fails("MispTagNotAllowed", lambda: self.create(tags=["tlp:amber", "tlp:red"]))
+        self.assertEqual(self.misp.calls, [])
+        self.create(tags=["TLP:Amber"])
+        self.assertEqual(self.misp.events[UUID]["Tag"], [{"name": "tlp:amber"}])
 
     def test_retry_after_timeout_does_not_duplicate(self):
         self.misp.timeout_after_add = True
@@ -199,7 +205,7 @@ class CreateTest(Base):
     def test_publish(self):
         export = self.create()["id"]
         self.fails("MispPublishDisabled", lambda: asyncio.run(misp_push.publish(export)))
-        connectors.update_instance("misp", self.inst, {"push": {"allow_publish": True}})
+        connectors.update_instance("share", self.inst, {"allow_publish": True})
         self.assertTrue(asyncio.run(misp_push.publish(export))["published"])
         self.assertEqual(self.misp.calls[-1][1], "/events/publish/1")
         self.fails("MispExportNotFound", lambda: asyncio.run(misp_push.publish(99)))
@@ -213,14 +219,14 @@ class CreateTest(Base):
 class OwnUploadsTest(Base):
     def test_not_evidence(self):
         self.create()
-        data = asyncio.run(misp.engine_for(self.inst).dispatch("1.2.3.4", "ip"))
+        data = asyncio.run(misp.engine_for(self.source).dispatch("1.2.3.4", "ip"))
         self.assertEqual((data["Attribute"], len(data["OwnAttribute"])), ([], 1))
-        self.assertIsNone(get_engine_subscore(self.inst, "ip", data))
+        self.assertIsNone(get_engine_subscore(self.source, "ip", data))
         # The same value in someone else's event still counts.
         self.misp.events["x"] = {"id": "2", "uuid": "x", "info": "Other", "Attribute": [attribute()]}
-        data = asyncio.run(misp.engine_for(self.inst).dispatch("1.2.3.4", "ip"))
+        data = asyncio.run(misp.engine_for(self.source).dispatch("1.2.3.4", "ip"))
         self.assertEqual((len(data["Attribute"]), len(data["OwnAttribute"])), (1, 1))
-        self.assertEqual(get_engine_subscore(self.inst, "ip", data), 9)
+        self.assertEqual(get_engine_subscore(self.source, "ip", data), 9)
 
 
 class ApiTest(Base):
@@ -238,12 +244,11 @@ class ApiTest(Base):
         body = self.request()
         self.assertEqual(self.call("reader", "POST", "/misp/events", json=body).status_code, 403)
         self.assertEqual(self.call("reader", "GET", "/misp/targets").status_code, 403)
-        self.assertEqual(self.call("analyst", "POST", f"/connectors/misp/{self.inst}/push/check").status_code, 403)
+        self.assertEqual(self.call("analyst", "POST", f"/connectors/share/{self.inst}/check").status_code, 403)
         created = self.call("analyst", "POST", "/misp/events", json=body)
         self.assertEqual(created.status_code, 201, created.text)
         self.assertEqual(self.call("analyst", "POST", f"/misp/events/{created.json()['id']}/publish").status_code, 403)
         self.assertEqual(len(self.call("reader", "GET", "/misp/events", params={"indicator": "1.2.3.4"}).json()), 1)
-        self.assertTrue(self.call("reader", "GET", "/engines/status").json()[self.inst]["upload"])
 
     def test_history_ids(self):
         ids = [db.save_query(f"1.1.1.{i}", "ip", 8, 5, None, {}, [], "u") for i in range(3)]
@@ -251,10 +256,26 @@ class ApiTest(Base):
         self.assertEqual({e["id"] for e in got}, {ids[0], ids[2]})
         self.assertEqual(self.call("reader", "GET", "/history?ids=").json(), [])
 
-    def test_admin_changes_the_settings(self):
-        r = self.call("admin", "PATCH", f"/connectors/misp/{self.inst}", json={"push": {"enabled": False}})
-        self.assertEqual((r.status_code, r.json()["push"]["enabled"]), (200, False))
-        self.assertNotIn("upload", self.call("admin", "GET", "/engines/status").json()[self.inst])
+    def test_history_search(self):
+        for i in ("evil.example", "a_b.example", "axb.example", "50%.example"):
+            db.save_query(i, "domain", 1, 1, None, {}, [], "u")
+        found = lambda q: sorted(e["indicator"] for e in self.call("reader", "GET", "/history", params={"q": q}).json())  # noqa: E731
+        self.assertEqual(found("EVIL"), ["evil.example"])
+        self.assertEqual((found("a_b"), found("0%")), (["a_b.example"], ["50%.example"]))
+        self.assertEqual(found("nothing"), [])
+
+    def test_admin_manages_destinations(self):
+        for role in ("analyst", "reader"):
+            self.assertEqual(self.call(role, "POST", "/connectors/share", json={}).status_code, 403)
+        body = {"name": "Second", "url": "https://two.test", "key": "another-key-9999", "distribution": 1}
+        created = self.call("admin", "POST", "/connectors/share", json=body)
+        self.assertEqual((created.status_code, created.json()["distribution"]), (201, 1), created.text)
+        path = f"/connectors/share/{created.json()['id']}"
+        self.assertEqual(self.call("admin", "PATCH", path, json={"tags": ["x"]}).json()["tags"], ["x"])
+        self.assertEqual(len(self.call("admin", "GET", "/connectors").json()["share"]), 2)
+        self.assertEqual(self.call("admin", "GET", f"{path}/reveal").json()["value"], "another-key-9999")
+        self.assertEqual(self.call("admin", "DELETE", path).status_code, 204)
+        self.assertEqual(len(self.call("analyst", "GET", "/misp/targets").json()), 1)
 
 
 if __name__ == "__main__":

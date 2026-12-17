@@ -5,6 +5,10 @@ backend/certs/*
 backend/data/*
 !backend/data/.gitkeep
 
+# Company logo of this deployment, one per theme (optional, shown in the header)
+/logo-light.png
+/logo-dark.png
+
 # Virtual environments
 .venv/
 

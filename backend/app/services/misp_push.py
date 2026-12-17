@@ -1,5 +1,5 @@
-"""Uploads events to a MISP instance that has uploads allowed (Connectors → Edit →
-"Allow uploading events").
+"""Uploads events to the share destinations: MISP servers set up for it in their own
+section of Connectors (kind "share"), apart from the MISP instances queried as sources.
 
 The event is always created unpublished; publishing is a separate call, only where an
 admin allowed it. The client picks the event's UUID before sending it, so a retry after
@@ -69,32 +69,19 @@ def normalize_value(type_: str, value: str) -> str | None:
     return None
 
 
-# ── Instances ─────────────────────────────────────────────────────────────────
-
-def _ready(inst: dict) -> bool:
-    return bool(inst["push"]["enabled"] and inst["url"] and (inst["push"]["key"] or inst["key"]))
-
+# ── Destinations ──────────────────────────────────────────────────────────────
 
 def targets() -> list[dict]:
-    """Instances an analyst can upload to, with the defaults for a new event."""
-    return [{
-        "id": i["id"], "name": i["name"],
-        "distribution": i["push"]["distribution"], "threat_level": i["push"]["threat_level"],
-        "tags": i["push"]["tags"], "allow_publish": i["push"]["allow_publish"],
-    } for i in connectors.instances("misp") if _ready(i)]
+    """Where an analyst can upload to, with the defaults and the tags for a new event."""
+    return [{f: i[f] for f in ("id", "name", "distribution", "threat_level", "tags", "allow_publish")}
+            for i in connectors.instances("share") if i["url"] and i["key"]]
 
 
 def _target(instance_id: str) -> dict:
-    inst = connectors.get_misp(instance_id)
+    inst = connectors.get_instance("share", instance_id)
     if inst is None:
-        raise api_error(404, "MispNotFound", "That MISP instance no longer exists.")
-    if not _ready(inst):
-        raise api_error(403, "MispPushDisabled", f"Uploading events to {inst['name']} is not allowed.")
+        raise api_error(404, "ShareNotFound", "That share destination no longer exists.")
     return inst
-
-
-def _write_key(inst: dict) -> str:
-    return inst["push"]["key"] or inst["key"]
 
 
 # ── HTTP ──────────────────────────────────────────────────────────────────────
@@ -119,7 +106,7 @@ def _leaves(node) -> list[str]:
     return [str(node)] if node not in (None, "", False, True) else []
 
 
-async def _call(inst: dict, key: str, method: str, path: str, body: dict | None = None,
+async def _call(inst: dict, method: str, path: str, body: dict | None = None,
                 timeout: float = _TIMEOUT) -> httpx.Response:
     """One request to the instance. Network failures and a refused key raise a coded
     error; any other status is left to the caller. Upstream refusals are 502, never
@@ -133,7 +120,7 @@ async def _call(inst: dict, key: str, method: str, path: str, body: dict | None 
             # wait_for: httpx's timeout is per read, a slow trickle could outlast it.
             r = await asyncio.wait_for(client.request(
                 method, f"{inst['url']}{path}", json=body,
-                headers={"Authorization": key, "Accept": "application/json", "Content-Type": "application/json"},
+                headers={"Authorization": inst["key"], "Accept": "application/json", "Content-Type": "application/json"},
             ), timeout)
     except (httpx.TimeoutException, asyncio.TimeoutError):
         raise api_error(504, "MispTimeout", f"{name} did not answer in {timeout:g} s.")
@@ -160,11 +147,9 @@ def _json(r: httpx.Response, inst: dict) -> dict:
 # ── Permissions of the key (admin) ────────────────────────────────────────────
 
 async def check_permissions(instance_id: str) -> dict:
-    """What the upload key's user can do. Creates nothing."""
-    inst = connectors.get_misp(instance_id)
-    if inst is None:
-        raise api_error(404, "MispNotFound", "That MISP instance no longer exists.")
-    r = await _call(inst, _write_key(inst), "GET", "/users/view/me.json")
+    """What the destination's key can do. Creates nothing."""
+    inst = _target(instance_id)
+    r = await _call(inst, "GET", "/users/view/me.json")
     if not r.is_success:
         raise api_error(502, "MispRejected", _detail(r))
     body = _json(r, inst)
@@ -190,7 +175,7 @@ async def find_existing(instance_id: str, values: list[str]) -> dict[str, list[d
     by_key = {v.casefold(): v for v in wanted}
     found: dict[str, dict[str, dict]] = {}
     for chunk in chunks:   # one at a time: the instance may be small
-        r = await _call(inst, _write_key(inst), "POST", "/attributes/restSearch",
+        r = await _call(inst, "POST", "/attributes/restSearch",
                         {"returnFormat": "json", "value": chunk, "limit": 1000})
         if not r.is_success:
             raise api_error(502, "MispRejected", _detail(r))
@@ -215,7 +200,7 @@ def _fail(message: str):
     raise api_error(422, "InvalidMispEvent", message)
 
 
-def _clean_event(req: dict) -> dict:
+def _clean_event(req: dict, allowed_tags: list[str]) -> dict:
     """The validated MISP event of a request (see MispEventRequest in main.py)."""
     try:
         uid = str(uuidlib.UUID(req["uuid"]))
@@ -234,7 +219,12 @@ def _clean_event(req: dict) -> dict:
         _fail("threat_level must be 1–4.")
     if not 0 <= req["analysis"] <= 2:
         _fail("analysis must be 0–2.")
-    tags = connectors.validate_tags(req["tags"])
+    allowed = {t.casefold(): t for t in allowed_tags}   # with the admin's spelling
+    tags = []
+    for tag in connectors.validate_tags(req["tags"]):
+        if tag.casefold() not in allowed:
+            raise api_error(422, "MispTagNotAllowed", f"The tag {tag} is not among the destination's tags.")
+        tags.append(allowed[tag.casefold()])
     if not 1 <= len(req["attributes"]) <= MAX_ATTRIBUTES:
         _fail(f"An event needs 1–{MAX_ATTRIBUTES} artifacts.")
 
@@ -287,7 +277,7 @@ def _rejected(sent: list[dict], event: dict, errors) -> list[dict]:
 async def _find_event(inst: dict, event: dict) -> dict | None:
     """The event if an earlier attempt that timed out did create it."""
     try:
-        r = await _call(inst, _write_key(inst), "GET", f"/events/view/{event['uuid']}", timeout=10)
+        r = await _call(inst, "GET", f"/events/view/{event['uuid']}", timeout=10)
         found = r.json().get("Event") if r.is_success else None
     except (ValueError, AttributeError):
         return None
@@ -296,7 +286,7 @@ async def _find_event(inst: dict, event: dict) -> dict | None:
 
 async def create_event(req: dict, username: str) -> dict:
     inst = _target(req["instance"])
-    event = _clean_event(req)
+    event = _clean_event(req, inst["tags"])
     rows = [(src["history_id"], a["value"], a["type"], a["to_ids"])
             for src, a in zip(req["attributes"], event["Attribute"])]
 
@@ -312,7 +302,7 @@ async def create_event(req: dict, username: str) -> dict:
         body = await _find_event(inst, event) if state == "unknown" else None
         errors = None
         if body is None:
-            r = await _call(inst, _write_key(inst), "POST", "/events/add", {"Event": event}, timeout=_ADD_TIMEOUT)
+            r = await _call(inst, "POST", "/events/add", {"Event": event}, timeout=_ADD_TIMEOUT)
             if not r.is_success:
                 raise api_error(502, "MispRejected", _detail(r))
             answer = _json(r, inst)
@@ -347,11 +337,11 @@ async def publish(export_id: int) -> dict:
     if export is None or export["status"] != "created":
         raise api_error(404, "MispExportNotFound", "That upload no longer exists.")
     inst = _target(export["instance_id"])
-    if not inst["push"]["allow_publish"]:
+    if not inst["allow_publish"]:
         raise api_error(403, "MispPublishDisabled", f"Publishing events on {inst['name']} is not allowed.")
     if not export["published"]:
         # Never /events/alert: that one also emails every user of the instance.
-        r = await _call(inst, _write_key(inst), "POST", f"/events/publish/{export['event_id']}", timeout=_ADD_TIMEOUT)
+        r = await _call(inst, "POST", f"/events/publish/{export['event_id']}", timeout=_ADD_TIMEOUT)
         if not r.is_success or _json(r, inst).get("errors"):
             raise api_error(502, "MispRejected", _detail(r))
         history_db.set_misp_export_published(export_id)

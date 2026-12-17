@@ -1,9 +1,9 @@
 import { useAuth } from '@/auth/context'
-import { useEngines } from '@/hooks/useEngines'
+import { useFetchJson } from '@/hooks/useFetchJson'
 
-/** Whether this user can create MISP events: analyst or admin, and an instance accepts them. */
+/** Whether to offer "Upload to MISP": analyst or admin, and a share destination exists. */
 export function useMispUpload(): boolean {
   const { can } = useAuth()
-  const { status } = useEngines()
-  return can('analyze') && !!status && Object.values(status).some(s => s.upload)
+  const { data } = useFetchJson<unknown[]>(can('analyze') ? '/misp/targets' : null)
+  return !!data?.length
 }

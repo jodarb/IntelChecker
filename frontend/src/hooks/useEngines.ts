@@ -10,8 +10,6 @@ export interface EngineStatus {
   label?: string
   /** Multi-instance platforms: which card renders the instance */
   kind?: 'misp' | 'opencti'
-  /** MISP instance where events can be uploaded */
-  upload?: boolean
 }
 
 export type StatusMap = Record<string, EngineStatus>

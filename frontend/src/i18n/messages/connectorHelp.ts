@@ -71,8 +71,10 @@ const en = {
   'connectorHelp.borme.about': 'The gazette of the Spanish company register: acts a company has registered in the last year. Its index is downloaded in the background.',
   'connectorHelp.landscape.about': 'Estimates which threat actors are most likely for a company from its sector and countries. It is computed by INTELCHECKER with data from other sources.',
 
-  'connectorHelp.misp.about': 'Looks the indicator up in the events of your own or a partner’s MISP, a platform for sharing threat intelligence. You can add several instances; each one is a separate source. It can also receive events created from here, if you allow it in **Edit**.',
+  'connectorHelp.misp.about': 'Looks the indicator up in the events of your own or a partner’s MISP, a platform for sharing threat intelligence. You can add several instances; each one is a separate source.',
   'connectorHelp.misp.key': 'Each instance needs its URL and the API key of one of its users.',
+  'connectorHelp.share.about': 'The MISP where the **Share** tab creates events with the artifacts you choose. It is not queried as a source; to look indicators up in it too, also add it under MISP instances.',
+  'connectorHelp.share.key': 'The role of the API key’s user needs `perm_add`, plus `perm_tagger` for tags and `perm_publish` to publish.',
   'connectorHelp.opencti.about': 'Looks up indicators, actors and vulnerabilities in your own or a partner’s OpenCTI, with their reports and relationships. You can add several instances; each one is a separate source.',
   'connectorHelp.opencti.key': 'Each instance needs its URL and the API token of a user, preferably a dedicated read-only one. Requires OpenCTI 6.0 or newer.',
 }
@@ -146,8 +148,10 @@ const es: Record<keyof typeof en, string> = {
   'connectorHelp.borme.about': 'El boletín del Registro Mercantil de España: actos que una empresa ha inscrito en el último año. Su índice se descarga en segundo plano.',
   'connectorHelp.landscape.about': 'Estima qué actores de amenaza son más probables para una empresa según su sector y sus países. Lo calcula INTELCHECKER con datos de otras fuentes.',
 
-  'connectorHelp.misp.about': 'Busca el indicador en los eventos de tu MISP o del de un colaborador, una plataforma para compartir inteligencia de amenazas. Puedes añadir varias instancias; cada una es una fuente distinta. También puede recibir eventos creados desde aquí, si lo permites en **Editar**.',
+  'connectorHelp.misp.about': 'Busca el indicador en los eventos de tu MISP o del de un colaborador, una plataforma para compartir inteligencia de amenazas. Puedes añadir varias instancias; cada una es una fuente distinta.',
   'connectorHelp.misp.key': 'Cada instancia necesita su URL y la API key de uno de sus usuarios.',
+  'connectorHelp.share.about': 'La MISP en la que la pestaña **Share** crea eventos con los artefactos que elijas. No se consulta como fuente; si también quieres buscar indicadores en ella, añádela además en Instancias MISP.',
+  'connectorHelp.share.key': 'El rol del usuario de la API key necesita `perm_add`, además de `perm_tagger` para las etiquetas y `perm_publish` para publicar.',
   'connectorHelp.opencti.about': 'Busca indicadores, actores y vulnerabilidades en tu OpenCTI o en el de un colaborador, con sus informes y relaciones. Puedes añadir varias instancias; cada una es una fuente distinta.',
   'connectorHelp.opencti.key': 'Cada instancia necesita su URL y el token de API de un usuario, mejor si es dedicado y de solo lectura. Requiere OpenCTI 6.0 o posterior.',
 }

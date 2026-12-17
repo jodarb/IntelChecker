@@ -1,5 +1,6 @@
 const en = {
   'layout.home': 'IntelChecker — home',
+  'layout.companyLogo': 'Company logo',
   'layout.tagline': 'Threat intel triage',
   'layout.search': 'Search',
   'layout.history': 'History',
@@ -13,6 +14,7 @@ const en = {
 }
 const es: Record<keyof typeof en, string> = {
   'layout.home': 'IntelChecker — inicio',
+  'layout.companyLogo': 'Logo de la empresa',
   'layout.tagline': 'Triaje de inteligencia de amenazas',
   'layout.search': 'Búsqueda',
   'layout.history': 'Historial',

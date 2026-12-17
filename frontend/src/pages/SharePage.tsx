@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, ExternalLink, Loader2, Plus, Trash2, Upload } from 'lucide-react'
+import { Check, CheckCircle2, ExternalLink, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 import Layout from '@/components/Layout'
 import BackButton from '@/components/BackButton'
-import TagsInput from '@/components/TagsInput'
 import type { MispExport } from '@/components/MispUpload'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,8 +20,8 @@ import {
 import { quadrantLabel } from '@/quadrants'
 import type { IndicatorType } from '@/registry'
 
-// Composer of a MISP event: artifacts from history entries (?history=1,2,3), typed by
-// hand, or both. The backend (services/misp_push.py) validates and uploads it.
+// The Share tab: composer of a MISP event with artifacts from lookups (picked here, or
+// sent by the "Upload to MISP" buttons as ?history=1,2,3), typed by hand, or both. The backend (services/misp_push.py) validates and uploads it.
 
 interface Target {
   id: string
@@ -44,7 +43,7 @@ const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-
 const cellSelect = 'h-8 rounded-md border border-input bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
 const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground'
 
-export default function MispEventPage() {
+export default function SharePage() {
   const [params] = useSearchParams()
   const ids = params.get('history') ?? ''
   const [round, setRound] = useState(0)   // a new one after each upload: fresh form and list
@@ -59,14 +58,14 @@ function Composer({ ids, onAnother }: { ids: string; onAnother: () => void }) {
   const history = useFetchJson<HistoryArtifact[]>(ids ? `/history?ids=${encodeURIComponent(ids)}` : null)
   const recent = useFetchJson<MispExport[]>('/misp/events')
 
-  const another = () => { if (ids) navigate('/misp'); else onAnother() }
+  const another = () => { if (ids) navigate('/share'); else onAnother() }
   const ready = targets.data && config && (!ids || history.data)
 
   return (
-    <Layout>
+    <Layout tab="share">
       <main className="flex-1 px-6 py-6 w-full max-w-6xl mx-auto flex flex-col gap-6">
         <div className="flex items-start gap-4">
-          <BackButton />
+          {ids && <BackButton fallback="/share" />}
           <div>
             <h2 className="text-xl font-semibold text-foreground">{t('mispEvent.title')}</h2>
             <p className="text-sm text-muted-foreground">{rich(t('mispEvent.subtitle'))}</p>
@@ -115,20 +114,21 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
   const i18n = useI18n()
   const { t, tn } = i18n
   const [targetId, setTargetId] = useState(targets[0].id)
-  const [rows, setRows] = useState<EventArtifact[]>(() => fromHistory(entries, riskThreshold, e => {
+  const commentOf = (e: HistoryArtifact) => {
     const text = t('mispEvent.comment', {
       date: e.timestamp.slice(0, 10), risk: e.score == null ? '—' : `${e.score}/10`,
       knowledge: e.knowledge_score == null ? '—' : `${e.knowledge_score}/10`,
     })
     return e.quadrant ? `${text} (${quadrantLabel(e.quadrant, t, e.type as IndicatorType)})` : text
-  }))
+  }
+  const [rows, setRows] = useState<EventArtifact[]>(() => fromHistory(entries, riskThreshold, commentOf))
   const [info, setInfo] = useState(rows.length === 1 ? rows[0].value : '')
   const [date, setDate] = useState(() => today())
   const [analysis, setAnalysis] = useState(0)
   // null = the destination's default
   const [threatLevel, setThreatLevel] = useState<number | null>(null)
   const [distribution, setDistribution] = useState<number | null>(null)
-  const [tags, setTags] = useState<string[] | null>(null)
+  const [pickedTags, setPickedTags] = useState<string[]>([])
   const [text, setText] = useState('')
   const [uuid, setUuid] = useState(newUuid)
   const [sending, setSending] = useState(false)
@@ -137,6 +137,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
   const [created, setCreated] = useState<Created | null>(null)
 
   const target = targets.find(x => x.id === targetId) ?? targets[0]
+  const tags = pickedTags.filter(tag => target.tags.includes(tag))   // each destination has its own
   const unsupported = entries.filter(e => !toArtifact(e.type, e.indicator)).length
   const existing = useExisting(target, rows)
 
@@ -166,7 +167,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
       setCreated(await apiJson<Created>('/misp/events', 'POST', {
         instance: target.id, uuid, info: info.trim(), date, analysis,
         distribution: distribution ?? target.distribution, threat_level: threatLevel ?? target.threat_level,
-        tags: tags ?? target.tags,
+        tags,
         attributes: rows.map(r => ({
           type: r.mispType, value: r.value, category: r.category, to_ids: r.toIds, comment: r.comment, history_id: r.historyId,
         })),
@@ -192,7 +193,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
         <section className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-lg border border-border bg-muted/10 p-4">
           <label className={`${fieldLabel} md:col-span-2`}>
             {t('mispEvent.info')}
-            <Input value={info} onChange={e => setInfo(e.target.value)} required maxLength={1000} className="h-9" />
+            <Input value={info} onChange={e => setInfo(e.target.value)} required maxLength={1000} placeholder={t('mispEvent.infoPlaceholder')} className="h-9" />
           </label>
           <label className={fieldLabel}>
             {t('mispEvent.target')}
@@ -222,17 +223,21 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
               {([0, 1, 2, 3] as const).map(d => <option key={d} value={d}>{t(`mispEvent.distribution.${d}`)}</option>)}
             </select>
           </label>
-          <div className={`${fieldLabel} md:col-span-2`}>
-            <label htmlFor="event-tags">{t('mispEvent.tags')}</label>
-            <TagsInput id="event-tags" value={tags ?? target.tags} onChange={setTags} />
+          <div className={`${fieldLabel} md:col-span-3`}>
+            <span aria-hidden="true">{t('mispEvent.tags')}</span>
+            <TagPicker options={target.tags} value={tags} onChange={setPickedTags} />
           </div>
         </section>
 
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <HistoryPicker present={new Set(rows.map(r => r.key))} ticked={rows.filter(r => r.historyId != null).length}
+          onToggle={(key, entry, on) => setRows(prev => on
+            ? addArtifacts(prev, fromHistory([entry], riskThreshold, commentOf)) : prev.filter(r => r.key !== key))} />
         <section className="flex flex-col gap-2 rounded-lg border border-border bg-muted/10 p-4">
           <label htmlFor="event-add" className="text-sm font-medium text-foreground">{t('mispEvent.add')}</label>
           <p className="text-xs text-muted-foreground">{rich(t('mispEvent.addHelp'))}</p>
-          <textarea id="event-add" value={text} onChange={e => setText(e.target.value)} spellCheck={false} rows={4}
-            className="block w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          <textarea id="event-add" value={text} onChange={e => setText(e.target.value)} spellCheck={false} rows={7}
+            className="block w-full grow resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="outline" size="sm" disabled={typed.length === 0} onClick={addTyped}>
               <Plus className="h-3.5 w-3.5" />{tn('mispEvent.addButton', typed.length)}
@@ -240,6 +245,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
             {unknown.length > 0 && <span className="text-xs text-red-400">{tn('bulk.unknown', unknown.length)}</span>}
           </div>
         </section>
+        </div>
 
         <section className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -294,6 +300,87 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
         )}
       </div>
     </form>
+  )
+}
+
+/** The tags an admin set up for the destination: the only ones an event can carry. */
+function TagPicker({ options, value, onChange }: { options: string[]; value: string[]; onChange: (tags: string[]) => void }) {
+  const { t } = useI18n()
+  if (options.length === 0) return <p className="text-xs text-muted-foreground">{rich(t('mispEvent.noTags'))}</p>
+  return (
+    <div role="group" aria-label={t('mispEvent.tags')} className="flex flex-wrap gap-1.5">
+      {options.map(tag => {
+        const on = value.includes(tag)
+        return (
+          <button key={tag} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter(v => v !== tag) : [...value, tag])}
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs break-all transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              on ? 'border-primary bg-primary/15 text-foreground font-medium' : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}>
+            {on && <Check className="h-3 w-3 shrink-0 text-primary" />}{tag}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Lookups to tick for the event, one per artifact: the latest ones, or the matches of a
+ *  search over the whole History. */
+function HistoryPicker({ present, ticked, onToggle }: {
+  present: Set<string>
+  /** How many rows come from the History, listed here right now or not */
+  ticked: number
+  onToggle: (key: string, entry: HistoryArtifact, on: boolean) => void
+}) {
+  const { t, tn, locale } = useI18n()
+  const [filter, setFilter] = useState('')
+  const [search, setSearch] = useState('')   // the filter once typing stops
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(filter.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [filter])
+  const latest = useFetchJson<HistoryArtifact[]>('/history')
+  const matches = useFetchJson<HistoryArtifact[]>(search ? `/history?q=${encodeURIComponent(search)}` : null)
+  const options = useMemo(() => {
+    const seen = new Set<string>()
+    return [...(matches.data ?? []), ...(latest.data ?? [])].sort((a, b) => b.id - a.id).flatMap(entry => {
+      const row = toArtifact(entry.type, entry.indicator)
+      if (!row || seen.has(row.key)) return []
+      seen.add(row.key)
+      return [{ key: row.key, entry }]
+    })
+  }, [latest.data, matches.data])
+  const shown = options.filter(o => o.entry.indicator.toLowerCase().includes(filter.trim().toLowerCase()))
+  const busy = latest.loading || matches.loading || search !== filter.trim()
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border border-border bg-muted/10 p-4 min-w-0">
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor="event-history" className="text-sm font-medium text-foreground">{t('mispEvent.fromHistory')}</label>
+        {ticked > 0 && <span className="text-xs text-muted-foreground">{tn('mispEvent.ticked', ticked)}</span>}
+      </div>
+      <p className="text-xs text-muted-foreground">{rich(t('mispEvent.fromHistoryHelp'))}</p>
+      <Input id="event-history" value={filter} onChange={e => setFilter(e.target.value)} placeholder={t('mispEvent.filter')}
+        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} className="h-9" autoComplete="off" spellCheck={false} />
+      <ul className="h-56 overflow-y-auto rounded-md border border-border divide-y divide-border/60 text-xs">
+        {shown.map(({ key, entry }) => (
+          <li key={key}>
+            <label className={`flex items-center gap-2.5 px-2.5 py-1.5 cursor-pointer hover:bg-muted/60 ${present.has(key) ? 'bg-primary/10' : ''}`}>
+              <input type="checkbox" checked={present.has(key)} onChange={e => onToggle(key, entry, e.target.checked)}
+                aria-label={t('mispEvent.select', { indicator: entry.indicator })} className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate font-mono text-foreground" title={entry.indicator}>{entry.indicator}</span>
+              <span className="shrink-0 text-muted-foreground">{t(`typeShort.${entry.type as IndicatorType}`)}</span>
+              <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">
+                {new Date(entry.timestamp.replace(' ', 'T') + 'Z').toLocaleDateString(locale)} · R {entry.score ?? '—'}
+              </span>
+            </label>
+          </li>
+        ))}
+        {shown.length === 0 && (
+          <li className="px-2.5 py-2 text-muted-foreground">
+            {latest.failed || matches.failed ? t('common.backendDown') : busy ? t('common.loading') : t('mispEvent.filterNone')}
+          </li>
+        )}
+      </ul>
+    </section>
   )
 }
 

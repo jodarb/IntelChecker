@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 from pathlib import Path
 from contextlib import contextmanager
@@ -90,7 +91,8 @@ def save_query(
         return cur.lastrowid
 
 
-def list_history(limit: int = 200, indicator: str | None = None, ids: list[int] | None = None) -> list[dict]:
+def list_history(limit: int = 200, indicator: str | None = None, ids: list[int] | None = None,
+                 q: str | None = None) -> list[dict]:
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
         if ids is not None:
@@ -98,6 +100,13 @@ def list_history(limit: int = 200, indicator: str | None = None, ids: list[int] 
                 "SELECT id, indicator, type, timestamp, score, knowledge_score, quadrant, username, via FROM history "
                 f"WHERE id IN ({','.join('?' * len(ids))}) ORDER BY id DESC",
                 ids,
+            ).fetchall()
+        elif q:
+            like = "%" + re.sub(r"([\\%_])", r"\\\1", q) + "%"   # the text as typed, no wildcards
+            rows = conn.execute(
+                "SELECT id, indicator, type, timestamp, score, knowledge_score, quadrant, username, via FROM history "
+                "WHERE indicator LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT ?",
+                (like, limit),
             ).fetchall()
         elif indicator:
             rows = conn.execute(

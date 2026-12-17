@@ -1,0 +1,90 @@
+import { Check, X } from 'lucide-react'
+import TagsInput from '@/components/TagsInput'
+import { useI18n } from '@/i18n/useI18n'
+import { rich } from '@/i18n/rich'
+
+// Connectors → Share: the settings only a share destination (a MISP that receives
+// events) has, and the result of checking what its API key can do.
+
+export interface ShareSettings {
+  distribution: number
+  threat_level: number
+  tags: string[]
+  allow_publish: boolean
+}
+
+export interface SharePermissions {
+  user: string | null
+  org: string | null
+  role: string | null
+  can_add: boolean
+  can_tag: boolean
+  can_publish: boolean
+}
+
+export interface ShareCheck {
+  busy: boolean
+  result?: SharePermissions
+  error?: string
+}
+
+const selectClass = 'h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
+const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground'
+
+export function ShareSettingsFields({ value, onChange }: { value: ShareSettings; onChange: (value: ShareSettings) => void }) {
+  const { t } = useI18n()
+  const set = (change: Partial<ShareSettings>) => onChange({ ...value, ...change })
+  return (
+    <fieldset className="flex flex-col gap-3 border-t border-border pt-3">
+      <legend className="sr-only">{t('connectors.shareDefaults')}</legend>
+      <span aria-hidden="true" className="text-sm font-medium text-foreground">{t('connectors.shareDefaults')}</span>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <label className={fieldLabel}>
+          {t('mispEvent.distribution')}
+          <select value={value.distribution} onChange={e => set({ distribution: Number(e.target.value) })} className={selectClass}>
+            {([0, 1, 2, 3] as const).map(d => <option key={d} value={d}>{t(`mispEvent.distribution.${d}`)}</option>)}
+          </select>
+        </label>
+        <label className={fieldLabel}>
+          {t('mispEvent.threatLevel')}
+          <select value={value.threat_level} onChange={e => set({ threat_level: Number(e.target.value) })} className={selectClass}>
+            {([1, 2, 3, 4] as const).map(l => <option key={l} value={l}>{t(`misp.level.${l}`)}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="share-tags" className="text-sm font-medium text-foreground">{t('connectors.shareTags')}</label>
+        <p className="text-xs text-muted-foreground">{t('connectors.shareTagsHelp')}</p>
+        <TagsInput id="share-tags" value={value.tags} onChange={tags => set({ tags })} />
+      </div>
+      <label className="flex items-center gap-2 text-sm text-foreground">
+        <input type="checkbox" checked={value.allow_publish} onChange={e => set({ allow_publish: e.target.checked })} className="h-4 w-4" />
+        {t('connectors.sharePublish')}
+      </label>
+      <p className="text-xs text-muted-foreground -mt-1">{rich(t('connectors.sharePublishHelp'))}</p>
+    </fieldset>
+  )
+}
+
+export function ShareCheckResult({ check }: { check: ShareCheck }) {
+  const { t } = useI18n()
+  if (check.error) return <p role="alert" className="text-xs text-red-400">{check.error}</p>
+  const { result } = check
+  if (!result) return null
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+      {(['add', 'tag', 'publish'] as const).map(p => {
+        const ok = result[`can_${p}`]
+        return (
+          <span key={p} className={`inline-flex items-center gap-1 ${ok ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'}`}>
+            {ok ? <Check className="h-3.5 w-3.5" aria-label={t('common.yes')} /> : <X className="h-3.5 w-3.5" aria-label={t('common.no')} />}
+            {t(`connectors.shareCan.${p}`)}
+          </span>
+        )
+      })}
+      <span className="text-muted-foreground">
+        {t('connectors.shareCheckUser', { user: result.user ?? '—', org: result.org ?? '—', role: result.role ?? '—' })}
+      </span>
+    </div>
+  )
+}
