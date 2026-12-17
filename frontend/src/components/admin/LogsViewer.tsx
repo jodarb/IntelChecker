@@ -21,7 +21,7 @@ const AUTO_REFRESH_MS = 10_000
 const EVENTS: Partial<Record<LogName, string[]>> = {
   auth: ['login.', 'login.success', 'login.failure', 'login.throttled', 'logout', 'password.', 'token.',
     'token.rejected', 'access.denied', 'user.', 'secret.reveal', 'misp.event.'],
-  config: ['connector.key.', 'connector.instance.', 'weights.', 'quota.'],
+  config: ['connector.key.', 'connector.instance.', 'weights.', 'quota.', 'settings.'],
 }
 
 interface LogFile { file: string; date: string | null; size: number; modified: string }

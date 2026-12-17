@@ -40,6 +40,7 @@ The Vite dev server proxies `/api/*` to `http://localhost:8000` (see `frontend/v
 | `backend/data/connectors.json` | API keys and MISP / OpenCTI instances saved from the Connectors page (`app/core/connectors.py`), mode 0600. Re-read when it changes; no restart needed. |
 | `.env` (repo root) | `FRONTEND_PORT` / `BACKEND_PORT` for Docker Compose (defaults `8080` / `8000`). Not passed into any container. Template in `.env.example`. |
 | `logo-light.png` / `logo-dark.png` (repo root) | Optional company logo for the header, one per theme; a single file serves both (`frontend/src/lib/companyLogo.ts`). Gitignored. Read when the frontend is built: rebuild (or restart `npm run dev`) after adding, replacing or removing one. |
+| `backend/data/settings.json` | Window of the recent lookup notice, written by Admin → Lookups. Defaults apply without it. |
 | `backend/data/weights.json` | Verdict weights, thresholds and Knowledge saturation, written by the Admin page. No rebuild needed. |
 | `backend/data/history.db` | SQLite query history, created on first run. |
 | `backend/data/feeds/` | Last good download of the ransomware.live lists, the Tor exit list, the MISP galaxy threat actors and the SEC ticker list (gzip), so a restart doesn't wait out their 30-minute download limits (`CachedFeed(persist=…)` in `app/core/feeds.py`). Safe to delete. |

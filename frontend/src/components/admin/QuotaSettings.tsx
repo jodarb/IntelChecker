@@ -19,7 +19,7 @@ const selectClass =
   'h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
 const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground'
 
-function DurationInput({ label, value, onChange }: { label: string; value: Duration; onChange: (d: Duration) => void }) {
+export function DurationInput({ label, value, onChange }: { label: string; value: Duration; onChange: (d: Duration) => void }) {
   const { t } = useI18n()
   return (
     <div className={fieldLabel}>

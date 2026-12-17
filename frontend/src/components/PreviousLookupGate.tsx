@@ -8,7 +8,7 @@ import ScoreBadge from '@/components/results/ScoreBadge'
 import { Button } from '@/components/ui/button'
 import { useQuota } from '@/hooks/useQuota'
 import { useI18n } from '@/i18n/useI18n'
-import { agoText, artifactKey, latestLookups, NOTICE_HOURS, type PreviousLookup } from '@/lib/previousLookup'
+import { agoText, artifactKey, latestLookups, type PreviousLookup } from '@/lib/previousLookup'
 import { isLiveRun } from '@/lib/rerun'
 import { knowledgeColor } from '@/lib/scoreColors'
 import { QUADRANT_META, quadrantLabel } from '@/quadrants'
@@ -42,7 +42,7 @@ export default function PreviousLookupGate({ indicator, type, tab, fallback, chi
   useEffect(() => {
     if (go) return
     let stale = false
-    latestLookups([{ indicator, type }], NOTICE_HOURS)
+    latestLookups([{ indicator, type }])
       .then(m => m.get(key))
       .catch(() => undefined)   // the question is a courtesy: never in the way of the lookup
       .then(previous => {
@@ -110,11 +110,11 @@ function Notice({ previous: p, type, onLive }: { previous: PreviousLookup; type:
       </div>
       <p className="text-muted-foreground">{t(quota ? 'previous.helpTokens' : 'previous.help')}</p>
       <div className="flex flex-wrap gap-2">
-        <Button asChild>
+        <Button asChild variant={p.fresh ? 'default' : 'outline'}>
           {/* replace: from the saved result, "Back" returns to the search, not to this question */}
           <Link to={`/history/${p.id}`} replace><History className="h-4 w-4" />{t('previous.open')}</Link>
         </Button>
-        <Button variant="outline" onClick={onLive}><RotateCw className="h-4 w-4" />{t('previous.live')}</Button>
+        <Button variant={p.fresh ? 'outline' : 'default'} onClick={onLive}><RotateCw className="h-4 w-4" />{t('previous.live')}</Button>
       </div>
     </section>
   )

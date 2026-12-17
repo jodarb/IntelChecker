@@ -10,6 +10,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { rich } from '@/i18n/rich'
 import BackButton from '@/components/BackButton'
 import { useSearchParams } from 'react-router-dom'
+import LookupSettings from '@/components/admin/LookupSettings'
 import LogsViewer from '@/components/admin/LogsViewer'
 
 /** Every weight (and both thresholds) lives on a 0–10 scale; the backend rejects anything else. */
@@ -158,14 +159,14 @@ function EngineRow({
   )
 }
 
-type Section = 'weights' | 'logs'
-const SECTIONS: Section[] = ['weights', 'logs']
+type Section = 'weights' | 'lookups' | 'logs'
+const SECTIONS: Section[] = ['weights', 'lookups', 'logs']
 
 export default function AdminPage() {
   const { t } = useI18n()
   // ?section=logs, so the tab survives a reload and can be linked to.
   const [params, setParams] = useSearchParams()
-  const section: Section = params.get('section') === 'logs' ? 'logs' : 'weights'
+  const section = SECTIONS.find(s => s === params.get('section')) ?? 'weights'
   return (
     <Layout>
       <main className={`flex-1 px-6 py-6 w-full mx-auto flex flex-col gap-6 ${section === 'logs' ? 'max-w-7xl' : 'max-w-4xl'}`}>
@@ -174,7 +175,7 @@ export default function AdminPage() {
           <div>
             <h2 className="text-xl font-semibold text-foreground">{t('admin.title')}</h2>
             <p className="text-sm text-muted-foreground mt-1">
-              {section === 'logs' ? t('admin.logsSubtitle') : t('admin.subtitle')}
+              {t(section === 'logs' ? 'admin.logsSubtitle' : section === 'lookups' ? 'previous.subtitle' : 'admin.subtitle')}
             </p>
           </div>
         </div>
@@ -188,7 +189,7 @@ export default function AdminPage() {
             </button>
           ))}
         </div>
-        {section === 'logs' ? <LogsViewer /> : <WeightsEditor />}
+        {section === 'logs' ? <LogsViewer /> : section === 'lookups' ? <LookupSettings /> : <WeightsEditor />}
       </main>
     </Layout>
   )

@@ -59,6 +59,16 @@ Los tokens de consulta limitan cuántas consultas puede lanzar cada analista. No
 
 Un usuario sin tokens ve cuándo se renuevan en lugar de los resultados; no se consulta nada ni se guarda en el Historial. Los clientes de la API reciben un `429 NoTokensLeft`. Los saldos se guardan en `backend/data/users.db` y los cambios, en `config.log`.
 
+### Consultas recientes
+
+**Admin → Consultas** define cuándo la página de resultados ofrece un resultado guardado antes de lanzar una consulta ([guía de usuario](user-guide.es.md#consultas-recientes)):
+
+- **Ofrecer el resultado guardado de consultas recientes** — activado por defecto. Desactivado, todas las consultas se lanzan directamente.
+- **Ofrecer las de los últimos** — la antigüedad máxima de la consulta, la lanzara quien la lanzara: 30 días por defecto, de 1 hora a 365 días.
+- **Recomendar abrirlo hasta** — hasta esa antigüedad el botón destacado abre el resultado guardado; a partir de ahí, es la consulta en vivo. 24 horas por defecto.
+
+Los cambios se aplican al momento y quedan en `config.log`. Se guardan en `backend/data/settings.json`. La opción de **Bulk** tiene su propia ventana, que se elige en cada lote, y `POST /lookup` siempre consulta en vivo.
+
 ### Conectores (API keys, MISP y OpenCTI)
 
 Página **Conectores** (cabecera → **Conectores**, o `/connectors` — solo visible para admins):
@@ -93,7 +103,7 @@ El backend escribe cuatro logs en **`backend/data/logs/`** (dentro del volumen d
 |---|---|
 | `app.log` | Log general: arranque, avisos, errores y trazas (`LOG_LEVEL`, `INFO` por defecto). También sale en `docker compose logs backend`. |
 | `auth.log` | Registro de auditoría de seguridad, una línea `evento clave=valor` por evento con la IP del cliente: `login.success`, `login.failure` (con el motivo real en `reason`: `unknown_user`, `bad_password`, `disabled` — el usuario solo ve "Usuario o contraseña incorrectos"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (token de API desconocido, caducado o revocado), `access.denied` (el rol no tiene el permiso), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal`, `misp.event.create` / `misp.event.publish` (quién, instancia, id del evento, número de artefactos y tokens de consulta ganados) y `user.bootstrap`. Nunca se escriben contraseñas ni tokens (solo el prefijo público de un token). |
-| `config.log` | Cambios de configuración de los admins, mismo formato que `auth.log` (quién, IP): `connector.key.set` / `connector.key.delete` (solo el nombre de la variable), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI y destinos de Share: nombre, URL, cada campo cambiado como `antes->después`; una clave nueva solo como `key=changed`), `weights.update` y `weights.reset` (cada valor cambiado, p. ej. `engines.virustotal.risk=8->3 thresholds.risk=5->6`), y los tokens de consulta: `quota.policy.update`, `quota.user.update` y `quota.user.grant`. Nunca se escribe el valor de una clave. |
+| `config.log` | Cambios de configuración de los admins, mismo formato que `auth.log` (quién, IP): `connector.key.set` / `connector.key.delete` (solo el nombre de la variable), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI y destinos de Share: nombre, URL, cada campo cambiado como `antes->después`; una clave nueva solo como `key=changed`), `weights.update` y `weights.reset` (cada valor cambiado, p. ej. `engines.virustotal.risk=8->3 thresholds.risk=5->6`), y los tokens de consulta: `quota.policy.update`, `quota.user.update` y `quota.user.grant`; `settings.update`. Nunca se escribe el valor de una clave. |
 | `access.log` | Una línea por petición en el *Combined Log Format* de Apache — cliente, usuario, hora, línea de petición, estado, bytes, referer, user agent — más el tiempo de respuesta en microsegundos (`%D` de Apache). Las rutas son las del backend, sin el prefijo `/api`. Se conserva la query string (p. ej. `/history?indicator=…`); los indicadores de las consultas van en el cuerpo de la petición y no se registran. |
 
 La dirección del cliente es la cabecera `X-Real-IP` que pone el proxy nginx. Las peticiones enviadas directamente al puerto del backend (`BACKEND_PORT`) pueden poner esa cabecera ellas mismas, así que no expongas ese puerto fuera del host si necesitas fiarte de la IP de los logs. Otros ajustes en `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (imprimir también las líneas de acceso por stdout).

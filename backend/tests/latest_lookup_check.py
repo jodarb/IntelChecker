@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["LOG_DIR"] = tempfile.mkdtemp()
 
 from app import main  # noqa: E402
-from app.core import auth, db, quota  # noqa: E402
+from app.core import auth, db, quota, settings  # noqa: E402
 
 OK = {"data": {"error": {"code": "NotFound"}}, "error": None}       # answered: it has nothing
 FAILED = {"data": {"error": {"code": "Timeout"}}, "error": None}
@@ -32,6 +32,7 @@ class LatestLookup(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         for p in (mock.patch.object(auth, "_DB_PATH", Path(tmp.name) / "users.db"),
                   mock.patch.object(db, "_DB_PATH", Path(tmp.name) / "history.db"),
+                  mock.patch.object(settings, "_PATH", Path(tmp.name) / "settings.json"),
                   mock.patch.object(main, "current_engines", lambda: ENGINES)):
             p.start()
             self.addCleanup(p.stop)
@@ -62,6 +63,25 @@ class LatestLookup(unittest.TestCase):
         self.assertNotIn("results", found)
         self.assertIsNone(self.latest(hours=1))
 
+    def test_window_and_freshness_set_by_the_admin(self):
+        self.save(hours_ago=40 * 24)
+        self.assertIsNone(self.latest(hours=None))                  # 30 days by default
+        settings.save({"notice_hours": 60 * 24, "fresh_hours": 24})
+        self.assertIs(self.latest(hours=None)["fresh"], False)
+        settings.save({"notice_hours": 60 * 24, "fresh_hours": 50 * 24})
+        self.assertIs(self.latest(hours=None)["fresh"], True)
+        settings.save({"notice_hours": 0, "fresh_hours": 24})       # off, but not for who asks for a window
+        self.assertIsNone(self.latest(hours=None))
+        self.assertIsNotNone(self.latest(hours=60 * 24))
+
+    def test_settings_are_validated_and_survive_a_damaged_file(self):
+        for bad in (-1, 8761, True, "24", None):
+            with self.assertRaises(main.HTTPException):
+                settings.save({"notice_hours": bad, "fresh_hours": 24})
+        for text in ("{", "[]", '{"notice_hours": -5}'):
+            settings._PATH.write_text(text)
+            self.assertEqual(settings.get(), settings.DEFAULTS)
+
     def test_type_and_case(self):
         self.save("Example.com", "ip")
         self.save("http://x.test/AbC", "url")
@@ -89,14 +109,21 @@ class LatestLookup(unittest.TestCase):
         auth.create_user("leo", "password1", "reader")
         body = {"artifacts": [{"indicator": i, "type": "ip"} for i in ("1.1.1.1", "2.2.2.2")]}
 
+        forbidden, saved = [], []
+
         async def run():
             transport = httpx.ASGITransport(app=main.app)
             async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
                 anonymous = await c.post("/history/latest", json=body)
-                main.app.dependency_overrides[auth.current_user] = lambda: auth.get_user(2)
+                main.app.dependency_overrides[auth.current_user] = lambda: {**auth.get_user(2), "auth": "session"}
                 try:
                     ok = await c.post("/history/latest", json=body)
                     too_many = await c.post("/history/latest", json={"artifacts": body["artifacts"] * 101})
+                    forbidden.append(await c.get("/settings"))
+                    forbidden.append(await c.put("/settings", json=settings.DEFAULTS))
+                    main.app.dependency_overrides[auth.current_user] = lambda: {**auth.get_user(1), "auth": "session"}
+                    saved.append(await c.put("/settings", json={"notice_hours": 48, "fresh_hours": 5}))
+                    saved.append(await c.get("/settings"))
                     bad_window = await c.post("/history/latest", json={**body, "hours": 0})
                 finally:
                     main.app.dependency_overrides.clear()
@@ -104,6 +131,8 @@ class LatestLookup(unittest.TestCase):
 
         anonymous, ok, too_many, bad_window = asyncio.run(run())
         self.assertEqual([r.status_code for r in (anonymous, ok, too_many, bad_window)], [401, 200, 422, 422])
+        self.assertEqual([r.status_code for r in forbidden], [403, 403])
+        self.assertEqual([r.json() for r in saved], [{"notice_hours": 48, "fresh_hours": 5}] * 2)
         self.assertEqual([e and e["indicator"] for e in ok.json()], [None, "2.2.2.2"])
 
 

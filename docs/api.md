@@ -110,7 +110,7 @@ Response:
 | `GET /history?ids=1,2,3` | reader | Those entries, same fields. |
 | `GET /history/{id}` | reader | One lookup with every source's stored response and contributions. |
 | `GET /history/frequency?indicator=…` | reader | Times looked up in the last 24 h / 72 h / 30 d. |
-| `POST /history/latest` | reader | `{artifacts: [{indicator, type}], hours}` (up to 200; `hours` 1–720, default 24) → for each one, in order, its latest lookup in that window, or `null`: scores, quadrant, `username`, `via`, `responded`, `queried`, `age_seconds`. Lookups that fewer than half of the sources connected now responded to are ignored. Queries no source and costs no token. |
+| `POST /history/latest` | reader | `{artifacts: [{indicator, type}], hours}` (up to 200; `hours` 1–8760, default: the window set in **Admin → Lookups**) → for each one, in order, its latest lookup in that window by any user, or `null`: `id`, scores, quadrant, `username`, `via`, `responded`, `queried`, `age_seconds`, `fresh`. Lookups that fewer than half of the sources connected now responded to are ignored. Queries no source and costs no token. `POST /lookup` never checks this: to avoid repeating lookups, call it first and read `GET /history/{id}`. |
 | `GET /misp/targets` | analyst¹ | Share destinations (`share_<N>`, the `instance` of the calls below), with the `distribution` of their events, the default `threat_level`, the `fixed_tags` every event gets, the optional `tags` to choose from, `ids_required` and `allow_publish`. |
 | `POST /misp/check` `{instance, values}` | analyst¹ | Every event of the destination that holds each value, whoever created it: `{value: [{event_id, info, url}]}`, newest first. The values are sent to that MISP. |
 | `POST /misp/uploaded` `{instance, values}` | analyst¹ | Which values were already uploaded to the destination from IntelChecker: `{value: [{id, event_id, info, url, timestamp, username}]}` (`id` = the upload's), newest first. MISP isn't asked, so other events it holds are not reported. |
@@ -120,6 +120,7 @@ Response:
 | `GET /weights` | any | Current weights and thresholds. |
 | `GET /auth/me` | any | The user behind the token/session and their permissions. |
 | `GET` / `PUT /quota/policy` `{amount, period_hours, carry_hours, share_reward}` | admin | General lookup token settings; `carry_hours` 0 = unused tokens aren't kept. |
+| `GET` / `PUT /settings` `{notice_hours, fresh_hours}` | admin | When the UI offers a recent lookup (`notice_hours` 0 = never). |
 | `PUT /users/{id}/quota` `{amount, period_hours, carry_hours}` · `DELETE /users/{id}/quota` | admin | Settings of one analyst / back to the general ones. Returns their balance. |
 | `POST /users/{id}/quota/grant` `{amount}` | admin | Adds extra lookup tokens, which don't expire. Returns the balance. |
 | `GET /connectors` | admin | API keys (status, source `ui`/`env`, last 4 chars — never the key), MISP and OpenCTI instances, files in `backend/certs/`. |

@@ -16,6 +16,7 @@ from app.core import logreader
 from app.core import db as history_db
 from app.core import weights as weights_store
 from app.core import connectors
+from app.core import settings as general_settings
 from app.core.registry import INDICATOR_TYPES, STATIC_ENGINES, engines as current_engines, is_connected
 from app.core.verdict import NOT_APPLICABLE_ERROR_CODES, compute_verdict, get_engine_assessment
 from app.services import (
@@ -163,6 +164,11 @@ class QuotaRequest(BaseModel):
 
 class QuotaPolicyRequest(QuotaRequest):
     share_reward: int   # tokens earned per event shared to a MISP
+
+
+class SettingsRequest(BaseModel):
+    notice_hours: int   # 0 = never offer an earlier lookup
+    fresh_hours: int
 
 
 class QuotaGrantRequest(BaseModel):
@@ -813,6 +819,19 @@ def get_weights():
     return weights_store.get_weights()
 
 
+@app.get("/settings", dependencies=[IsAdmin])
+def get_settings():
+    return general_settings.get()
+
+
+@app.put("/settings")
+def put_settings(req: SettingsRequest, admin: dict = IsAdmin):
+    before = general_settings.get()
+    saved = general_settings.save(req.model_dump())
+    config_change("settings.update", by=admin["username"], **logs.diff(before, saved))
+    return saved
+
+
 @app.put("/weights")
 def put_weights(payload: dict, admin: dict = IsAdmin):
     before = weights_store.get_weights()
@@ -965,7 +984,7 @@ class ArtifactRef(BaseModel):
 
 class LatestLookupsRequest(BaseModel):
     artifacts: list[ArtifactRef] = Field(max_length=200)
-    hours: int = Field(24, ge=1, le=720)
+    hours: int | None = Field(None, ge=1, le=8760)   # default: the window set in Admin
 
 
 def _latest_lookup(artifact: ArtifactRef, hours: int, connected: int) -> dict | None:
@@ -993,10 +1012,15 @@ def _latest_lookup(artifact: ArtifactRef, hours: int, connected: int) -> dict | 
 # POST because of the number of artifacts, and so that they stay out of access.log.
 @app.post("/history/latest", dependencies=[CanReadHistory])
 def latest_lookups(req: LatestLookupsRequest):
-    """For each artifact, in the same order, its latest lookup in the last `hours`, or null.
-    The UI asks before running a lookup. Queries no source and costs no token."""
+    """For each artifact, in the same order, its latest lookup by any user in the last `hours`,
+    or null. The UI asks before running a lookup. Queries no source and costs no token."""
+    settings = general_settings.get()
+    hours = req.hours or settings["notice_hours"]
+    if not hours:   # the notice is switched off
+        return [None] * len(req.artifacts)
     connected = Counter(t for meta in current_engines().values() if is_connected(meta) for t in meta["supports"])
-    return [_latest_lookup(a, req.hours, connected[a.type]) for a in req.artifacts]
+    found = [_latest_lookup(a, hours, connected[a.type]) for a in req.artifacts]
+    return [e and {**e, "fresh": e["age_seconds"] <= settings["fresh_hours"] * 3600} for e in found]
 
 
 # Must be registered before /history/{entry_id} — otherwise "frequency" would be

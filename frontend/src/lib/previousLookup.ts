@@ -15,22 +15,23 @@ export interface PreviousLookup {
   responded: number
   queried: number
   age_seconds: number
+  /** Recent enough to suggest opening it rather than a live lookup (set in Admin) */
+  fresh: boolean
   /** UTC, "YYYY-MM-DD HH:MM:SS" */
   timestamp: string
 }
 
 export interface ArtifactRef { indicator: string; type: string }
 
-/** How recent a lookup must be for the notice shown before running another. */
-export const NOTICE_HOURS = 24
-
 /** Choices for the bulk lookup, in hours. */
 export const BULK_WINDOWS = [1, 8, 24, 72, 168]
+export const BULK_DEFAULT_HOURS = 24
 
 export const artifactKey = (a: ArtifactRef) => `${a.type}|${a.indicator}`
 
-/** The latest lookup of each artifact in the last `hours`, by artifactKey; those without one are missing. */
-export async function latestLookups(artifacts: ArtifactRef[], hours: number): Promise<Map<string, PreviousLookup>> {
+/** The latest lookup of each artifact, by any user, in the last `hours` (default: the window set
+ *  in Admin), by artifactKey; those without one are missing. */
+export async function latestLookups(artifacts: ArtifactRef[], hours?: number): Promise<Map<string, PreviousLookup>> {
   if (artifacts.length === 0) return new Map()
   const found = await apiJson<(PreviousLookup | null)[]>('/history/latest', 'POST', {
     artifacts: artifacts.map(({ indicator, type }) => ({ indicator, type })), hours,

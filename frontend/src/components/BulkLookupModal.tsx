@@ -13,7 +13,7 @@ import { useEngineToggles } from '@/hooks/useEngineToggles'
 import type { StatusMap } from '@/hooks/useEngines'
 import { useQuota } from '@/hooks/useQuota'
 import { useMispUpload } from '@/hooks/useMispUpload'
-import { agoText, artifactKey, BULK_WINDOWS, latestLookups, NOTICE_HOURS, type PreviousLookup } from '@/lib/previousLookup'
+import { agoText, artifactKey, BULK_DEFAULT_HOURS, BULK_WINDOWS, latestLookups, type PreviousLookup } from '@/lib/previousLookup'
 import { mispEventUrl } from '@/lib/mispEvent'
 import { cn } from '@/lib/utils'
 
@@ -61,7 +61,7 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
   const [rows, setRows] = useState<Row[] | null>(null)
   const [running, setRunning] = useState(false)
   const [skip, setSkip] = useState(false)
-  const [skipHours, setSkipHours] = useState(NOTICE_HOURS)
+  const [skipHours, setSkipHours] = useState(BULK_DEFAULT_HOURS)
   const [skipError, setSkipError] = useState(false)
   const [recent, setRecent] = useState<{ key: string; found: Map<string, PreviousLookup> } | null>(null)
   const ctrlRef = useRef<AbortController | null>(null)

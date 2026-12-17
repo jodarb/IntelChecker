@@ -59,6 +59,16 @@ Lookup tokens limit how many lookups each analyst can run. They are not API toke
 
 A user without tokens sees when they renew instead of the results; nothing is queried or saved to History. API clients get a `429 NoTokensLeft`. The balances are stored in `backend/data/users.db`, and the changes in `config.log`.
 
+### Recent lookups
+
+**Admin → Lookups** sets when the results page offers a saved result before running a lookup ([user guide](user-guide.md#recent-lookups)):
+
+- **Offer the saved result of recent lookups** — on by default. Off, every lookup runs directly.
+- **Offer those of the last** — how old the lookup can be, whoever ran it: 30 days by default, from 1 hour to 365 days.
+- **Recommend opening it up to** — up to this age the highlighted button opens the saved result; from then on, it is the live lookup. 24 hours by default.
+
+Changes apply at once and are logged in `config.log`. They are stored in `backend/data/settings.json`. The **Bulk** option has its own window, chosen in each batch, and `POST /lookup` always runs live.
+
 ### Connectors (API keys, MISP and OpenCTI)
 
 **Connectors** page (header → **Connectors**, or `/connectors` — only visible to admins):
@@ -93,7 +103,7 @@ The backend writes four logs to **`backend/data/logs/`** (inside the data volume
 |---|---|
 | `app.log` | General log: startup, warnings, errors and tracebacks (`LOG_LEVEL`, default `INFO`). Also printed by `docker compose logs backend`. |
 | `auth.log` | Security audit trail, one `event key=value` line per event with the client IP: `login.success`, `login.failure` (with the real `reason`: `unknown_user`, `bad_password`, `disabled` — the user only sees "Invalid username or password"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (unknown, expired or revoked API token), `access.denied` (the role lacks the permission), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal`, `misp.event.create` / `misp.event.publish` (who, instance, event id, number of artifacts and lookup tokens earned) and `user.bootstrap`. Passwords and tokens are never written (only a token's public prefix). |
-| `config.log` | Admin configuration changes, same format as `auth.log` (who, IP): `connector.key.set` / `connector.key.delete` (variable name only), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI and Share destinations: name, URL, each changed field as `old->new`; a new key only as `key=changed`), `weights.update` and `weights.reset` (each changed value, e.g. `engines.virustotal.risk=8->3 thresholds.risk=5->6`), and the lookup tokens: `quota.policy.update`, `quota.user.update` and `quota.user.grant`. Key values are never written. |
+| `config.log` | Admin configuration changes, same format as `auth.log` (who, IP): `connector.key.set` / `connector.key.delete` (variable name only), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI and Share destinations: name, URL, each changed field as `old->new`; a new key only as `key=changed`), `weights.update` and `weights.reset` (each changed value, e.g. `engines.virustotal.risk=8->3 thresholds.risk=5->6`), and the lookup tokens: `quota.policy.update`, `quota.user.update` and `quota.user.grant`; `settings.update`. Key values are never written. |
 | `access.log` | One line per request in Apache's *Combined Log Format* — client, user, time, request line, status, bytes, referer, user agent — plus the response time in microseconds (Apache `%D`). Paths are the backend's, without the `/api` prefix. Query strings are kept (e.g. `/history?indicator=…`); lookup indicators travel in the request body and are not logged. |
 
 The client address is the `X-Real-IP` header set by the nginx proxy. Requests sent straight to the backend port (`BACKEND_PORT`) can set that header themselves, so don't expose that port beyond the host if the IP in the logs must be trusted. Other settings in `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (also print access lines on stdout).
