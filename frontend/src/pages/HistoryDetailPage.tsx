@@ -19,6 +19,7 @@ import { BACKEND_DOWN } from '@/i18n/errors'
 import { cardState, compareCards } from '@/resultOrder'
 import { useAuth } from '@/auth/context'
 import { rerunUrl } from '@/lib/rerun'
+import { MispUploadButton, MispUploadedNote } from '@/components/MispUpload'
 import BackButton from '@/components/BackButton'
 
 interface StoredEngineResult {
@@ -196,9 +197,12 @@ export default function HistoryDetailPage() {
                 </Link>
               </Button>
             )}
+            <MispUploadButton historyId={entry.id} type={entry.type} indicator={entry.indicator} />
             <SearchFrequencyCard indicator={entry.indicator} excludeSelf />
           </div>
         </div>
+
+        <MispUploadedNote type={entry.type} indicator={entry.indicator} />
 
         {entry.type === 'company' ? (
           <CompanyReport indicator={entry.indicator} results={resultsForSummary}>

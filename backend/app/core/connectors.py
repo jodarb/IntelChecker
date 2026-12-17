@@ -94,6 +94,12 @@ _OPENCTI_ID_RE = re.compile(r"^opencti_(\d+)$")
 _MAX_SECRET = 1024
 _MAX_RISK_TAGS = 200
 _MAX_TAG_LENGTH = 255
+_MAX_PUSH_TAGS = 50
+
+# Uploading events to a MISP instance (services/misp_push.py): off until an admin allows
+# it. `key` is an optional API key with write permission ("" = use the lookup key).
+_PUSH_DEFAULTS = {"enabled": False, "key": "", "distribution": 0, "threat_level": 4,
+                  "tags": [], "allow_publish": False}
 
 
 # ── Persistence ───────────────────────────────────────────────────────────────
@@ -274,7 +280,8 @@ def instances(kind: str) -> list[dict]:
             "client_key": str(m.get("client_key") or ""),
             "weight": m.get("weight", k["weight"]),
             "knowledge_weight": m.get("knowledge_weight", k["knowledge_weight"]),
-            **({"risk_tags": m.get("risk_tags") or []} if kind == "misp" else {}),
+            **({"risk_tags": m.get("risk_tags") or [],
+                "push": {**_PUSH_DEFAULTS, **(m.get("push") or {})}} if kind == "misp" else {}),
         } for m in _stored(kind)),
         key=lambda m: int(k["id_re"].match(m["id"]).group(1)),
     )
@@ -295,8 +302,14 @@ def list_instances(kind: str) -> list[dict]:
         "has_key": bool(m["key"]),
         "hint": _hint(m["key"]),
         "connected": bool(m["url"]) and bool(m["key"]),
-        **({"risk_tags": m["risk_tags"]} if kind == "misp" else {}),
+        **({"risk_tags": m["risk_tags"], "push": _public_push(m["push"])} if kind == "misp" else {}),
     } for m in instances(kind)]
+
+
+def _public_push(push: dict) -> dict:
+    """Upload settings without the key."""
+    return {**{k: v for k, v in push.items() if k != "key"},
+            "has_key": bool(push["key"]), "hint": _hint(push["key"])}
 
 
 def reveal_instance_key(kind: str, instance_id: str) -> dict:
@@ -339,6 +352,48 @@ def _validate_risk_tags(value) -> list[dict]:
     return out
 
 
+def validate_tags(value) -> list[str]:
+    """Tag names for an uploaded event: trimmed, without repeats."""
+    if not isinstance(value, list) or len(value) > _MAX_PUSH_TAGS:
+        raise api_error(422, "InvalidMispTags", f"At most {_MAX_PUSH_TAGS} tags.")
+    out: dict[str, str] = {}
+    for tag in value:
+        tag = tag.strip() if isinstance(tag, str) else ""
+        if not 1 <= len(tag) <= _MAX_TAG_LENGTH or not tag.isprintable():
+            raise api_error(422, "InvalidMispTags", f"Each tag must be 1–{_MAX_TAG_LENGTH} printable characters.")
+        out.setdefault(tag.casefold(), tag)
+    return list(out.values())
+
+
+def _validate_push(value, current: dict | None) -> dict:
+    """Upload settings merged over the current ones: omitted fields (and a null key)
+    keep their value, an empty key removes it."""
+    def fail(message: str):
+        raise api_error(422, "InvalidMispPush", message)
+
+    out = {**_PUSH_DEFAULTS, **(current or {})}
+    if value is None:
+        return out
+    if not isinstance(value, dict):
+        fail("push must be an object.")
+    for field in ("enabled", "allow_publish"):
+        if field in value:
+            if not isinstance(value[field], bool):
+                fail(f"{field} must be true or false.")
+            out[field] = value[field]
+    for field, low, high in (("distribution", 0, 3), ("threat_level", 1, 4)):
+        if field in value:
+            v = value[field]
+            if isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high:
+                fail(f"{field} must be a whole number from {low} to {high}.")
+            out[field] = v
+    if "tags" in value:
+        out["tags"] = validate_tags(value["tags"])
+    if value.get("key") is not None:
+        out["key"] = _validate_secret(value["key"], "API key") if value["key"] != "" else ""
+    return out
+
+
 def _validate(kind: str, fields: dict, current: dict | None, others: list[dict]) -> dict:
     """Validated copy of the editable fields. `current` is None when creating."""
     k = _kind(kind)
@@ -378,6 +433,8 @@ def _validate(kind: str, fields: dict, current: dict | None, others: list[dict])
         raise api_error(422, "InvalidCertFile", "A client key needs a client certificate.")
     if kind == "misp" and "risk_tags" in fields:
         out["risk_tags"] = _validate_risk_tags(fields["risk_tags"])
+    if kind == "misp" and "push" in fields:
+        out["push"] = _validate_push(fields["push"], current and current.get("push"))
     return out
 
 

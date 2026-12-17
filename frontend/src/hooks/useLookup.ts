@@ -65,11 +65,12 @@ function useAllEngineQueries(engines: EngineConfig[], indicator: string, type: s
 
 // Once every active engine has settled, log the query to the history — once per
 // indicator+type, not on every re-render (toggling an engine shouldn't spawn a new
-// history entry for the same search).
+// history entry for the same search). Returns the entry's id once saved.
 function useSaveToHistory(
   indicator: string, type: IndicatorType, config: VerdictConfig | null,
   activeEngines: EngineConfig[], results: ResultMap, verdict: VerdictResult,
-) {
+): number | null {
+  const [saved, setSaved] = useState<{ key: string; id: number } | null>(null)
   const savedKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!indicator || !config || activeEngines.length === 0) return
@@ -96,10 +97,13 @@ function useSaveToHistory(
         results: snapshot,
         contributions: verdict.contributions,
       }),
+    }).then(async res => {
+      if (res.ok) setSaved({ key, id: (await res.json()).id })
     }).catch(() => {
       // History logging is best-effort — a failure here shouldn't disrupt the lookup itself.
     })
   }, [indicator, type, config, activeEngines, results, verdict])
+  return saved?.key === `${indicator}|${type}` ? saved.id : null
 }
 
 export interface Lookup {
@@ -115,6 +119,8 @@ export interface Lookup {
   disabled: Set<string>
   /** Sources for the type without their API key */
   unconfigured: number
+  /** The history entry, once every source answered and it was saved */
+  historyId: number | null
 }
 
 export function useLookup(indicator: string, type: IndicatorType, engineFilter?: (e: EngineConfig) => boolean): Lookup {
@@ -157,10 +163,10 @@ export function useLookup(indicator: string, type: IndicatorType, engineFilter?:
     return ranked.sort((x, y) => compareCards(x.rank, y.rank)).map(x => x.engine)
   }, [engines, status, disabled, results, config, type])
 
-  useSaveToHistory(indicator, type, config, activeEngines, results, verdict)
+  const historyId = useSaveToHistory(indicator, type, config, activeEngines, results, verdict)
 
   return {
-    engines, activeEngines, sortedEngines, results, verdict, config, disabled,
+    engines, activeEngines, sortedEngines, results, verdict, config, disabled, historyId,
     unconfigured: engines.filter(e => status?.[e.id]?.connected === false).length,
   }
 }

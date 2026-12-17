@@ -54,6 +54,7 @@ export const docsEn = {
       'Only configured sources are listed. Sources without an API key are left out of the lookup entirely; admins see how many there are and a link to [Connectors](/connectors) to set them up.',
       'Lookups are always live — nothing is cached. Every completed lookup is saved to [History](/history) together with the user who ran it.',
       '**Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically, and defanged values (`hxxp://`, `example[.]com`) are accepted. Lines that aren\'t recognised, duplicates and `#` comments are skipped. Up to 200 per batch are analyzed, three at a time, with the enabled sources. Each artifact\'s Risk, Knowledge and quadrant appear as it finishes, linked to its History entry and exportable to CSV. Mind the sources\' quotas.',
+      '**Upload to MISP** (results page, History entries, several ticked History rows, finished **Bulk** batches, or **MISP event** in the header to type artifacts by hand) creates one event in a MISP instance where an admin allowed it. You review the type, category, IDS flag and comment of each artifact first. The event is always created unpublished; **Publish** appears afterwards only if an admin allowed it. Your own uploads never count in the verdict.',
       'Running lookups needs the **Analyst** or **Admin** role. **Readers** can only browse History; they don\'t see the home page search.',
       'The **EN / ES** selector in the header switches the interface language; the choice is remembered on this browser.',
     ],
@@ -182,6 +183,7 @@ export const docsEn = {
     list: [
       'The indicator itself is still sent to every enabled source that supports its type, so **the provider sees what you looked up**.',
       'Sources that download a whole list (Tor exit nodes, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) check it on the server: the indicator is not sent to them. Spamhaus is asked over DNS, through your resolver. BORME is searched on a local index; only the issues where the company appears are then requested.',
+      '**Uploading a MISP event** is the exception: it sends the artifacts you choose, with their comments, to the instance you pick.',
       'Switch a source off with its toggle under the search box (remembered in this browser). Admins decide which sources are configured on [Connectors](/connectors).',
       'For sensitive investigations, leave only your own MISP / OpenCTI instances and the sources you trust enabled.',
     ],
@@ -313,6 +315,7 @@ export const docsEn = {
     rows: [
       ['API keys', '[Connectors](/connectors) page', 'Saved in `backend/data/connectors.json` (0600, same volume) and applied at once. A key saved there wins over the same variable in `backend/.env`, which still works as a fallback (rebuild after editing it). A source without its key shows as not configured and is excluded from both scores.'],
       ['MISP instances', '[Connectors](/connectors) page', 'Any number, added and edited at runtime. New instances start at weights 0 / 9 (change them in Admin). Each one has its own list of **risk tags**: if the matching attribute or its event carries one, the source reports the risk you gave it (`*` = any text). For mutual TLS, put the cert in `backend/certs/` and select it on the instance. Instances defined with `MISP_<N>_*` in `backend/.env` are used until the first MISP change on Connectors, which copies them over; from then on those variables are ignored.'],
+      ['Uploading to MISP', '[Connectors](/connectors) page', 'Off by default, per instance: **Edit** → **Allow uploading events**. Optional separate API key, default distribution, threat level and tags, and whether publishing is allowed. **Check permissions** shows what the key can do without creating anything. Uploads are recorded in `history.db` and `auth.log`.'],
       ['OpenCTI instances', '[Connectors](/connectors) page', 'Same as MISP (name, URL, API token, TLS, mTLS), with `OPENCTI_<N>_*` in `backend/.env` until the first OpenCTI change on Connectors. Use the token of a dedicated read-only OpenCTI user; OpenCTI 6.0 or newer. Each instance answers IP, domain, URL, hash, threat actor and CVE.'],
       ['Weights & thresholds', '`backend/data/weights.json`', 'Written by Admin; survives restarts and rebuilds (Docker volume). Values above 10 from older versions are clamped to 10 on load. Reset to defaults deletes it.'],
       ['History', '`backend/data/history.db`', 'SQLite, same volume. Created automatically on first run.'],

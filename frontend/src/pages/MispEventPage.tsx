@@ -1,0 +1,446 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { CheckCircle2, ExternalLink, Loader2, Plus, Trash2, Upload } from 'lucide-react'
+import Layout from '@/components/Layout'
+import BackButton from '@/components/BackButton'
+import TagsInput from '@/components/TagsInput'
+import type { MispExport } from '@/components/MispUpload'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { useFetchJson } from '@/hooks/useFetchJson'
+import { useVerdictWeights } from '@/hooks/useVerdictWeights'
+import { useI18n } from '@/i18n/useI18n'
+import { rich } from '@/i18n/rich'
+import { authErrorText } from '@/i18n/errors'
+import { ApiError, apiJson } from '@/lib/api'
+import { parseBulk } from '@/lib/detect'
+import {
+  addArtifacts, canFlagIds, CATEGORIES, fromHistory, MAX_ATTRIBUTES, mispTypesFor, newUuid, toArtifact, today,
+  type EventArtifact, type HistoryArtifact,
+} from '@/lib/mispEvent'
+import { quadrantLabel } from '@/quadrants'
+import type { IndicatorType } from '@/registry'
+
+// Composer of a MISP event: artifacts from history entries (?history=1,2,3), typed by
+// hand, or both. The backend (services/misp_push.py) validates and uploads it.
+
+interface Target {
+  id: string
+  name: string
+  distribution: number
+  threat_level: number
+  tags: string[]
+  allow_publish: boolean
+}
+
+interface Created extends MispExport {
+  rejected: { type: string; value: string; reason: string | null }[]
+  missing_tags: string[]
+}
+
+type Existing = Record<string, { event_id: string; info: string | null; url: string }[]>
+
+const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
+const cellSelect = 'h-8 rounded-md border border-input bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
+const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground'
+
+export default function MispEventPage() {
+  const [params] = useSearchParams()
+  const ids = params.get('history') ?? ''
+  const [round, setRound] = useState(0)   // a new one after each upload: fresh form and list
+  return <Composer key={`${ids}#${round}`} ids={ids} onAnother={() => setRound(n => n + 1)} />
+}
+
+function Composer({ ids, onAnother }: { ids: string; onAnother: () => void }) {
+  const { t, locale } = useI18n()
+  const navigate = useNavigate()
+  const config = useVerdictWeights()
+  const targets = useFetchJson<Target[]>('/misp/targets')
+  const history = useFetchJson<HistoryArtifact[]>(ids ? `/history?ids=${encodeURIComponent(ids)}` : null)
+  const recent = useFetchJson<MispExport[]>('/misp/events')
+
+  const another = () => { if (ids) navigate('/misp'); else onAnother() }
+  const ready = targets.data && config && (!ids || history.data)
+
+  return (
+    <Layout>
+      <main className="flex-1 px-6 py-6 w-full max-w-6xl mx-auto flex flex-col gap-6">
+        <div className="flex items-start gap-4">
+          <BackButton />
+          <div>
+            <h2 className="text-xl font-semibold text-foreground">{t('mispEvent.title')}</h2>
+            <p className="text-sm text-muted-foreground">{rich(t('mispEvent.subtitle'))}</p>
+          </div>
+        </div>
+        {targets.failed || history.failed ? <p role="alert" className="text-sm text-red-400">{t('mispEvent.loadError')}</p>
+          : !ready ? <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+          : targets.data!.length === 0 ? <p className="text-sm text-muted-foreground">{rich(t('mispEvent.noTargets'))}</p>
+          : <EventForm targets={targets.data!} entries={history.data ?? []} riskThreshold={config.thresholds.risk} onAnother={another} />}
+
+        {!!recent.data?.length && (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-xs uppercase tracking-wide text-muted-foreground font-medium">{t('mispEvent.recent')}</h3>
+            <ul className="rounded-lg border border-border divide-y divide-border/60 text-sm">
+              {recent.data.slice(0, 10).map(e => <RecentRow key={e.id} event={e} locale={locale} />)}
+            </ul>
+          </section>
+        )}
+      </main>
+    </Layout>
+  )
+}
+
+function RecentRow({ event: e, locale }: { event: MispExport; locale: string }) {
+  const { t, tn } = useI18n()
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
+      <span className="text-xs text-muted-foreground tabular-nums">{new Date(e.timestamp.replace(' ', 'T') + 'Z').toLocaleString(locale)}</span>
+      <a href={e.event_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline break-all">
+        {e.info}<ExternalLink className="h-3 w-3 shrink-0" />
+      </a>
+      <span className="ml-auto text-xs text-muted-foreground">
+        {e.instance_name} · {tn('mispEvent.recentCount', e.attributes)} · {t(e.published ? 'mispEvent.published' : 'mispEvent.unpublished')}
+        {e.username && <> · {e.username}</>}
+      </span>
+    </li>
+  )
+}
+
+function EventForm({ targets, entries, riskThreshold, onAnother }: {
+  targets: Target[]
+  entries: HistoryArtifact[]
+  riskThreshold: number
+  onAnother: () => void
+}) {
+  const i18n = useI18n()
+  const { t, tn } = i18n
+  const [targetId, setTargetId] = useState(targets[0].id)
+  const [rows, setRows] = useState<EventArtifact[]>(() => fromHistory(entries, riskThreshold, e => {
+    const text = t('mispEvent.comment', {
+      date: e.timestamp.slice(0, 10), risk: e.score == null ? '—' : `${e.score}/10`,
+      knowledge: e.knowledge_score == null ? '—' : `${e.knowledge_score}/10`,
+    })
+    return e.quadrant ? `${text} (${quadrantLabel(e.quadrant, t, e.type as IndicatorType)})` : text
+  }))
+  const [info, setInfo] = useState(rows.length === 1 ? rows[0].value : '')
+  const [date, setDate] = useState(() => today())
+  const [analysis, setAnalysis] = useState(0)
+  // null = the destination's default
+  const [threatLevel, setThreatLevel] = useState<number | null>(null)
+  const [distribution, setDistribution] = useState<number | null>(null)
+  const [tags, setTags] = useState<string[] | null>(null)
+  const [text, setText] = useState('')
+  const [uuid, setUuid] = useState(newUuid)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [uncertain, setUncertain] = useState(false)   // no answer: it may exist, so nothing changes until a retry
+  const [created, setCreated] = useState<Created | null>(null)
+
+  const target = targets.find(x => x.id === targetId) ?? targets[0]
+  const unsupported = entries.filter(e => !toArtifact(e.type, e.indicator)).length
+  const existing = useExisting(target, rows)
+
+  const lines = useMemo(() => parseBulk(text), [text])
+  const typed = useMemo(() => {
+    const present = new Set(rows.map(r => r.key))
+    return addArtifacts([], lines.flatMap(l => {
+      const row = l.detected && toArtifact(l.detected.type, l.detected.indicator)
+      return row && !present.has(row.key) ? [row] : []
+    }))
+  }, [lines, rows])
+  const unknown = lines.filter(l => !l.detected)
+
+  const update = (key: string, change: Partial<EventArtifact>) =>
+    setRows(prev => prev.map(r => (r.key === key ? { ...r, ...change } : r)))
+  const flagAll = (on: boolean) => setRows(prev => prev.map(r => ({ ...r, toIds: on && canFlagIds(r.mispType) })))
+  const addTyped = () => {
+    setRows(prev => addArtifacts(prev, typed))
+    setText(unknown.map(l => l.raw).join('\n'))   // what wasn't recognised stays, to be fixed
+  }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSending(true)
+    setError(null)
+    try {
+      setCreated(await apiJson<Created>('/misp/events', 'POST', {
+        instance: target.id, uuid, info: info.trim(), date, analysis,
+        distribution: distribution ?? target.distribution, threat_level: threatLevel ?? target.threat_level,
+        tags: tags ?? target.tags,
+        attributes: rows.map(r => ({
+          type: r.mispType, value: r.value, category: r.category, to_ids: r.toIds, comment: r.comment, history_id: r.historyId,
+        })),
+      }))
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : undefined
+      // A TypeError or a proxy error: the request may have reached MISP all the same.
+      setUncertain(!(err instanceof ApiError) || ['MispTimeout', 'MispUnreachable', 'MispBadAnswer', 'MispUploadInProgress'].includes(code ?? '')
+        || (err.status >= 500 && code !== 'MispRejected' && code !== 'MispUnauthorized' && code !== 'MissingCertificate'))
+      setError(code === 'MispRejected' ? t('mispEvent.rejectedBy', { detail: (err as ApiError).message }) : authErrorText(i18n, err))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  if (created) return <Result created={created} target={target} onAnother={onAnother} />
+
+  const tooMany = rows.length > MAX_ATTRIBUTES
+  const locked = sending || uncertain
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-5">
+      <fieldset disabled={locked} className="flex flex-col gap-5 min-w-0">
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-lg border border-border bg-muted/10 p-4">
+          <label className={`${fieldLabel} md:col-span-2`}>
+            {t('mispEvent.info')}
+            <Input value={info} onChange={e => setInfo(e.target.value)} required maxLength={1000} className="h-9" />
+          </label>
+          <label className={fieldLabel}>
+            {t('mispEvent.target')}
+            <select value={target.id} onChange={e => setTargetId(e.target.value)} className={selectClass}>
+              {targets.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </label>
+          <label className={fieldLabel}>
+            {t('mispEvent.date')}
+            <Input type="date" value={date} onChange={e => setDate(e.target.value)} required className="h-9 dark:[color-scheme:dark]" />
+          </label>
+          <label className={fieldLabel}>
+            {t('mispEvent.threatLevel')}
+            <select value={threatLevel ?? target.threat_level} onChange={e => setThreatLevel(Number(e.target.value))} className={selectClass}>
+              {([1, 2, 3, 4] as const).map(l => <option key={l} value={l}>{t(`misp.level.${l}`)}</option>)}
+            </select>
+          </label>
+          <label className={fieldLabel}>
+            {t('mispEvent.analysis')}
+            <select value={analysis} onChange={e => setAnalysis(Number(e.target.value))} className={selectClass}>
+              {([0, 1, 2] as const).map(a => <option key={a} value={a}>{t(`misp.analysis.${a}`)}</option>)}
+            </select>
+          </label>
+          <label className={fieldLabel}>
+            {t('mispEvent.distribution')}
+            <select value={distribution ?? target.distribution} onChange={e => setDistribution(Number(e.target.value))} className={selectClass}>
+              {([0, 1, 2, 3] as const).map(d => <option key={d} value={d}>{t(`mispEvent.distribution.${d}`)}</option>)}
+            </select>
+          </label>
+          <div className={`${fieldLabel} md:col-span-2`}>
+            <label htmlFor="event-tags">{t('mispEvent.tags')}</label>
+            <TagsInput id="event-tags" value={tags ?? target.tags} onChange={setTags} />
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-2 rounded-lg border border-border bg-muted/10 p-4">
+          <label htmlFor="event-add" className="text-sm font-medium text-foreground">{t('mispEvent.add')}</label>
+          <p className="text-xs text-muted-foreground">{rich(t('mispEvent.addHelp'))}</p>
+          <textarea id="event-add" value={text} onChange={e => setText(e.target.value)} spellCheck={false} rows={4}
+            className="block w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs leading-5 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" size="sm" disabled={typed.length === 0} onClick={addTyped}>
+              <Plus className="h-3.5 w-3.5" />{tn('mispEvent.addButton', typed.length)}
+            </Button>
+            {unknown.length > 0 && <span className="text-xs text-red-400">{tn('bulk.unknown', unknown.length)}</span>}
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-foreground">{tn('mispEvent.artifacts', rows.length)}</span>
+            {rows.some(r => canFlagIds(r.mispType)) && (
+              <span className="ml-auto flex gap-1">
+                <Button type="button" variant="ghost" size="sm" onClick={() => flagAll(true)}>{t('mispEvent.idsAll')}</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => flagAll(false)}>{t('mispEvent.idsNone')}</Button>
+              </span>
+            )}
+          </div>
+          {unsupported > 0 && <p className="text-xs text-amber-600 dark:text-amber-400">{tn('mispEvent.unsupported', unsupported)}</p>}
+          {tooMany && <p role="alert" className="text-xs text-red-400">{t('mispEvent.tooMany', { max: MAX_ATTRIBUTES })}</p>}
+          {existing.checking && <p className="text-xs text-muted-foreground">{t('mispEvent.checking', { name: target.name })}</p>}
+          {existing.error && <p className="text-xs text-amber-600 dark:text-amber-400">{t('mispEvent.checkFailed', { name: target.name, reason: existing.error })}</p>}
+          {rows.length === 0 ? <p className="text-sm text-muted-foreground">{rich(t('mispEvent.noArtifacts'))}</p> : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[56rem] text-xs">
+                <thead className="bg-muted/40 text-left text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">{t('mispEvent.colValue')}</th>
+                    <th className="px-2 py-2 font-medium">{t('mispEvent.colType')}</th>
+                    <th className="px-2 py-2 font-medium">{t('mispEvent.colCategory')}</th>
+                    <th className="px-2 py-2 font-medium text-center" title={t('mispEvent.colIdsTitle')}>{t('mispEvent.colIds')}</th>
+                    <th className="px-2 py-2 font-medium">{t('mispEvent.colComment')}</th>
+                    <th className="w-10" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(r => (
+                    <ArtifactRow key={r.key} row={r} existing={existing.found[r.value] ?? []}
+                      onChange={change => update(r.key, change)} onRemove={() => setRows(prev => prev.filter(x => x.key !== r.key))} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </fieldset>
+
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {uncertain && <p className="text-sm text-amber-600 dark:text-amber-400">{rich(t('mispEvent.uncertain'))}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={sending || rows.length === 0 || tooMany || !info.trim()} className="gap-2">
+          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          {sending ? t('mispEvent.submitting') : uncertain ? t('mispEvent.retry') : t('mispEvent.submit', { name: target.name })}
+        </Button>
+        {uncertain && !sending && (
+          <Button type="button" variant="ghost" onClick={() => { setUuid(newUuid()); setUncertain(false); setError(null) }}>
+            {t('mispEvent.editAnyway')}
+          </Button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+function ArtifactRow({ row: r, existing, onChange, onRemove }: {
+  row: EventArtifact
+  existing: Existing[string]
+  onChange: (change: Partial<EventArtifact>) => void
+  onRemove: () => void
+}) {
+  const { t, tn } = useI18n()
+  const types = mispTypesFor(r.artifactType, r.value)
+  const label = (column: string) => `${column} — ${r.value}`
+  return (
+    <tr className="border-t border-border/60 align-top">
+      <td className="px-3 py-2 min-w-64 max-w-sm">
+        <span className="font-mono text-foreground break-all">{r.value}</span>
+        {existing.length > 0 && (
+          <span className="mt-1 flex flex-wrap gap-x-2 text-amber-600 dark:text-amber-400">
+            {tn('mispEvent.existing', existing.length)}
+            {existing.map(e => (
+              <a key={e.event_id} href={e.url} target="_blank" rel="noreferrer" title={e.info ?? undefined} className="underline">#{e.event_id}</a>
+            ))}
+          </span>
+        )}
+      </td>
+      <td className="px-2 py-1.5">
+        {types.length > 1 ? (
+          <select value={r.mispType} aria-label={label(t('mispEvent.colType'))} className={cellSelect}
+            onChange={e => onChange({ mispType: e.target.value })}>
+            {types.map(x => <option key={x} value={x}>{x}</option>)}
+          </select>
+        ) : <span className="inline-block py-1.5 font-mono">{r.mispType}</span>}
+      </td>
+      <td className="px-2 py-1.5">
+        <select value={r.category} aria-label={label(t('mispEvent.colCategory'))} className={cellSelect}
+          onChange={e => onChange({ category: e.target.value })}>
+          {CATEGORIES[r.mispType].map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </td>
+      <td className="px-2 py-2.5 text-center">
+        {canFlagIds(r.mispType)
+          ? <input type="checkbox" checked={r.toIds} onChange={e => onChange({ toIds: e.target.checked })}
+              aria-label={label(t('mispEvent.colIds'))} title={t('mispEvent.colIdsTitle')} className="h-4 w-4" />
+          : <span className="text-muted-foreground">—</span>}
+      </td>
+      <td className="px-2 py-1.5 w-full">
+        <Input value={r.comment} onChange={e => onChange({ comment: e.target.value })} maxLength={2000}
+          aria-label={label(t('mispEvent.colComment'))} className="h-8 min-w-48 px-2 text-xs" />
+      </td>
+      <td className="px-1 py-1.5">
+        <Button type="button" variant="ghost" size="sm" onClick={onRemove} className="h-8 w-8 p-0"
+          aria-label={t('mispEvent.remove', { indicator: r.value })} title={t('mispEvent.remove', { indicator: r.value })}>
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </td>
+    </tr>
+  )
+}
+
+/** Which rows the destination already has, asked shortly after they stop changing. */
+function useExisting(target: Target, rows: EventArtifact[]) {
+  const i18n = useI18n()
+  const [state, setState] = useState<{ target: string; asked: Set<string>; found: Existing; error: string | null }>(
+    { target: target.id, asked: new Set(), found: {}, error: null })
+  const current = state.target === target.id
+  const pending = useMemo(
+    () => rows.slice(0, MAX_ATTRIBUTES).map(r => r.value).filter(v => !current || !state.asked.has(v)),
+    [rows, current, state.asked])
+
+  useEffect(() => {
+    if (pending.length === 0) return
+    let live = true
+    const done = (found: Existing, error: string | null) => {
+      if (!live) return
+      setState(prev => {
+        const same = prev.target === target.id
+        return {
+          target: target.id, asked: new Set([...(same ? prev.asked : []), ...pending]),
+          found: { ...(same ? prev.found : {}), ...found }, error,
+        }
+      })
+    }
+    const timer = setTimeout(() => {
+      apiJson<Existing>('/misp/check', 'POST', { instance: target.id, values: pending })
+        .then(found => done(found, null))
+        .catch(err => done({}, err instanceof ApiError && err.code === 'MispRejected' ? err.message : authErrorText(i18n, err)))
+    }, 500)
+    return () => { live = false; clearTimeout(timer) }
+  }, [pending, target.id, i18n])
+
+  return { found: current ? state.found : {}, error: current ? state.error : null, checking: pending.length > 0 }
+}
+
+function Result({ created, target, onAnother }: { created: Created; target: Target; onAnother: () => void }) {
+  const i18n = useI18n()
+  const { t, tn } = i18n
+  const [published, setPublished] = useState(created.published)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const publish = async () => {
+    if (!window.confirm(t('mispEvent.publishConfirm', { id: created.event_id, name: created.instance_name }))) return
+    setBusy(true)
+    setError(null)
+    try {
+      await apiJson(`/misp/events/${created.id}/publish`, 'POST')
+      setPublished(true)
+    } catch (err) {
+      setError(err instanceof ApiError && err.code === 'MispRejected'
+        ? t('mispEvent.rejectedBy', { detail: err.message }) : authErrorText(i18n, err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section role="status" className="flex flex-col gap-3 rounded-lg border border-green-500/40 bg-green-500/5 p-4 text-sm">
+      <span className="flex items-center gap-2 font-medium text-foreground">
+        <CheckCircle2 className="h-5 w-5 text-green-500" />
+        {t('mispEvent.created', { id: created.event_id, name: created.instance_name })}
+      </span>
+      <span className="text-muted-foreground">
+        {tn('mispEvent.createdCount', created.attributes)} {t(published ? 'mispEvent.published' : 'mispEvent.unpublished')}.
+      </span>
+      {created.rejected.length > 0 && (
+        <div className="text-amber-600 dark:text-amber-400">
+          {t('mispEvent.rejected')}
+          <ul className="list-disc pl-5">
+            {created.rejected.map(r => <li key={`${r.type}|${r.value}`}><span className="font-mono break-all">{r.value}</span>{r.reason && <> — {r.reason}</>}</li>)}
+          </ul>
+        </div>
+      )}
+      {created.missing_tags.length > 0 && (
+        <p className="text-amber-600 dark:text-amber-400">{t('mispEvent.missingTags', { tags: created.missing_tags.join(', ') })}</p>
+      )}
+      {error && <p role="alert" className="text-red-400">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" asChild>
+          <a href={created.event_url} target="_blank" rel="noreferrer"><ExternalLink className="h-3.5 w-3.5" />{t('mispEvent.view')}</a>
+        </Button>
+        {target.allow_publish && !published && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={publish}>
+            {t(busy ? 'mispEvent.publishing' : 'mispEvent.publish')}
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={onAnother}>{t('mispEvent.another')}</Button>
+      </div>
+    </section>
+  )
+}

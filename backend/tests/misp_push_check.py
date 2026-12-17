@@ -1,0 +1,261 @@
+"""Uploading events to MISP: settings (core/connectors.py), the upload itself
+(services/misp_push.py), its record (core/db.py), the endpoints' permissions and our own
+uploads kept out of the verdict (services/misp.py). No network: a fake MISP answers.
+
+Run from backend/:  .venv/bin/python -m unittest tests/misp_push_check.py
+"""
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import httpx
+from fastapi import HTTPException
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ["LOG_DIR"] = tempfile.mkdtemp()
+
+from app import main  # noqa: E402
+from app.core import auth, connectors, db  # noqa: E402
+from app.core.verdict import get_engine_subscore  # noqa: E402
+from app.services import misp, misp_push  # noqa: E402
+
+UUID = "11111111-2222-4333-8444-555555555555"
+REAL_CLIENT = httpx.AsyncClient
+
+
+class FakeMisp:
+    """Just enough of MISP's REST API; keeps the events it creates."""
+
+    def __init__(self):
+        self.events, self.calls = {}, []
+        self.drop, self.tags_allowed, self.fail, self.timeout_after_add = set(), True, None, False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        body = json.loads(request.content) if request.content else None
+        self.calls.append((request.method, path, request.headers["authorization"]))
+        if self.fail:
+            return self.fail
+        if path == "/events/add":
+            ev = body["Event"]
+            if ev["uuid"] in self.events:
+                return httpx.Response(404, json={"name": "Event already exists"})
+            errors = {str(i): {"value": ["Not valid"]} for i, a in enumerate(ev["Attribute"]) if a["value"] in self.drop}
+            stored = {**ev, "id": str(len(self.events) + 1),
+                      "Attribute": [a for a in ev["Attribute"] if a["value"] not in self.drop],
+                      "Tag": ev["Tag"] if self.tags_allowed else []}
+            self.events[ev["uuid"]] = stored
+            if self.timeout_after_add:
+                raise httpx.ReadTimeout("slow")
+            return httpx.Response(200, json={"Event": stored, **({"errors": {"Attribute": errors}} if errors else {})})
+        if path.startswith("/events/view/"):
+            ref = path.rsplit("/", 1)[1]
+            ev = self.events.get(ref) or next((e for e in self.events.values() if e["id"] == ref), None)
+            return httpx.Response(200, json={"Event": ev}) if ev else httpx.Response(404, json={"message": "Invalid event"})
+        if path.startswith("/events/publish/"):
+            return httpx.Response(200, json={"saved": True, "success": True})
+        if path == "/attributes/restSearch":
+            values = body["value"] if isinstance(body["value"], list) else [body["value"]]
+            return httpx.Response(200, json={"response": {"Attribute": [
+                {**a, "event_id": e["id"], "Event": {"id": e["id"], "uuid": e["uuid"], "info": e["info"]}}
+                for e in self.events.values() for a in e["Attribute"] if a["value"] in values]}})
+        if path == "/users/view/me.json":
+            return httpx.Response(200, json={"User": {"email": "a@b.c"}, "Organisation": {"name": "ORG"},
+                                             "Role": {"name": "User", "perm_add": True, "perm_publish": False, "perm_tagger": "1"}})
+        return httpx.Response(500)
+
+
+def attribute(value="1.2.3.4", type="ip-dst", category="Network activity", **kw):
+    return {"type": type, "value": value, "category": category, "to_ids": True, "comment": "", "history_id": None, **kw}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.misp = FakeMisp()
+        for p in (mock.patch.object(connectors, "_PATH", Path(tmp.name) / "connectors.json"),
+                  mock.patch.dict(connectors._cache, {"mtime": None, "data": {}}),
+                  mock.patch.object(connectors.config, "MISP_INSTANCES", []),
+                  mock.patch.object(connectors.config, "OPENCTI_INSTANCES", []),
+                  mock.patch.object(db, "_DB_PATH", Path(tmp.name) / "history.db"),
+                  mock.patch.object(httpx, "AsyncClient",
+                                    lambda **kw: REAL_CLIENT(transport=httpx.MockTransport(self.misp)))):
+            p.start()
+            self.addCleanup(p.stop)
+        db.init_db()
+        self.inst = connectors.create_instance("misp", {
+            "name": "Ours", "url": "https://misp.test", "key": "read-key",
+            "push": {"enabled": True, "key": "write-key-123456", "tags": ["tlp:amber"]}})["id"]
+
+    def request(self, *attributes, **kw):
+        return {"instance": self.inst, "uuid": UUID, "info": "Phishing", "date": "2026-12-17", "distribution": 0,
+                "threat_level": 2, "analysis": 0, "tags": ["tlp:amber"],
+                "attributes": list(attributes) or [attribute()], **kw}
+
+    def create(self, *attributes, **kw):
+        return asyncio.run(misp_push.create_event(self.request(*attributes, **kw), "ana"))
+
+    def fails(self, code, fn):
+        with self.assertRaises(HTTPException) as e:
+            fn()
+        self.assertEqual(e.exception.detail["code"], code)
+
+
+class SettingsTest(Base):
+    def test_off_by_default(self):
+        other = connectors.create_instance("misp", {"name": "B", "url": "https://b.test", "key": "k"})
+        self.assertFalse(other["push"]["enabled"])
+        self.assertEqual([t["id"] for t in misp_push.targets()], [self.inst])
+        self.fails("MispPushDisabled", lambda: self.create(instance=other["id"]))
+
+    def test_key_never_listed_and_kept(self):
+        listed = connectors.list_misp()[0]["push"]
+        self.assertNotIn("key", listed)
+        self.assertEqual((listed["has_key"], listed["hint"]), (True, "3456"))
+        self.assertNotIn("write-key", json.dumps(misp_push.targets()))
+        connectors.update_instance("misp", self.inst, {"push": {"allow_publish": True}})
+        self.assertEqual(connectors.get_misp(self.inst)["push"]["key"], "write-key-123456")
+        self.assertEqual(connectors.get_misp(self.inst)["push"]["tags"], ["tlp:amber"])
+        connectors.update_instance("misp", self.inst, {"push": {"key": ""}})
+        self.create()
+        self.assertEqual(self.misp.calls[-1][2], "read-key")
+
+    def test_invalid(self):
+        for bad in ({"enabled": 1}, {"distribution": 4}, {"distribution": True}, {"threat_level": 0}, "x"):
+            self.fails("InvalidMispPush", lambda: connectors.update_instance("misp", self.inst, {"push": bad}))
+        for tags in ("x", [""], ["a\nb"], ["t"] * 51):
+            self.fails("InvalidMispTags", lambda: connectors.update_instance("misp", self.inst, {"push": {"tags": tags}}))
+
+    def test_permissions_of_the_key(self):
+        result = asyncio.run(misp_push.check_permissions(self.inst))
+        self.assertEqual((result["org"], result["can_add"], result["can_publish"], result["can_tag"]), ("ORG", True, False, True))
+
+
+class CreateTest(Base):
+    def test_created_unpublished_and_recorded(self):
+        result = self.create(attribute(history_id=7), attribute("AS13335", "AS"),
+                             attribute("cve-2021-44228", "vulnerability", "External analysis"))
+        event = self.misp.events[UUID]
+        self.assertIs(event["published"], False)
+        self.assertEqual([(a["value"], a["to_ids"]) for a in event["Attribute"]],
+                         [("1.2.3.4", True), ("13335", False), ("CVE-2021-44228", False)])
+        self.assertEqual(self.misp.calls[0], ("POST", "/events/add", "write-key-123456"))
+        self.assertEqual((result["event_url"], result["attributes"], result["username"]),
+                         ("https://misp.test/events/view/1", 3, "ana"))
+        self.assertEqual((result["rejected"], result["missing_tags"]), ([], []))
+        for indicator in ("1.2.3.4", "AS13335", "cve-2021-44228"):
+            self.assertEqual(len(db.list_misp_exports(indicator)), 1, indicator)
+        self.assertEqual(db.list_misp_exports("8.8.8.8"), [])
+
+    def test_partly_rejected(self):
+        self.misp.drop, self.misp.tags_allowed = {"5.6.7.8"}, False
+        result = self.create(attribute(), attribute("5.6.7.8"))
+        self.assertEqual(result["rejected"], [{"type": "ip-dst", "value": "5.6.7.8", "reason": "Not valid"}])
+        self.assertEqual((result["missing_tags"], result["attributes"]), (["tlp:amber"], 1))
+        self.assertEqual(db.list_misp_exports("5.6.7.8"), [])
+
+    def test_retry_after_timeout_does_not_duplicate(self):
+        self.misp.timeout_after_add = True
+        self.fails("MispTimeout", self.create)
+        self.assertEqual(db.list_misp_exports(), [])
+        self.misp.timeout_after_add = False
+        self.assertEqual(self.create()["event_id"], "1")
+        self.assertEqual(self.create()["event_id"], "1")   # sent twice
+        self.assertEqual(sum(c[1] == "/events/add" for c in self.misp.calls), 1)
+        self.assertEqual(len(db.list_misp_exports()), 1)
+
+    def test_same_event_at_the_same_time(self):
+        db.begin_misp_export(self.inst, "Ours", UUID, "Phishing", "ana", [])
+        self.fails("MispUploadInProgress", self.create)
+
+    def test_someone_elses_event_is_never_adopted(self):
+        self.misp.events[UUID] = {"id": "9", "uuid": UUID, "info": "Phishing", "Attribute": [attribute()]}
+        for _ in range(2):
+            self.fails("MispRejected", self.create)
+        self.assertEqual(db.own_misp_values([UUID]), set())
+
+    def test_refused_key(self):
+        self.misp.fail = httpx.Response(403, json={"message": "no"})
+        self.fails("MispUnauthorized", self.create)
+        self.misp.fail = None
+        self.assertEqual(self.create()["event_id"], "1")
+
+    def test_invalid_requests(self):
+        for bad in (dict(uuid="x"), dict(info=" "), dict(info="a\nb"), dict(date="17/12/2026"), dict(distribution=4),
+                    dict(threat_level=0), dict(analysis=3), dict(attributes=[])):
+            self.fails("InvalidMispEvent", lambda: self.create(**bad))
+        for a in (attribute("x"), attribute("1.2.3.4", "domain"), attribute("abc", "md5"), attribute(type="comment"),
+                  attribute(category="Artifacts dropped"), attribute("a b", "url")):
+            self.fails("InvalidMispEvent", lambda: self.create(a))
+        self.fails("InvalidMispEvent", lambda: self.create(attribute(), attribute(" 1.2.3.4")))
+        self.assertEqual(self.misp.calls, [])
+
+    def test_publish(self):
+        export = self.create()["id"]
+        self.fails("MispPublishDisabled", lambda: asyncio.run(misp_push.publish(export)))
+        connectors.update_instance("misp", self.inst, {"push": {"allow_publish": True}})
+        self.assertTrue(asyncio.run(misp_push.publish(export))["published"])
+        self.assertEqual(self.misp.calls[-1][1], "/events/publish/1")
+        self.fails("MispExportNotFound", lambda: asyncio.run(misp_push.publish(99)))
+
+    def test_find_existing(self):
+        self.create()
+        found = asyncio.run(misp_push.find_existing(self.inst, ["1.2.3.4", "9.9.9.9"]))
+        self.assertEqual(found, {"1.2.3.4": [{"event_id": "1", "info": "Phishing", "url": "https://misp.test/events/view/1"}]})
+
+
+class OwnUploadsTest(Base):
+    def test_not_evidence(self):
+        self.create()
+        data = asyncio.run(misp.engine_for(self.inst).dispatch("1.2.3.4", "ip"))
+        self.assertEqual((data["Attribute"], len(data["OwnAttribute"])), ([], 1))
+        self.assertIsNone(get_engine_subscore(self.inst, "ip", data))
+        # The same value in someone else's event still counts.
+        self.misp.events["x"] = {"id": "2", "uuid": "x", "info": "Other", "Attribute": [attribute()]}
+        data = asyncio.run(misp.engine_for(self.inst).dispatch("1.2.3.4", "ip"))
+        self.assertEqual((len(data["Attribute"]), len(data["OwnAttribute"])), (1, 1))
+        self.assertEqual(get_engine_subscore(self.inst, "ip", data), 9)
+
+
+class ApiTest(Base):
+    def call(self, role, method, path, **kw):
+        user = {"id": 1, "username": "u", "role": role, "auth": "session", "must_change_password": False}
+
+        async def go():
+            async with REAL_CLIENT(transport=httpx.ASGITransport(app=main.app), base_url="http://t") as c:
+                return await c.request(method, path, **kw)
+        main.app.dependency_overrides[auth.current_user] = lambda: user
+        self.addCleanup(main.app.dependency_overrides.clear)
+        return asyncio.run(go())
+
+    def test_roles(self):
+        body = self.request()
+        self.assertEqual(self.call("reader", "POST", "/misp/events", json=body).status_code, 403)
+        self.assertEqual(self.call("reader", "GET", "/misp/targets").status_code, 403)
+        self.assertEqual(self.call("analyst", "POST", f"/connectors/misp/{self.inst}/push/check").status_code, 403)
+        created = self.call("analyst", "POST", "/misp/events", json=body)
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(self.call("analyst", "POST", f"/misp/events/{created.json()['id']}/publish").status_code, 403)
+        self.assertEqual(len(self.call("reader", "GET", "/misp/events", params={"indicator": "1.2.3.4"}).json()), 1)
+        self.assertTrue(self.call("reader", "GET", "/engines/status").json()[self.inst]["upload"])
+
+    def test_history_ids(self):
+        ids = [db.save_query(f"1.1.1.{i}", "ip", 8, 5, None, {}, [], "u") for i in range(3)]
+        got = self.call("reader", "GET", f"/history?ids={ids[0]},{ids[2]},x").json()
+        self.assertEqual({e["id"] for e in got}, {ids[0], ids[2]})
+        self.assertEqual(self.call("reader", "GET", "/history?ids=").json(), [])
+
+    def test_admin_changes_the_settings(self):
+        r = self.call("admin", "PATCH", f"/connectors/misp/{self.inst}", json={"push": {"enabled": False}})
+        self.assertEqual((r.status_code, r.json()["push"]["enabled"]), (200, False))
+        self.assertNotIn("upload", self.call("admin", "GET", "/engines/status").json()[self.inst])
+
+
+if __name__ == "__main__":
+    unittest.main()

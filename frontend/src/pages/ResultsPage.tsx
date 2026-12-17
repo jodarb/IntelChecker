@@ -8,6 +8,7 @@ import type { IndicatorType } from '@/registry'
 import { useLookup } from '@/hooks/useLookup'
 import { companyReportUrl } from '@/lib/company'
 import { useI18n } from '@/i18n/useI18n'
+import { MispUploadButton, MispUploadedNote } from '@/components/MispUpload'
 import BackButton from '@/components/BackButton'
 
 /** Artifact results (IP, domain, URL, hash, ASN, actor, CVE). Companies have their own report. */
@@ -23,7 +24,7 @@ export default function ResultsPage() {
 
 function ArtifactResults({ indicator, type }: { indicator: string; type: IndicatorType }) {
   const { t } = useI18n()
-  const { activeEngines, sortedEngines, results, verdict, config, disabled, unconfigured } = useLookup(indicator, type)
+  const { activeEngines, sortedEngines, results, verdict, config, disabled, unconfigured, historyId } = useLookup(indicator, type)
 
   const isActor = type === 'threat-actor'
   return (
@@ -40,10 +41,13 @@ function ArtifactResults({ indicator, type }: { indicator: string; type: Indicat
               {t(`type.${type}`)}
             </span>
           </div>
-          <div className="mt-1">
+          <div className="mt-1 flex flex-col items-start sm:items-end gap-1.5">
+            <MispUploadButton historyId={historyId} type={type} indicator={indicator} />
             <SearchFrequencyCard indicator={indicator} />
           </div>
         </div>
+
+        <MispUploadedNote type={type} indicator={indicator} />
 
         {isActor ? (
           <ActorReport indicator={indicator} engines={activeEngines} results={results} verdict={verdict}

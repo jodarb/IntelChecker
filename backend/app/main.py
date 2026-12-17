@@ -5,7 +5,7 @@ import time
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.core import logs
 logs.setup()  # before the other imports, so module-level log calls already land in the files
 
@@ -19,7 +19,7 @@ from app.core.verdict import compute_verdict, get_engine_assessment
 from app.services import (
     abuseipdb, virustotal, abusech, alienvault, ipinfo, shodan,
     torexitlist, urlhaus, mitreattack, ripestat, urlscan, malwarebazaar, phishtank,
-    recordedfuture, anyrun, greynoise, hybridanalysis, safebrowsing, tweetfeed, misp, opencti,
+    recordedfuture, anyrun, greynoise, hybridanalysis, safebrowsing, tweetfeed, misp, misp_push, opencti,
     crowdsec, hashlookup, rdap, tranco, malpedia,
     spamhaus, openphish, yaraify, sslbl, circlpdns,
     nvd, cisakev, epss, opentip, vulncheckkev, osv, certs,
@@ -295,8 +295,10 @@ class MispRequest(BaseModel):
 
 
 class MispInstanceRequest(MispRequest):
-    """MISP only: tags that raise the risk, [{"tag": pattern, "score": 1-10}]."""
+    """MISP only: tags that raise the risk, [{"tag": pattern, "score": 1-10}], and the
+    upload settings (connectors._PUSH_DEFAULTS; omitted fields keep their value)."""
     risk_tags: list[dict] | None = None
+    push: dict | None = None
 
 
 # A harmless, well-known indicator per type, to check that a source accepts its key.
@@ -388,6 +390,10 @@ def _log_value(instance: dict, field: str):
     value = instance.get(field)
     if field == "risk_tags":
         return ", ".join(f"{r['tag']} ({r['score']})" for r in value or []) or "-"
+    if field == "push" and value:
+        return (f"{'on' if value['enabled'] else 'off'} publish={'on' if value['allow_publish'] else 'off'} "
+                f"distribution={value['distribution']} threat_level={value['threat_level']} "
+                f"tags={','.join(value['tags']) or '-'}")
     return value
 
 
@@ -396,7 +402,8 @@ def _create_instance(kind: str, req: MispRequest, admin: dict) -> dict:
     config_change("connector.instance.create", by=admin["username"], kind=kind, instance=created["id"],
                   name=created.get("name"), url=created.get("url"), verify_ssl=created.get("verify_ssl"),
                   client_cert=created.get("client_cert") or None,
-                  risk_tags=_log_value(created, "risk_tags") if created.get("risk_tags") else None)
+                  risk_tags=_log_value(created, "risk_tags") if created.get("risk_tags") else None,
+                  push=_log_value(created, "push") if (created.get("push") or {}).get("enabled") else None)
     return created
 
 
@@ -407,9 +414,12 @@ def _update_instance(kind: str, instance_id: str, req: MispRequest, admin: dict)
     # name always (old->new when renamed), then each changed field; the key only as "changed".
     changes = {"name": updated.get("name")}
     changes.update({f: f"{_log_value(before, f)}->{_log_value(updated, f)}" for f in fields
-                    if f != "key" and before.get(f) != updated.get(f)})
+                    if f != "key" and _log_value(before, f) != _log_value(updated, f)})
     if fields.get("key") is not None:
         changes["key"] = "changed"
+    push_key = (fields.get("push") or {}).get("key")
+    if push_key is not None:
+        changes["push_key"] = "changed" if push_key else "removed"
     config_change("connector.instance.update", by=admin["username"], kind=kind, instance=instance_id, **changes)
     return updated
 
@@ -435,6 +445,12 @@ def update_misp_instance(instance_id: str, req: MispInstanceRequest, admin: dict
 @app.delete("/connectors/misp/{instance_id}", status_code=204)
 def delete_misp_instance(instance_id: str, admin: dict = IsAdmin):
     return _delete_instance("misp", instance_id, admin)
+
+
+@app.post("/connectors/misp/{instance_id}/push/check", dependencies=[IsAdmin])
+async def check_misp_push(instance_id: str):
+    """What the upload key can do on the instance (add, tag, publish). Creates nothing."""
+    return await misp_push.check_permissions(instance_id)
 
 
 @app.post("/connectors/opencti", status_code=201)
@@ -497,12 +513,15 @@ async def test_connector(engine: str):
 @app.get("/engines/status", dependencies=[SignedIn])
 def engines_status():
     result = {}
+    uploads = {m["id"] for m in misp_push.targets()}
     for name, meta in current_engines().items():
         entry = {"connected": is_connected(meta), "supports": meta["supports"]}
         if "name" in meta:
             entry["label"] = meta["name"]
         if "kind" in meta:
             entry["kind"] = meta["kind"]
+        if name in uploads:
+            entry["upload"] = True
         result[name] = entry
     return result
 
@@ -714,8 +733,73 @@ def _unscored_company(entry: dict) -> dict:
     return entry
 
 
+# ── Events uploaded to MISP ───────────────────────────────────────────────────
+
+class MispCheckRequest(BaseModel):
+    instance: str
+    values: list[str] = Field(max_length=misp_push.MAX_ATTRIBUTES)
+
+
+class MispAttributeRequest(BaseModel):
+    type: str
+    value: str
+    category: str
+    to_ids: bool = False
+    comment: str = ""
+    history_id: int | None = None   # the lookup it comes from
+
+
+class MispEventRequest(BaseModel):
+    instance: str
+    uuid: str                       # chosen by the client: resending it never duplicates the event
+    info: str
+    date: str
+    distribution: int = 0
+    threat_level: int = 4
+    analysis: int = 0
+    tags: list[str] = []
+    attributes: list[MispAttributeRequest] = Field(max_length=misp_push.MAX_ATTRIBUTES)
+
+
+@app.get("/misp/targets", dependencies=[CanAnalyze])
+def misp_targets():
+    return misp_push.targets()
+
+
+@app.post("/misp/check", dependencies=[CanAnalyze])
+async def misp_check(req: MispCheckRequest):
+    """Which values the instance already has, and in which events."""
+    return await misp_push.find_existing(req.instance, req.values)
+
+
+@app.post("/misp/events", status_code=201)
+async def create_misp_event(req: MispEventRequest, user: dict = CanAnalyze):
+    """Creates the event, always unpublished."""
+    result = await misp_push.create_event(req.model_dump(), user["username"])
+    audit("misp.event.create", user=user["username"], instance=result["instance_id"], event_id=result["event_id"],
+          uuid=result["event_uuid"], attributes=result["attributes"], via=user["auth"])
+    return result
+
+
+@app.get("/misp/events", dependencies=[CanReadHistory])
+def list_misp_events(indicator: str | None = None):
+    """Events uploaded from here, newest first: the latest ones, or those holding an indicator."""
+    return history_db.list_misp_exports(indicator)
+
+
+@app.post("/misp/events/{export_id}/publish")
+async def publish_misp_event(export_id: int, user: dict = CanAnalyze):
+    result = await misp_push.publish(export_id)
+    audit("misp.event.publish", user=user["username"], instance=result["instance_id"], event_id=result["event_id"],
+          uuid=result["event_uuid"], via=user["auth"])
+    return result
+
+
 @app.get("/history", dependencies=[CanReadHistory])
-def list_history_entries(indicator: str | None = None):
+def list_history_entries(indicator: str | None = None, ids: str | None = None):
+    if ids is not None:   # chosen entries, e.g. to build a MISP event from them
+        wanted = [int(i) for i in ids.split(",") if i.strip().isascii() and i.strip().isdigit() and len(i) < 18]
+        return [_unscored_company(e) for e in history_db.list_history(ids=wanted[:misp_push.MAX_ATTRIBUTES])]
     # No cap when filtering to one indicator — the point is an accurate global
     # count, not just what fits in the default recent-activity page size.
     entries = history_db.list_history(limit=100000 if indicator else 200, indicator=indicator)

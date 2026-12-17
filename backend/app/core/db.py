@@ -46,6 +46,34 @@ def init_db() -> None:
         # NULL for entries saved before this column existed — those all came from the UI.
         if "via" not in existing:
             conn.execute("ALTER TABLE history ADD COLUMN via TEXT")
+        # Events uploaded to MISP (services/misp_push.py). status: sending → created |
+        # failed (MISP refused it) | unknown (no answer: it may have been created).
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS misp_exports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+                username TEXT,
+                instance_id TEXT NOT NULL,
+                instance_name TEXT NOT NULL,
+                event_uuid TEXT NOT NULL,
+                info TEXT NOT NULL,
+                status TEXT NOT NULL,
+                event_id TEXT,
+                event_url TEXT,
+                published INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (event_uuid, instance_id)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS misp_export_attributes (
+                export_id INTEGER NOT NULL REFERENCES misp_exports(id),
+                history_id INTEGER,
+                value TEXT NOT NULL COLLATE NOCASE,
+                type TEXT NOT NULL,
+                to_ids INTEGER NOT NULL
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS misp_export_value ON misp_export_attributes (value)")
 
 
 def save_query(
@@ -62,10 +90,16 @@ def save_query(
         return cur.lastrowid
 
 
-def list_history(limit: int = 200, indicator: str | None = None) -> list[dict]:
+def list_history(limit: int = 200, indicator: str | None = None, ids: list[int] | None = None) -> list[dict]:
     with _connect() as conn:
         conn.row_factory = sqlite3.Row
-        if indicator:
+        if ids is not None:
+            rows = conn.execute(
+                "SELECT id, indicator, type, timestamp, score, knowledge_score, quadrant, username, via FROM history "
+                f"WHERE id IN ({','.join('?' * len(ids))}) ORDER BY id DESC",
+                ids,
+            ).fetchall()
+        elif indicator:
             rows = conn.execute(
                 "SELECT id, indicator, type, timestamp, score, knowledge_score, quadrant, username, via FROM history "
                 "WHERE indicator = ? COLLATE NOCASE ORDER BY id DESC LIMIT ?",
@@ -116,3 +150,95 @@ def get_frequency(indicator: str) -> dict:
             "last_72h": row[1] or 0,
             "last_30d": row[2] or 0,
         }
+
+
+# ── Events uploaded to MISP ───────────────────────────────────────────────────
+
+def begin_misp_export(instance_id: str, instance_name: str, event_uuid: str, info: str,
+                      username: str | None, attributes: list[tuple]) -> tuple[int, str]:
+    """Registers an upload before it is sent. Returns (id, previous status, "new" the
+    first time); raises IntegrityError while another request is sending the same event.
+    `attributes`: (history_id, value, type, to_ids)."""
+    with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT id, status, timestamp < datetime('now', '-2 minutes') FROM misp_exports "
+            "WHERE event_uuid = ? AND instance_id = ?", (event_uuid, instance_id)).fetchone()
+        if row is None:
+            export_id, state = conn.execute(
+                "INSERT INTO misp_exports (username, instance_id, instance_name, event_uuid, info, status) "
+                "VALUES (?, ?, ?, ?, ?, 'sending')",
+                (username, instance_id, instance_name, event_uuid, info)).lastrowid, "new"
+        else:
+            export_id, state, stale = row
+            if state == "created":
+                return export_id, state
+            if state == "sending":
+                if not stale:
+                    raise sqlite3.IntegrityError("already being sent")
+                state = "unknown"   # the backend stopped half-way
+            conn.execute(
+                "UPDATE misp_exports SET status = 'sending', timestamp = datetime('now'), username = ?, info = ? "
+                "WHERE id = ?", (username, info, export_id))
+            conn.execute("DELETE FROM misp_export_attributes WHERE export_id = ?", (export_id,))
+        conn.executemany(
+            "INSERT INTO misp_export_attributes (export_id, history_id, value, type, to_ids) VALUES (?, ?, ?, ?, ?)",
+            [(export_id, *a) for a in attributes])
+        return export_id, state
+
+
+def finish_misp_export(export_id: int, status: str, event_id: str | None = None, event_url: str | None = None,
+                       rejected: list[tuple[str, str]] | None = None) -> None:
+    """`rejected`: (type, value) of the attributes MISP didn't keep."""
+    with _connect() as conn:
+        conn.execute("UPDATE misp_exports SET status = ?, event_id = ?, event_url = ? WHERE id = ?",
+                     (status, event_id, event_url, export_id))
+        conn.executemany("DELETE FROM misp_export_attributes WHERE export_id = ? AND type = ? AND value = ?",
+                         [(export_id, t, v) for t, v in rejected or []])
+
+
+def set_misp_export_published(export_id: int) -> None:
+    with _connect() as conn:
+        conn.execute("UPDATE misp_exports SET published = 1 WHERE id = ?", (export_id,))
+
+
+_EXPORT_COLUMNS = ("id, timestamp, username, instance_id, instance_name, event_uuid, info, status, event_id, "
+                   "event_url, published, "
+                   "(SELECT COUNT(*) FROM misp_export_attributes a WHERE a.export_id = e.id) AS attributes")
+
+
+def _export(row: sqlite3.Row) -> dict:
+    return {**dict(row), "published": bool(row["published"])}
+
+
+def get_misp_export(export_id: int) -> dict | None:
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(f"SELECT {_EXPORT_COLUMNS} FROM misp_exports e WHERE id = ?", (export_id,)).fetchone()
+        return _export(row) if row else None
+
+
+def list_misp_exports(value: str | None = None, limit: int = 20) -> list[dict]:
+    """Events created on MISP, newest first; with `value`, only those holding it."""
+    where, args = "", []
+    if value is not None:
+        where = "AND e.id IN (SELECT export_id FROM misp_export_attributes WHERE value IN (?, ?)) "
+        # ASNs are uploaded as bare numbers.
+        args = [value, value[2:] if value[:2].upper() == "AS" and value[2:].isdigit() else value]
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            f"SELECT {_EXPORT_COLUMNS} FROM misp_exports e WHERE e.status = 'created' {where}"
+            "ORDER BY e.id DESC LIMIT ?", (*args, limit)).fetchall()
+        return [_export(r) for r in rows]
+
+
+def own_misp_values(event_uuids: list[str]) -> set[tuple[str, str]]:
+    """(event UUID, casefolded value) uploaded by this app among those events. Refused
+    uploads don't count: that event, if it exists, is someone else's."""
+    if not event_uuids:
+        return set()
+    with _connect() as conn:
+        return {(u, v.casefold()) for u, v in conn.execute(
+            "SELECT e.event_uuid, a.value FROM misp_exports e JOIN misp_export_attributes a ON a.export_id = e.id "
+            f"WHERE e.status != 'failed' AND e.event_uuid IN ({','.join('?' * len(event_uuids))})", event_uuids)}

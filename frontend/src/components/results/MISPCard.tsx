@@ -52,6 +52,8 @@ interface MispRiskTag {
 interface MispResponse {
   RiskTags?: MispRiskTag[]
   Attribute?: MispAttribute[]
+  /** Matches in events uploaded from this app: shown, not counted in either score */
+  OwnAttribute?: MispAttribute[]
   Events?: Record<string, MispEventDetail>
   error?: { code: string; message: string }
 }
@@ -185,6 +187,7 @@ export default function MISPCard({ loading, error, data, label, score = null, we
   const attributes = !apiError ? data?.Attribute ?? [] : []
   const events = !apiError ? data?.Events ?? {} : {}
   const risk: RiskScores = new Map((!apiError ? data?.RiskTags ?? [] : []).map(r => [r.name, r.score]))
+  const own = !apiError ? data?.OwnAttribute ?? [] : []
   const hasResolved = !apiError && data?.Attribute != null
   const title = label ?? 'MISP'
 
@@ -242,6 +245,17 @@ export default function MISPCard({ loading, error, data, label, score = null, we
 
           {!loading && hasResolved && attributes.length === 0 && (
             <p className="text-sm text-muted-foreground">{t('misp.none', { source: title })}</p>
+          )}
+
+          {!loading && own.length > 0 && (
+            <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+              {tn('misp.own', own.length)}
+              {[...new Map(own.map(a => [a.event_id, a])).values()].map(a => (
+                <a key={a.event_id} href={a.event_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                  {a.Event?.info ?? `#${a.event_id}`}
+                </a>
+              ))}
+            </p>
           )}
 
           {!loading && attributes.length > 0 && (

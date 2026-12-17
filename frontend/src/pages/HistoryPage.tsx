@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { useFetchJson } from '@/hooks/useFetchJson'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronRight, X, Crosshair, Building2, VenetianMask, RotateCw, UserRound } from 'lucide-react'
+import { ChevronRight, X, Crosshair, Building2, VenetianMask, RotateCw, UserRound, Upload } from 'lucide-react'
 import Layout from '@/components/Layout'
 import ScoreBadge from '@/components/results/ScoreBadge'
 import { QUADRANT_META, quadrantLabel } from '@/quadrants'
@@ -9,6 +10,9 @@ import { useI18n } from '@/i18n/useI18n'
 import type { IndicatorType } from '@/registry'
 import { useAuth } from '@/auth/context'
 import { rerunUrl } from '@/lib/rerun'
+import { Button } from '@/components/ui/button'
+import { useMispUpload } from '@/hooks/useMispUpload'
+import { MAX_ATTRIBUTES, mispEventUrl, mispTypesFor } from '@/lib/mispEvent'
 import BackButton from '@/components/BackButton'
 
 interface HistoryListEntry {
@@ -38,6 +42,14 @@ export default function HistoryPage() {
   const { can } = useAuth()
   const query = indicator ? `?indicator=${encodeURIComponent(indicator)}` : ''
   const { data: entries, failed } = useFetchJson<HistoryListEntry[]>(`${BACKEND}/history${query}`)
+  const canUpload = useMispUpload()
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const selected = (entries ?? []).filter(e => picked.has(e.id)).map(e => e.id).slice(0, MAX_ATTRIBUTES)
+  const toggle = (id: number) => setPicked(prev => {
+    const next = new Set(prev)
+    if (!next.delete(id)) next.add(id)
+    return next
+  })
   const error = failed ? t('common.backendDown') : null
 
   return (
@@ -78,11 +90,27 @@ export default function HistoryPage() {
           </p>
         )}
 
+        {selected.length > 0 && (
+          <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 shadow-lg">
+            <span className="text-sm text-foreground">{tn('mispEvent.selected', selected.length)}</span>
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setPicked(new Set())}>{t('mispEvent.clearSelection')}</Button>
+            <Button size="sm" asChild>
+              <Link to={mispEventUrl(selected)}><Upload className="h-3.5 w-3.5" />{t('mispEvent.open')}</Link>
+            </Button>
+          </div>
+        )}
+
         {entries && entries.length > 0 && (
           <div className="flex flex-col gap-2">
             {entries.map(entry => (
               // The row opens the entry; "run again" sits next to it (a link can't hold another link).
               <div key={entry.id} className="flex items-stretch rounded-lg border border-border bg-muted/20 overflow-hidden">
+              {canUpload && (mispTypesFor(entry.type, entry.indicator).length > 0 ? (
+                <label className="shrink-0 flex items-center px-3 border-r border-border cursor-pointer hover:bg-muted/40">
+                  <input type="checkbox" checked={picked.has(entry.id)} onChange={() => toggle(entry.id)}
+                    aria-label={t('mispEvent.select', { indicator: entry.indicator })} className="h-4 w-4" />
+                </label>
+              ) : <span aria-hidden className="shrink-0 w-[2.5625rem] border-r border-border" />)}
               <Link
                 to={`/history/${entry.id}`}
                 className="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 hover:bg-muted/40 transition-colors"

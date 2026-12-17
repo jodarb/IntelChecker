@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, History, SlidersHorizontal, BookOpen, LogOut, UserRound, TriangleAlert, Users, Plug, Crosshair, Building2, VenetianMask, Menu, X } from 'lucide-react'
+import { Search, History, SlidersHorizontal, BookOpen, LogOut, UserRound, TriangleAlert, Users, Plug, Crosshair, Building2, VenetianMask, Menu, X, Upload } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import HeaderControls from '@/components/HeaderControls'
 import { useAuth } from '@/auth/context'
+import { useMispUpload } from '@/hooks/useMispUpload'
 import { rich } from '@/i18n/rich'
 import { useI18n } from '@/i18n/useI18n'
 
@@ -63,6 +64,7 @@ function NavItem({ to, icon, label }: { to: string; icon: React.ReactNode; label
 export default function Layout({ children, tab }: LayoutProps) {
   const { t } = useI18n()
   const { user, can, logout } = useAuth()
+  const canUpload = useMispUpload()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -80,6 +82,7 @@ export default function Layout({ children, tab }: LayoutProps) {
     // Back to the search tools from anywhere (history, admin, docs…)
     ...(can('analyze') ? [{ to: '/', icon: <Search className="h-4 w-4" />, label: t('layout.search') }] : []),
     { to: '/history', icon: <History className="h-4 w-4" />, label: t('layout.history') },
+    ...(canUpload ? [{ to: '/misp', icon: <Upload className="h-4 w-4" />, label: t('layout.misp') }] : []),
     ...(can('admin') ? [
       { to: '/admin', icon: <SlidersHorizontal className="h-4 w-4" />, label: t('layout.admin') },
       { to: '/users', icon: <Users className="h-4 w-4" />, label: t('layout.users') },

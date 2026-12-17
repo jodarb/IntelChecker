@@ -12,6 +12,7 @@ import type { MessageKey } from '@/i18n/types'
 import { rich } from '@/i18n/rich'
 import { authErrorText } from '@/i18n/errors'
 import RiskTagsEditor, { cleanRiskTags, type RiskTag } from './RiskTagsEditor'
+import MispPushEditor, { pushBody, type MispPush, type MispPushBody } from './MispPushEditor'
 import ConnectorTestPanel, { type EngineTestResult, type RowTest } from './ConnectorTest'
 
 interface KeyConnector {
@@ -39,6 +40,7 @@ interface PlatformInstance {
   hint: string
   connected: boolean
   risk_tags?: RiskTag[]   // MISP only
+  push?: MispPush         // MISP only
 }
 
 type Kind = 'misp' | 'opencti'
@@ -568,6 +570,7 @@ export default function ConnectorsPanel() {
                   {!m.verify_ssl && <span className="text-amber-600 dark:text-amber-400"> · <ShieldOff className="inline h-3 w-3 -mt-0.5" /> {t('connectors.mispVerifySslOff')}</span>}
                   {m.client_cert && <> · mTLS</>}
                   {!!m.risk_tags?.length && <> · {tn('connectors.riskTagsCount', m.risk_tags.length)}</>}
+                  {m.push?.enabled && <> · {t('connectors.pushOn')}</>}
                 </>}
                 keyCell={<KeyCell hint={m.hint} has={m.has_key} />}
                 setup={
@@ -638,6 +641,7 @@ interface InstanceBody {
   client_cert?: string
   client_key?: string
   risk_tags?: RiskTag[]
+  push?: MispPushBody
 }
 
 function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, onCancel, onDelete }: {
@@ -659,6 +663,7 @@ function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, o
   const [clientCert, setClientCert] = useState(instance?.client_cert ?? '')
   const [clientKey, setClientKey] = useState(instance?.client_key ?? '')
   const [riskTags, setRiskTags] = useState<RiskTag[]>(instance?.risk_tags ?? [])
+  const [push, setPush] = useState<MispPushBody>(() => pushBody(instance?.push))
   const isNew = !instance
   // Keep a previously selected file listed even if it was removed from backend/certs/.
   const options = (current: string) => (current && !certFiles.includes(current) ? [current, ...certFiles] : certFiles)
@@ -670,7 +675,10 @@ function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, o
       client_cert: clientCert, client_key: clientCert ? clientKey : '',
     }
     if (key.trim()) body.key = key.trim()
-    if (kind === 'misp') body.risk_tags = cleanRiskTags(riskTags)
+    if (kind === 'misp') {
+      body.risk_tags = cleanRiskTags(riskTags)
+      body.push = push
+    }
     onSubmit(body)
   }
 
@@ -721,6 +729,7 @@ function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, o
         {t('connectors.mispVerifySsl')}
       </label>
       {kind === 'misp' && <RiskTagsEditor value={riskTags} onChange={setRiskTags} riskWeight={riskWeight} />}
+      {kind === 'misp' && <MispPushEditor instanceId={instance?.id} saved={instance?.push} value={push} onChange={setPush} />}
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={busy || !name.trim() || !url.trim() || ((isNew || !instance?.has_key) && !key.trim())}>
           {busy ? (isNew ? t('connectors.mispAdding') : t('connectors.saving')) : (isNew ? t('connectors.mispAdd') : t('connectors.save'))}

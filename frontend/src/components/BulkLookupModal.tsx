@@ -10,6 +10,8 @@ import { riskColor, knowledgeColor } from '@/lib/scoreColors'
 import { QUADRANT_META, quadrantLabel } from '@/quadrants'
 import type { Quadrant } from '@/verdictEngine'
 import { useEngineToggles } from '@/hooks/useEngineToggles'
+import { useMispUpload } from '@/hooks/useMispUpload'
+import { mispEventUrl } from '@/lib/mispEvent'
 import { cn } from '@/lib/utils'
 
 // Bulk lookup from the home page: paste (or drop a .txt with) one artifact per line,
@@ -40,6 +42,7 @@ interface Row {
 export default function BulkLookupModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t, tn } = useI18n()
   const { disabled } = useEngineToggles()
+  const canUpload = useMispUpload()
   const [text, setText] = useState('')
   const [fileError, setFileError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -133,6 +136,7 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
       ]))
   }
 
+  const savedIds = rows?.flatMap(r => r.answer?.history_id ?? []) ?? []
   const done = rows?.filter(r => r.status === 'done' || r.status === 'error').length ?? 0
 
   return (
@@ -229,6 +233,11 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
               {running ? (
                 <Button variant="outline" size="sm" onClick={stop}><Square className="h-3.5 w-3.5" />{t('bulk.cancel')}</Button>
               ) : (<>
+                {canUpload && savedIds.length > 0 && (
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={mispEventUrl(savedIds)} target="_blank" rel="noreferrer"><Upload className="h-3.5 w-3.5" />{tn('mispEvent.openSelected', savedIds.length)}</a>
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={exportCsv}><Download className="h-3.5 w-3.5" />{t('bulk.exportCsv')}</Button>
                 <Button variant="outline" size="sm" onClick={() => setRows(null)}><RotateCcw className="h-3.5 w-3.5" />{t('bulk.newBatch')}</Button>
               </>)}

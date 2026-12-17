@@ -5,6 +5,7 @@ import ssl
 import httpx
 
 from app.core import config, connectors
+from app.core import db as history_db
 
 _SUPPORTED_TYPES = ("ip", "domain", "url", "hash")
 
@@ -31,6 +32,22 @@ def _risk_tags(rules: list[dict], attributes: list[dict], events: dict[str, dict
             if score is not None:
                 found[(scope, name)] = {"name": name, "score": score, "scope": scope}
     return sorted(found.values(), key=lambda t: -t["score"])
+
+
+def _split_own(attributes: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(others', ours): attributes this app uploaded (services/misp_push.py) are not
+    independent evidence, so they go apart and neither score sees them. Matched by event
+    UUID, which survives the event's synchronisation to another instance."""
+    def event_uuid(a: dict) -> str:
+        event = a.get("Event")
+        return str(event.get("uuid") or "").lower() if isinstance(event, dict) else ""
+
+    uuids = sorted({u for u in map(event_uuid, attributes) if u})[:500]
+    mine = history_db.own_misp_values(uuids)
+    split: tuple[list[dict], list[dict]] = ([], [])
+    for a in attributes:
+        split[(event_uuid(a), str(a.get("value", "")).casefold()) in mine].append(a)
+    return split
 
 
 class MispEngine:
@@ -169,6 +186,8 @@ class MispEngine:
             if event_id:
                 attr["event_url"] = f"{url}/events/view/{event_id}"
 
+        attributes, own = _split_own(attributes)
+
         # Fetch each distinct parent event once (several attributes commonly share
         # the same event) to surface its own info and tags — e.g. TLP marking or
         # threat-actor galaxy clusters — not just the attribute-level ones.
@@ -185,6 +204,7 @@ class MispEngine:
             "Attribute": attributes,
             "Events": events,
             "RiskTags": _risk_tags(self._instance.get("risk_tags") or [], attributes, events),
+            **({"OwnAttribute": own} if own else {}),
         }
 
 
