@@ -99,11 +99,12 @@ _MAX_SHARE_TAGS = 200
 
 # Defaults of a share destination (a MISP that receives events, services/misp_push.py):
 # what a new event starts with, the tags every event carries (fixed_tags), the ones that
-# can be chosen for it (tags; never one of the fixed ones), and whether it can be
+# can be chosen for it (tags; never one of the fixed ones), whether every attribute is
+# flagged for detection (ids_required) or the user decides, and whether it can be
 # published from here. Tags are [{"tag": name, "local": bool}]: MISP keeps a local tag to
 # itself when it synchronises the event, a global one travels with it.
 _SHARE_DEFAULTS = {"distribution": 0, "threat_level": 4, "fixed_tags": [], "tags": [],
-                   "allow_publish": False}
+                   "ids_required": False, "allow_publish": False}
 _SHARE_TAG_FIELDS = ("fixed_tags", "tags")
 
 
@@ -411,10 +412,11 @@ def _validate_share(fields: dict, current: dict | None) -> dict:
         merged = {**(current or {}), **out}
         fixed = {t["tag"].casefold() for t in _share_tags(merged.get("fixed_tags"))}
         out["tags"] = [t for t in _share_tags(merged.get("tags")) if t["tag"].casefold() not in fixed]
-    if "allow_publish" in fields:
-        if not isinstance(fields["allow_publish"], bool):
-            fail("allow_publish must be true or false.")
-        out["allow_publish"] = fields["allow_publish"]
+    for field in ("ids_required", "allow_publish"):
+        if field in fields:
+            if not isinstance(fields[field], bool):
+                fail(f"{field} must be true or false.")
+            out[field] = fields[field]
     return out
 
 

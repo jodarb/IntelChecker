@@ -74,7 +74,7 @@ def normalize_value(type_: str, value: str) -> str | None:
 def targets() -> list[dict]:
     """Where an analyst can upload to, with the defaults and the tags for a new event (only
     their names: local or global is the admin's business)."""
-    return [{**{f: i[f] for f in ("id", "name", "distribution", "threat_level", "allow_publish")},
+    return [{**{f: i[f] for f in ("id", "name", "distribution", "threat_level", "ids_required", "allow_publish")},
              **{f: [t["tag"] for t in i[f]] for f in ("fixed_tags", "tags")}}
             for i in connectors.instances("share") if i["url"] and i["key"]]
 
@@ -249,7 +249,7 @@ def _clean_event(req: dict, inst: dict) -> dict:
         seen.add((a["type"], value))
         attributes.append({
             "type": a["type"], "category": a["category"], "value": value,
-            "to_ids": bool(a["to_ids"]) and a["type"] not in NO_IDS,
+            "to_ids": (inst["ids_required"] or bool(a["to_ids"])) and a["type"] not in NO_IDS,
             "comment": a["comment"].strip(), "distribution": "5",   # inherit the event's
         })
     return {

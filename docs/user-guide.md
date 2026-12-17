@@ -174,7 +174,7 @@ The **Share** tab, next to Artifacts, Actors and Companies, creates an event in 
 
 Give the event a name, set its date, threat level and analysis status, and choose its tags among the optional ones an admin set up for the destination. The destination's fixed tags, shown with a padlock, are always added. The distribution is also set by the admin and shown under the destination. Then review each artifact: MISP type, category, **IDS** flag (`to_ids`) and comment. Up to 500 artifacts per event; threat actors and companies can't be uploaded.
 
-- **IDS** is ticked only for lookups whose Risk reached the threshold. Hand-written artifacts start unticked, and ASNs and CVEs never carry it. Other tools may alert on or block flagged values.
+- **IDS** is ticked only for lookups whose Risk reached the threshold. Hand-written artifacts start unticked, and ASNs and CVEs never carry it. If the admin made it mandatory for the destination, every other artifact is flagged and the box can't be changed. Other tools may alert on or block flagged values.
 - The **comment** holds only the date, both scores and the quadrant, never data from the sources.
 - A **warning** lists the artifacts already uploaded to that MISP from IntelChecker, with the event they are in, its date and who created it. You can still upload them. It reads IntelChecker's own record: events created by other means aren't reported, and nothing is sent to the MISP before you upload.
 - The event is always created **unpublished**. A **Publish** button appears afterwards only if an admin allowed it; publishing may synchronise the event with other organisations.

@@ -13,6 +13,8 @@ export interface ShareSettings {
   fixed_tags: ShareTag[]
   /** The analyst chooses among these */
   tags: ShareTag[]
+  /** Every attribute is flagged for detection; otherwise the user decides */
+  ids_required: boolean
   allow_publish: boolean
 }
 
@@ -59,6 +61,14 @@ export function ShareSettingsFields({ value, onChange }: { value: ShareSettings;
           <select value={value.threat_level} onChange={e => set({ threat_level: Number(e.target.value) })} className={selectClass}>
             {([1, 2, 3, 4] as const).map(l => <option key={l} value={l}>{t(`misp.level.${l}`)}</option>)}
           </select>
+        </label>
+        <label className={`${fieldLabel} md:col-span-2`}>
+          {t('connectors.shareIds')}
+          <select value={value.ids_required ? 'required' : 'optional'} onChange={e => set({ ids_required: e.target.value === 'required' })} className={selectClass}>
+            <option value="optional">{t('connectors.shareIds.optional')}</option>
+            <option value="required">{t('connectors.shareIds.required')}</option>
+          </select>
+          <span>{t(value.ids_required ? 'connectors.shareIdsHelp.required' : 'connectors.shareIdsHelp.optional')}</span>
         </label>
       </div>
       <p className="text-xs text-muted-foreground">{rich(t('connectors.shareTagScopeHelp'))}</p>

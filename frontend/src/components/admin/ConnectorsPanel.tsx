@@ -692,7 +692,8 @@ function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, o
   const [riskTags, setRiskTags] = useState<RiskTag[]>(instance?.risk_tags ?? [])
   const [share, setShare] = useState<ShareSettings>({
     distribution: instance?.distribution ?? 0, threat_level: instance?.threat_level ?? 4,
-    fixed_tags: instance?.fixed_tags ?? [], tags: instance?.tags ?? [], allow_publish: instance?.allow_publish ?? false,
+    fixed_tags: instance?.fixed_tags ?? [], tags: instance?.tags ?? [], ids_required: instance?.ids_required ?? false,
+    allow_publish: instance?.allow_publish ?? false,
   })
   const isNew = !instance
   // Keep a previously selected file listed even if it was removed from backend/certs/.

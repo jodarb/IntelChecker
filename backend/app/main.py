@@ -312,6 +312,7 @@ class ShareRequest(MispRequest):
     # [{"tag": name, "local": bool}]; a bare name is a global tag
     fixed_tags: list[dict | str] | None = None  # on every event
     tags: list[dict | str] | None = None        # the analyst can choose these
+    ids_required: bool | None = None            # every attribute goes with to_ids
     allow_publish: bool | None = None
 
 
@@ -416,7 +417,8 @@ def _create_instance(kind: str, req: MispRequest, admin: dict) -> dict:
                   name=created.get("name"), url=created.get("url"), verify_ssl=created.get("verify_ssl"),
                   client_cert=created.get("client_cert") or None,
                   risk_tags=_log_value(created, "risk_tags") if created.get("risk_tags") else None,
-                  **{f: _log_value(created, f) for f in ("distribution", "threat_level", "fixed_tags", "tags", "allow_publish")
+                  **{f: _log_value(created, f) for f in ("distribution", "threat_level", "fixed_tags", "tags", "ids_required",
+                                                 "allow_publish")
                      if f in created})
     return created
 

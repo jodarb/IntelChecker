@@ -129,7 +129,7 @@ class SettingsTest(Base):
         self.assertEqual(misp_push.targets()[0]["tags"], ["tlp:amber"])
 
     def test_invalid(self):
-        for bad in ({"allow_publish": 1}, {"distribution": 4}, {"distribution": True}, {"threat_level": 0}):
+        for bad in ({"allow_publish": 1}, {"ids_required": "yes"}, {"distribution": 4}, {"distribution": True}, {"threat_level": 0}):
             self.fails("InvalidShareSettings", lambda: connectors.update_instance("share", self.inst, bad))
         for tags in ("x", [""], ["a\nb"], ["t"] * 201, [{"tag": "a", "local": "no"}], [{"local": True}], [3]):
             self.fails("InvalidMispTags", lambda: connectors.update_instance("share", self.inst, {"tags": tags}))
@@ -186,6 +186,18 @@ class CreateTest(Base):
         self.create()
         self.assertEqual(self.misp.events[UUID]["distribution"], "1")
         self.create(uuid="7d1f1c0e-0000-4000-8000-000000000003", distribution=1)
+
+    def test_ids_optional_or_required(self):
+        sent = [attribute(to_ids=False), attribute("evil.example", "domain"), attribute("13335", "AS")]
+        flags = lambda uid: [a["to_ids"] for a in self.misp.events[uid]["Attribute"]]  # noqa: E731
+        self.assertFalse(misp_push.targets()[0]["ids_required"])
+        self.create(*sent)
+        self.assertEqual(flags(UUID), [False, True, False])
+        connectors.update_instance("share", self.inst, {"ids_required": True})
+        self.assertTrue(misp_push.targets()[0]["ids_required"])
+        other = "7d1f1c0e-0000-4000-8000-000000000006"
+        self.create(*sent, uuid=other)
+        self.assertEqual(flags(other), [True, True, False])   # an ASN never carries it
 
     def test_fixed_tags_are_always_on_the_event(self):
         connectors.update_instance("share", self.inst, {"fixed_tags": ["source:ic", "tlp:green"]})

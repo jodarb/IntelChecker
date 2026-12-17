@@ -31,6 +31,8 @@ interface Target {
   threat_level: number
   fixed_tags: string[]
   tags: string[]
+  /** Set by the admin: every artifact that can carry the IDS flag does */
+  ids_required: boolean
   allow_publish: boolean
 }
 
@@ -180,7 +182,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
         threat_level: threatLevel ?? target.threat_level,
         tags,
         attributes: rows.map(r => ({
-          type: r.mispType, value: r.value, category: r.category, to_ids: r.toIds, comment: r.comment, history_id: r.historyId,
+          type: r.mispType, value: r.value, category: r.category, to_ids: flagged(r, target), comment: r.comment, history_id: r.historyId,
         })),
       }))
     } catch (err) {
@@ -256,13 +258,16 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
         <section className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-foreground">{tn('mispEvent.artifacts', rows.length)}</span>
-            {rows.some(r => canFlagIds(r.mispType)) && (
+            {!target.ids_required && rows.some(r => canFlagIds(r.mispType)) && (
               <span className="ml-auto flex gap-1">
                 <Button type="button" variant="ghost" size="sm" onClick={() => flagAll(true)}>{t('mispEvent.idsAll')}</Button>
                 <Button type="button" variant="ghost" size="sm" onClick={() => flagAll(false)}>{t('mispEvent.idsNone')}</Button>
               </span>
             )}
           </div>
+          {target.ids_required && rows.some(r => canFlagIds(r.mispType)) && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3 w-3 shrink-0" aria-hidden="true" />{t('mispEvent.idsRequired')}</p>
+          )}
           {unsupported > 0 && <p className="text-xs text-amber-600 dark:text-amber-400">{tn('mispEvent.unsupported', unsupported)}</p>}
           {tooMany && <p role="alert" className="text-xs text-red-400">{t('mispEvent.tooMany', { max: MAX_ATTRIBUTES })}</p>}
           <UploadedWarning target={target} rows={rows} found={uploaded.found} />
@@ -282,7 +287,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
                 </thead>
                 <tbody>
                   {rows.map(r => (
-                    <ArtifactRow key={r.key} row={r} uploaded={uploaded.found[r.value] ?? []}
+                    <ArtifactRow key={r.key} row={r} target={target} uploaded={uploaded.found[r.value] ?? []}
                       onChange={change => update(r.key, change)} onRemove={() => setRows(prev => prev.filter(x => x.key !== r.key))} />
                   ))}
                 </tbody>
@@ -403,8 +408,12 @@ function HistoryPicker({ present, ticked, onToggle }: {
   )
 }
 
-function ArtifactRow({ row: r, uploaded, onChange, onRemove }: {
+/** Whether the artifact goes with the IDS flag: the user's choice, unless the admin requires it. */
+const flagged = (r: EventArtifact, target: Target) => canFlagIds(r.mispType) && (target.ids_required || r.toIds)
+
+function ArtifactRow({ row: r, target, uploaded, onChange, onRemove }: {
   row: EventArtifact
+  target: Target
   uploaded: PastEvent[]
   onChange: (change: Partial<EventArtifact>) => void
   onRemove: () => void
@@ -441,8 +450,8 @@ function ArtifactRow({ row: r, uploaded, onChange, onRemove }: {
       </td>
       <td className="px-2 py-2.5 text-center">
         {canFlagIds(r.mispType)
-          ? <input type="checkbox" checked={r.toIds} onChange={e => onChange({ toIds: e.target.checked })}
-              aria-label={label(t('mispEvent.colIds'))} title={t('mispEvent.colIdsTitle')} className="h-4 w-4" />
+          ? <input type="checkbox" checked={flagged(r, target)} disabled={target.ids_required} onChange={e => onChange({ toIds: e.target.checked })}
+              aria-label={label(t('mispEvent.colIds'))} title={t(target.ids_required ? 'mispEvent.idsRequired' : 'mispEvent.colIdsTitle')} className="h-4 w-4" />
           : <span className="text-muted-foreground">—</span>}
       </td>
       <td className="px-2 py-1.5 w-full">
