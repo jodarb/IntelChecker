@@ -42,7 +42,15 @@ interface MispEventDetail {
   Tag?: MispTag[]
 }
 
+/** A tag on the instance's risk list (Connectors) found on an attribute or its event. */
+interface MispRiskTag {
+  name: string
+  score: number
+  scope: 'attribute' | 'event'
+}
+
 interface MispResponse {
+  RiskTags?: MispRiskTag[]
   Attribute?: MispAttribute[]
   Events?: Record<string, MispEventDetail>
   error?: { code: string; message: string }
@@ -67,16 +75,23 @@ const ANALYSIS_LABEL: Record<string, 'misp.analysis.0' | 'misp.analysis.1' | 'mi
   '0': 'misp.analysis.0', '1': 'misp.analysis.1', '2': 'misp.analysis.2',
 }
 
-function TagChip({ tag }: { tag: MispTag }) {
+type RiskScores = Map<string, number>
+
+function TagChip({ tag, risk }: { tag: MispTag; risk: RiskScores }) {
+  const { t } = useI18n()
+  const score = risk.get(tag.name)
   return (
-    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-muted border border-border text-xs text-muted-foreground">
+    <span title={score != null ? t('misp.riskTagTitle', { score }) : undefined}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-xs ${
+        score != null ? 'bg-red-500/10 border-red-500/30 text-red-400 font-medium' : 'bg-muted border-border text-muted-foreground'
+      }`}>
       {tag.colour && <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: tag.colour }} />}
       {tag.name}
     </span>
   )
 }
 
-function AttributeRow({ attr }: { attr: MispAttribute }) {
+function AttributeRow({ attr, risk }: { attr: MispAttribute; risk: RiskScores }) {
   const { t } = useI18n()
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs px-2.5 py-2 rounded bg-background/40">
@@ -94,14 +109,14 @@ function AttributeRow({ attr }: { attr: MispAttribute }) {
       )}
       {attr.Tag && attr.Tag.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {attr.Tag.map(tag => <TagChip key={tag.name} tag={tag} />)}
+          {attr.Tag.map(tag => <TagChip key={tag.name} tag={tag} risk={risk} />)}
         </div>
       )}
     </div>
   )
 }
 
-function EventGroup({ event, attrs }: { event?: MispEventDetail; attrs: MispAttribute[] }) {
+function EventGroup({ event, attrs, risk }: { event?: MispEventDetail; attrs: MispAttribute[]; risk: RiskScores }) {
   const { t } = useI18n()
   const fallback = attrs[0]?.Event
   const title = event?.info ?? fallback?.info ?? t('misp.untitled')
@@ -138,12 +153,12 @@ function EventGroup({ event, attrs }: { event?: MispEventDetail; attrs: MispAttr
 
       {event?.Tag && event.Tag.length > 0 && (
         <div className="flex flex-wrap gap-1">
-          {event.Tag.map(tag => <TagChip key={tag.name} tag={tag} />)}
+          {event.Tag.map(tag => <TagChip key={tag.name} tag={tag} risk={risk} />)}
         </div>
       )}
 
       <div className="flex flex-col gap-1.5 border-t border-border pt-2">
-        {attrs.map((attr, i) => <AttributeRow key={attr.id ?? i} attr={attr} />)}
+        {attrs.map((attr, i) => <AttributeRow key={attr.id ?? i} attr={attr} risk={risk} />)}
       </div>
 
       {eventUrl && (
@@ -169,6 +184,7 @@ export default function MISPCard({ loading, error, data, label, score = null, we
   const isRealError = !!error || !!apiError
   const attributes = !apiError ? data?.Attribute ?? [] : []
   const events = !apiError ? data?.Events ?? {} : {}
+  const risk: RiskScores = new Map((!apiError ? data?.RiskTags ?? [] : []).map(r => [r.name, r.score]))
   const hasResolved = !apiError && data?.Attribute != null
   const title = label ?? 'MISP'
 
@@ -230,12 +246,19 @@ export default function MISPCard({ loading, error, data, label, score = null, we
 
           {!loading && attributes.length > 0 && (
             <div className="flex flex-col gap-2">
+              {risk.size > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t('misp.riskTags')} <span className="text-red-400 font-medium">
+                    {[...risk].map(([name, score]) => `${name} (${score})`).join(', ')}
+                  </span>
+                </p>
+              )}
               {visibleGroups.map(g => (
-                <EventGroup key={g.eventId} event={events[g.eventId]} attrs={g.attrs} />
+                <EventGroup key={g.eventId} event={events[g.eventId]} attrs={g.attrs} risk={risk} />
               ))}
               {unlinked.length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  {unlinked.map((attr, i) => <AttributeRow key={attr.id ?? i} attr={attr} />)}
+                  {unlinked.map((attr, i) => <AttributeRow key={attr.id ?? i} attr={attr} risk={risk} />)}
                 </div>
               )}
               {hiddenGroups > 0 && (

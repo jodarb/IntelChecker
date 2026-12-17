@@ -131,6 +131,12 @@ export const SUMMARY_REGISTRY: Record<string, Partial<Record<IndicatorType, Summ
       extract: (d) => (at(d, 'found') === true && val(at(d, 'naf')) ? `NAF ${val(at(d, 'naf'))}${text(at(d, 'naf_label')) ? ` · ${text(at(d, 'naf_label'))}` : ''}` : null),
     }],
   },
+  borme: {
+    company: [{
+      field: 'sector',
+      extract: (d) => (at(d, 'found') === true && val(at(d, 'cnae')) ? `CNAE ${val(at(d, 'cnae'))}${text(at(d, 'cnae_label')) ? ` · ${text(at(d, 'cnae_label'))}` : ''}` : null),
+    }],
+  },
   ransomwarelive: {
     company: [{
       field: 'ransomware',

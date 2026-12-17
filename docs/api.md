@@ -107,7 +107,7 @@ Response:
 | `GET /connectors` | admin | API keys (status, source `ui`/`env`, last 4 chars — never the key), MISP and OpenCTI instances, files in `backend/certs/`. |
 | `PUT` / `DELETE /connectors/keys/{ENV_NAME}` `{value}` | admin | Save / remove a source's key (e.g. `VIRUSTOTAL_API_KEY`). |
 | `GET /connectors/keys/{ENV_NAME}/reveal` · `GET /connectors/misp/{id}/reveal` · `GET /connectors/opencti/{id}/reveal` | admin, browser session | The full key in force `{value, source}`. Rejected with an API token (`403 SessionRequired`); `Cache-Control: no-store`; logged. |
-| `POST /connectors/misp` · `PATCH` / `DELETE /connectors/misp/{id}` | admin | Add / edit / delete a MISP instance (`name`, `url`, `key`, `verify_ssl`, `client_cert`, `client_key`; omit `key` on edit to keep it). |
+| `POST /connectors/misp` · `PATCH` / `DELETE /connectors/misp/{id}` | admin | Add / edit / delete a MISP instance (`name`, `url`, `key`, `verify_ssl`, `client_cert`, `client_key`, `risk_tags`: `[{"tag": "misp-galaxy:threat-actor=*", "score": 8}]`, the whole list, replaced on each edit; omit `key` on edit to keep it). |
 | `POST /connectors/opencti` · `PATCH` / `DELETE /connectors/opencti/{id}` | admin | Same for an OpenCTI instance (`key` = the user's API token). |
 | `GET /logs` | admin | The four logs (`app`, `auth`, `config`, `access`) and their files: today's and each rotated day `{file, date, size, modified}`. |
 | `GET /logs/{name}[?file=&q=&level=&event=&status=&limit=]` | admin | Entries newest first, parsed and `raw`: `q` text, `level` minimum (app/auth/config), `event` name or prefix ending in `.` (auth/config), `status` `2xx`…`5xx` or `error` (access), `limit` ≤ 5000 (default 500); `truncated` = more matched. Handy to pull `auth.log` into a SIEM. |

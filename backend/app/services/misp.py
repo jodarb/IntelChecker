@@ -1,4 +1,5 @@
 import asyncio
+import fnmatch
 import os
 import ssl
 import httpx
@@ -6,6 +7,30 @@ import httpx
 from app.core import config, connectors
 
 _SUPPORTED_TYPES = ("ip", "domain", "url", "hash")
+
+
+def _tag_matches(pattern: str, name: str) -> bool:
+    """Case-insensitive; "*" stands for any text, everything else is literal."""
+    glob = pattern.casefold().replace("[", "[[]").replace("?", "[?]")
+    return fnmatch.fnmatchcase(name.casefold(), glob)
+
+
+def _risk_tags(rules: list[dict], attributes: list[dict], events: dict[str, dict]) -> list[dict]:
+    """Tags of the matching attributes and of their events that are on the instance's
+    risk list, highest score first. Goes in the response so the verdict (both engines)
+    and the history use the list in force at lookup time."""
+    found: dict[tuple[str, str], dict] = {}
+    tagged = [("attribute", a) for a in attributes] + [("event", e) for e in events.values()]
+    for scope, item in tagged:
+        tags = item.get("Tag")
+        for tag in tags if isinstance(tags, list) else []:
+            name = tag.get("name") if isinstance(tag, dict) else None
+            if not isinstance(name, str) or (scope, name) in found:
+                continue
+            score = max((r["score"] for r in rules if _tag_matches(r["tag"], name)), default=None)
+            if score is not None:
+                found[(scope, name)] = {"name": name, "score": score, "scope": scope}
+    return sorted(found.values(), key=lambda t: -t["score"])
 
 
 class MispEngine:
@@ -156,7 +181,11 @@ class MispEngine:
                 )
             events = {eid: ev for eid, ev in zip(event_ids, fetched) if ev is not None}
 
-        return {"Attribute": attributes, "Events": events}
+        return {
+            "Attribute": attributes,
+            "Events": events,
+            "RiskTags": _risk_tags(self._instance.get("risk_tags") or [], attributes, events),
+        }
 
 
 def engine_for(instance_id: str) -> MispEngine | None:

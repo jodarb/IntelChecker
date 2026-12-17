@@ -26,6 +26,9 @@ interface ThreatFoxIOC {
 interface ThreatFoxResponse {
   query_status?: string
   data?: ThreatFoxIOC[]
+  /** Others on the same host (domain / URL lookups): context, not scored. */
+  related?: ThreatFoxIOC[]
+  related_total?: number
   error?: { code: string; message: string }
 }
 
@@ -121,6 +124,8 @@ export default function AbuseCHCard({ loading, error, data, score = null, weight
   const apiError = data?.error ?? null
   const iocs = data?.data ?? null
   const hasData = iocs !== null
+  const related = data?.related ?? []
+  const relatedTotal = data?.related_total ?? related.length
 
   return (
     <div className="rounded-lg border border-border overflow-hidden">
@@ -164,6 +169,15 @@ export default function AbuseCHCard({ loading, error, data, score = null, weight
           {!loading && hasData && iocs.map(ioc => (
             <IOCRow key={ioc.id} ioc={ioc} />
           ))}
+
+          {!loading && related.length > 0 && (
+            <>
+              <p className="text-sm text-muted-foreground">
+                {relatedTotal === 1 ? t('threatfox.relatedOne') : t('threatfox.related', { n: relatedTotal })}
+              </p>
+              {related.map(ioc => <IOCRow key={ioc.id} ioc={ioc} />)}
+            </>
+          )}
         </div>
       )}
       <RawJsonModal open={rawOpen} onClose={() => setRawOpen(false)} data={data} title="ThreatFox · abuse.ch" />

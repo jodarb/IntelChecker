@@ -56,6 +56,8 @@ DEFAULT_ENGINE_WEIGHTS: dict[str, dict] = {
     "cisakev":        {"risk": 10, "knowledge": 3},
     "opentip":        {"risk": 8,  "knowledge": 6},
     "vulncheckkev":   {"risk": 10, "knowledge": 4},
+    "osv":            {"risk": 0,  "knowledge": 3},
+    "certs":          {"risk": 0,  "knowledge": 3},
     "wikidata":       {"risk": 0,  "knowledge": 6},
     "gleif":          {"risk": 0,  "knowledge": 4},
     "ransomwarelive": {"risk": 10, "knowledge": 6},
@@ -65,6 +67,7 @@ DEFAULT_ENGINE_WEIGHTS: dict[str, dict] = {
     "secedgar":       {"risk": 0,  "knowledge": 3},
     "companieshouse": {"risk": 0,  "knowledge": 3},
     "annuaire":       {"risk": 0,  "knowledge": 3},
+    "borme":          {"risk": 0,  "knowledge": 3},
     "landscape":      {"risk": 0,  "knowledge": 2},
 }
 

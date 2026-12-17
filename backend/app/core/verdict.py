@@ -486,7 +486,13 @@ def _misp_subscore(d: Any) -> float | None:
     ids_hit = any(
         (lambda t: (t is True) or (_is_num(t) and t == 1) or t == "1")(_get(a, "to_ids")) for a in attrs
     )
-    return 9 if ids_hit else None
+    # Tags on the instance's risk list (Connectors), matched by services/misp.py.
+    best = 9 if ids_hit else 0
+    for tag in _arr(_get(d, "RiskTags")):
+        score = _get(tag, "score")
+        if _is_num(score) and score > best:
+            best = score
+    return min(10, best) if best > 0 else None
 
 
 def _opencti_subscore(d: Any) -> float | None:
@@ -523,7 +529,7 @@ _VERDICT_NORMALIZERS: dict[str, dict] = {
     "virustotal": {"ip": _vt_host_subscore, "domain": _vt_host_subscore, "url": _vt_subscore, "hash": _vt_subscore},
     "abuseipdb": {"ip": _abuseipdb_subscore},
     "alienvault": {**_for(_ALL4, _alienvault_subscore), "cve": _alienvault_cve_subscore},
-    "abusech": _for(("ip", "hash"), _abusech_subscore),
+    "abusech": _for(_ALL4, _abusech_subscore),
     "recordedfuture": _for(_ALL4, _recorded_future_subscore),
     "torexitlist": {"ip": _tor_exit_list_subscore},
     "urlhaus": _for(_ALL4, _urlhaus_subscore),
@@ -811,6 +817,12 @@ def _vulncheck_kev_depth(d: Any) -> float:
     return 1 if _get(d, "listed") is True else 0
 
 
+def _osv_depth(d: Any) -> float:
+    if not _truthy(_get(d, "found")):
+        return 0
+    return 1 if len(_arr(_get(d, "packages"))) > 0 else 0.5
+
+
 def _wikidata_depth(d: Any) -> float:
     if not _truthy(_get(d, "found")):
         return 0
@@ -826,7 +838,7 @@ def _gleif_depth(d: Any) -> float:
 
 
 def _registry_depth(d: Any) -> float:
-    # SEC EDGAR / Companies House / Annuaire des Entreprises: the named company → full; found by the domain's label → basic.
+    # SEC EDGAR / Companies House / Annuaire des Entreprises / BORME: the named company → full; found by the domain's label → basic.
     if not _truthy(_get(d, "found")):
         return 0
     return 1 if _get(d, "exact") is True else 0.5
@@ -901,16 +913,19 @@ _DEPTH_FNS = {
     "sslbl": _sslbl_depth,
     "yaraify": _yaraify_depth,
     "circlpdns": _circlpdns_depth,
+    "certs": _circlpdns_depth,   # same rule, on the number of certificates
     "nvd": _nvd_depth,
     "cisakev": _kev_depth,
     "epss": _epss_depth,
     "opentip": _opentip_depth,
     "vulncheckkev": _vulncheck_kev_depth,
+    "osv": _osv_depth,
     "wikidata": _wikidata_depth,
     "gleif": _gleif_depth,
     "secedgar": _registry_depth,
     "companieshouse": _registry_depth,
     "annuaire": _registry_depth,
+    "borme": _registry_depth,
     "ransomwarelive": _ransomwarelive_depth,
     "hudsonrock": _hudsonrock_depth,
     "hibp": _hibp_depth,

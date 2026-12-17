@@ -641,9 +641,16 @@ function mispSubscore(d: unknown): number | null {
   if (attrs.length === 0) return null
   // Only attributes flagged for detection (to_ids) are actionable IOCs — a match
   // with to_ids off is context (e.g. a resolver or benign infra referenced in an
-  // event), so it feeds Knowledge but issues no risk verdict, and never a clean one.
+  // event), so it feeds Knowledge but issues no risk verdict, and never a clean one,
+  // unless the attribute or its event carries a tag on the instance's risk list
+  // (Connectors), already matched by the backend (RiskTags). The highest signal wins.
   const idsHit = arr<MispAttribute>(attrs).some(a => a?.to_ids === true || a?.to_ids === 1 || a?.to_ids === '1')
-  return idsHit ? 9 : null
+  let best = idsHit ? 9 : 0
+  for (const tag of arr<{ score?: unknown } | null>((d as { RiskTags?: unknown }).RiskTags)) {
+    const score = tag?.score
+    if (typeof score === 'number' && score > best) best = score
+  }
+  return best > 0 ? Math.min(10, best) : null
 }
 
 // OpenCTI: only *active* indicators (not revoked, still valid at lookup time) are
@@ -677,7 +684,7 @@ const VERDICT_NORMALIZERS: Record<string, Partial<Record<IndicatorType, (data: u
   virustotal: { ip: vtHostSubscore, domain: vtHostSubscore, url: vtSubscore, hash: vtSubscore },
   abuseipdb: { ip: abuseipdbSubscore },
   alienvault: { ip: alienvaultSubscore, domain: alienvaultSubscore, url: alienvaultSubscore, hash: alienvaultSubscore, cve: alienvaultCveSubscore },
-  abusech: { ip: abusechSubscore, hash: abusechSubscore },
+  abusech: { ip: abusechSubscore, domain: abusechSubscore, url: abusechSubscore, hash: abusechSubscore },
   recordedfuture: { ip: recordedFutureSubscore, domain: recordedFutureSubscore, url: recordedFutureSubscore, hash: recordedFutureSubscore },
   torexitlist: { ip: torExitListSubscore },
   urlhaus: { ip: urlhausSubscore, domain: urlhausSubscore, url: urlhausSubscore, hash: urlhausSubscore },
@@ -978,6 +985,13 @@ function vulncheckKevDepth(raw: unknown): Depth {
   return d?.listed === true ? 1 : 0
 }
 
+// OSV: advisories that name the affected packages → full; a bare record → basic.
+function osvDepth(raw: unknown): Depth {
+  const d = raw as { found?: unknown; packages?: unknown } | null | undefined
+  if (!d?.found) return 0
+  return arr(d?.packages).length > 0 ? 1 : 0.5
+}
+
 // Wikidata: the exact item with sector or countries is a full profile; a bare item,
 // or one picked by name only (no QID / domain match), is basic.
 function wikidataDepth(raw: unknown): Depth {
@@ -993,7 +1007,7 @@ function gleifDepth(raw: unknown): Depth {
   return d?.exact === true ? 1 : 0.5
 }
 
-// SEC EDGAR / Companies House / Annuaire des Entreprises: the named company → full;
+// SEC EDGAR / Companies House / Annuaire des Entreprises / BORME: the named company → full;
 // found by the domain's label only → basic.
 function registryDepth(raw: unknown): Depth {
   const d = raw as FlagResponse | null | undefined
@@ -1075,16 +1089,19 @@ const DEPTH_FNS: Record<string, (data: unknown) => Depth> = {
   sslbl: sslblDepth,
   yaraify: yaraifyDepth,
   circlpdns: circlpdnsDepth,
+  certs: circlpdnsDepth, // same rule, on the number of certificates
   nvd: nvdDepth,
   cisakev: kevDepth,
   epss: epssDepth,
   opentip: opentipDepth,
   vulncheckkev: vulncheckKevDepth,
+  osv: osvDepth,
   wikidata: wikidataDepth,
   gleif: gleifDepth,
   secedgar: registryDepth,
   companieshouse: registryDepth,
   annuaire: registryDepth,
+  borme: registryDepth,
   ransomwarelive: ransomwareLiveDepth,
   hudsonrock: hudsonRockDepth,
   hibp: hibpDepth,

@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Plus, ShieldOff, Trash2, KeyRound } from 'lucide-react'
+import { CircleHelp, ExternalLink, Eye, EyeOff, FlaskConical, Loader2, Plus, ShieldOff, Trash2, KeyRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiJson } from '@/lib/api'
 import { useEngines } from '@/hooks/useEngines'
+import { useVerdictWeights } from '@/hooks/useVerdictWeights'
 import type { IndicatorType } from '@/registry'
 import { useI18n } from '@/i18n/useI18n'
+import { messages } from '@/i18n/messages'
+import type { MessageKey } from '@/i18n/types'
 import { rich } from '@/i18n/rich'
 import { authErrorText } from '@/i18n/errors'
+import RiskTagsEditor, { cleanRiskTags, type RiskTag } from './RiskTagsEditor'
 import ConnectorTestPanel, { type EngineTestResult, type RowTest } from './ConnectorTest'
 
 interface KeyConnector {
@@ -15,6 +19,8 @@ interface KeyConnector {
   label: string
   engines: string[]
   optional: boolean
+  /** Free text, not a key (SEC EDGAR: organisation + contact email) */
+  plain_text?: boolean
   signup: string
   configured: boolean
   source: 'ui' | 'env' | null
@@ -32,6 +38,7 @@ interface PlatformInstance {
   has_key: boolean
   hint: string
   connected: boolean
+  risk_tags?: RiskTag[]   // MISP only
 }
 
 type Kind = 'misp' | 'opencti'
@@ -65,7 +72,14 @@ const KIND_UI = {
 } as const
 const KINDS: Kind[] = ['misp', 'opencti']
 type Filter = 'all' | 'configured' | 'pending' | 'keyless'
-type Status = 'ui' | 'env' | 'none' | 'incomplete'
+/** `optional`: no key, but the source works without one. */
+type Status = 'ui' | 'env' | 'none' | 'incomplete' | 'optional'
+type Need = 'required' | 'optional' | 'none'
+
+/** Filter tab a row belongs to. */
+const GROUP: Record<Status, Exclude<Filter, 'all'>> = {
+  ui: 'configured', env: 'configured', none: 'pending', incomplete: 'pending', optional: 'keyless',
+}
 
 /** Columns shared by the header and every row of a table (stacked below md). */
 /** Action slots: key (Set / Replace, or Complete / Edit for MISP) · Test — fixed so buttons line up across rows. */
@@ -90,6 +104,7 @@ function StatusCell({ status }: { status: Status }) {
     env: { dot: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400', label: t('connectors.status.env') },
     none: { dot: 'border-2 border-amber-500', text: 'text-amber-600 dark:text-amber-400', label: t('connectors.status.none') },
     incomplete: { dot: 'border-2 border-amber-500', text: 'text-amber-600 dark:text-amber-400', label: t('connectors.mispIncomplete') },
+    optional: { dot: 'bg-green-500', text: 'text-green-600 dark:text-green-400', label: t('connectors.status.optional') },
   }[status]
   return (
     <span className={`flex items-center gap-2 text-sm ${look.text}`}>
@@ -99,11 +114,50 @@ function StatusCell({ status }: { status: Status }) {
   )
 }
 
-function KeyCell({ hint, has }: { hint: string; has: boolean }) {
+function KeyCell({ hint, has, need }: { hint: string; has: boolean; need?: Need }) {
+  const { t } = useI18n()
   return (
-    <span className="font-mono text-xs text-muted-foreground">
-      {has ? `•••• ${hint || '••••'}` : '—'}
+    <span className="flex flex-col text-xs text-muted-foreground">
+      <span className="font-mono">{has ? `•••• ${hint || '••••'}` : '—'}</span>
+      {need && <span className={need === 'required' ? 'text-foreground' : ''}>{t(`connectors.need.${need}`)}</span>}
     </span>
+  )
+}
+
+/** Opens the help of a connector (texts in i18n/messages/connectorHelp.ts). */
+function HelpButton({ label, open, onClick }: { label: string; open: boolean; onClick: () => void }) {
+  const { t } = useI18n()
+  const text = t('connectors.help', { label })
+  return (
+    <button type="button" onClick={onClick} aria-expanded={open} aria-label={text} title={text}
+      className={`h-6 w-6 shrink-0 rounded-full inline-flex items-center justify-center hover:text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        open ? 'text-foreground bg-muted' : 'text-muted-foreground'}`}>
+      <CircleHelp className="h-4 w-4" />
+    </button>
+  )
+}
+
+function HelpPanel({ id, label, need, types, signup }: {
+  id: string; label: string; need: Need; types?: string; signup?: string
+}) {
+  const { t } = useI18n()
+  const about = `connectorHelp.${id}.about` as MessageKey
+  const key = `connectorHelp.${id}.key` as MessageKey
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-background/40 p-3 text-sm text-muted-foreground">
+      <span className="font-medium text-foreground">{label}</span>
+      {about in messages.en && <p>{rich(t(about))}</p>}
+      {types && <p>{t('connectors.help.types', { types })}</p>}
+      <p>
+        <span className="font-medium text-foreground">{t(`connectors.need.${need}`)}.</span>
+        {key in messages.en && <> {rich(t(key))}</>}
+      </p>
+      {signup && (
+        <a href={signup} target="_blank" rel="noreferrer noopener" className="inline-flex w-fit items-center gap-1 text-xs text-primary hover:underline">
+          <ExternalLink className="h-3 w-3" /> {t('connectors.getKey')}
+        </a>
+      )}
+    </div>
   )
 }
 
@@ -162,11 +216,11 @@ function CurrentSecret({ hint, revealPath, label }: { hint: string; revealPath: 
   )
 }
 
-function TableHeader({ title, action }: { title: string; action?: ReactNode }) {
+function TableHeader({ title, help, action }: { title: string; help?: ReactNode; action?: ReactNode }) {
   const { t } = useI18n()
   return (
     <div className={`${ROW_GRID} px-4 py-2.5 border-b border-border text-xs uppercase tracking-wide text-muted-foreground font-medium`}>
-      <span className="flex items-center justify-between gap-3">{title}<span className="md:hidden">{action}</span></span>
+      <span className="flex items-center justify-between gap-3"><span className="flex items-center gap-1">{title}{help}</span><span className="md:hidden">{action}</span></span>
       <span className="hidden md:block">{t('connectors.col.status')}</span>
       <span className="hidden md:block">{t('connectors.col.key')}</span>
       <span className="hidden md:flex justify-end normal-case tracking-normal">{action}</span>
@@ -175,9 +229,10 @@ function TableHeader({ title, action }: { title: string; action?: ReactNode }) {
 }
 
 /** One table row plus whatever it expands into (key form, MISP form, test result). */
-function Row({ logo, title, subtitle, status, keyCell, setup, testButton, children }: {
+function Row({ logo, title, help, subtitle, status, keyCell, setup, testButton, children }: {
   logo?: string
   title: ReactNode
+  help?: ReactNode
   subtitle: ReactNode
   status: Status
   keyCell: ReactNode
@@ -192,7 +247,10 @@ function Row({ logo, title, subtitle, status, keyCell, setup, testButton, childr
         <div className="flex items-center gap-3 min-w-0">
           <Logo src={logo} />
           <div className="flex flex-col min-w-0">
-            <span className="text-sm font-medium text-foreground truncate">{title}</span>
+            <span className="flex items-center gap-1 min-w-0">
+              <span className="text-sm font-medium text-foreground truncate">{title}</span>
+              {help}
+            </span>
             <span className="text-xs text-muted-foreground truncate">{subtitle}</span>
           </div>
         </div>
@@ -210,7 +268,8 @@ function Row({ logo, title, subtitle, status, keyCell, setup, testButton, childr
 
 export default function ConnectorsPanel() {
   const i18n = useI18n()
-  const { t } = i18n
+  const { t, tn } = i18n
+  const weights = useVerdictWeights()
   const { engines, reload: reloadEngines } = useEngines()
   const [data, setData] = useState<ConnectorsData | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -221,11 +280,16 @@ export default function ConnectorsPanel() {
   const [keyValue, setKeyValue] = useState('')
   const [editing, setEditing] = useState<string | null>(null)   // "<kind>:<id>", or "<kind>:new"
   const [filter, setFilter] = useState<Filter>('all')
+  const [openHelp, setOpenHelp] = useState<string | null>(null)   // connector key, engine id or kind
 
   const engineOf = (id: string) => engines.find(e => e.id === id)
   const labelOf = (id: string) => engineOf(id)?.label ?? id
   const typesOf = (id: string) =>
     (engineOf(id)?.supports ?? []).map(ty => t(`typeShort.${ty as IndicatorType}`)).join(' · ')
+
+  const helpButton = (id: string, label: string) => (
+    <HelpButton label={label} open={openHelp === id} onClick={() => setOpenHelp(h => (h === id ? null : id))} />
+  )
 
   const load = useCallback(() => {
     apiJson<ConnectorsData>('/connectors')
@@ -311,27 +375,24 @@ export default function ConnectorsPanel() {
   }
   if (!data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
 
-  const keyStatus = (c: KeyConnector): Status => c.source ?? 'none'
+  const keyStatus = (c: KeyConnector): Status => c.source ?? (c.optional ? 'optional' : 'none')
   const fromEnv = (kind: Kind) => (kind === 'misp' ? data.misp_from_env : data.opencti_from_env)
   const instancesOf = (kind: Kind) => (kind === 'misp' ? data.misp : data.opencti ?? [])
   const instanceStatus = (kind: Kind, m: PlatformInstance): Status => (!m.connected ? 'incomplete' : fromEnv(kind) ? 'env' : 'ui')
-  const isPending = (s: Status) => s === 'none' || s === 'incomplete'
-  const allInstances = KINDS.flatMap(k => instancesOf(k))
 
+  const groups = [
+    ...data.keys.map(c => GROUP[keyStatus(c)]),
+    ...KINDS.flatMap(k => instancesOf(k).map(m => GROUP[instanceStatus(k, m)])),
+    ...data.keyless.map(() => 'keyless' as const),
+  ]
+  const inGroup = (g: Filter) => groups.filter(x => x === g).length
   const counts = {
-    all: data.keys.length + allInstances.length + data.keyless.length,
-    configured: data.keys.filter(c => !isPending(keyStatus(c))).length + allInstances.filter(m => m.connected).length,
-    pending: data.keys.filter(c => isPending(keyStatus(c))).length + allInstances.filter(m => !m.connected).length,
-    keyless: data.keyless.length,
+    all: groups.length, configured: inGroup('configured'), pending: inGroup('pending'), keyless: inGroup('keyless'),
   }
-  const shows = (s: Status | 'keyless') =>
-    filter === 'all'
-    || (filter === 'keyless' && s === 'keyless')
-    || (filter === 'pending' && s !== 'keyless' && isPending(s))
-    || (filter === 'configured' && s !== 'keyless' && !isPending(s))
+  const shows = (g: Filter) => filter === 'all' || filter === g
 
-  const keys = data.keys.filter(c => shows(keyStatus(c)))
-  const visible = (kind: Kind) => instancesOf(kind).filter(m => shows(instanceStatus(kind, m)))
+  const keys = data.keys.filter(c => shows(GROUP[keyStatus(c)]))
+  const visible = (kind: Kind) => instancesOf(kind).filter(m => shows(GROUP[instanceStatus(kind, m)]))
   const showKeyless = shows('keyless')
   const showSection = (kind: Kind) => filter === 'all' || visible(kind).length > 0 || (filter === 'pending' && editing === `${kind}:new`)
 
@@ -346,6 +407,9 @@ export default function ConnectorsPanel() {
     if (!window.confirm(t('connectors.testAllConfirm', { n: testableRequests }))) return
     testable.forEach(([row, ids]) => { if (!isTesting(row)) test(row, ids) })
   }
+
+  const missing = data.keys.filter(c => keyStatus(c) === 'none').map(c => c.label)
+  const optional = data.keys.filter(c => c.optional).map(c => c.label)
 
   const tabs: Filter[] = ['all', 'configured', 'pending', 'keyless']
 
@@ -376,19 +440,27 @@ export default function ConnectorsPanel() {
         </p>
       )}
 
+      <ul className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/10 px-4 py-3 text-sm text-muted-foreground">
+        <li>
+          {rich(t('connectors.needs.required'))}{' '}
+          {missing.length > 0 ? t('connectors.needs.missing', { sources: missing.join(', ') }) : t('connectors.needs.noneMissing')}
+        </li>
+        {optional.length > 0 && <li>{rich(t('connectors.needs.optional', { sources: optional.join(', ') }))}</li>}
+      </ul>
+
       {keys.length > 0 && (
         <section className="rounded-xl border border-border bg-muted/10 overflow-visible">
           <TableHeader title={t('connectors.keys')} />
           {keys.map(c => {
             const status = keyStatus(c)
             const canTest = c.configured || c.optional
-            const subtitle = [
-              c.engines.length > 1 ? t('connectors.powers', { sources: c.engines.map(labelOf).join(', ') }) : typesOf(c.engines[0]),
-              c.optional ? t('connectors.optionalShort') : '',
-            ].filter(Boolean).join(' · ')
+            const subtitle = c.engines.length > 1
+              ? t('connectors.powers', { sources: c.engines.map(labelOf).join(', ') })
+              : typesOf(c.engines[0])
+            const need: Need = c.optional ? 'optional' : 'required'
             return (
-              <Row key={c.key} logo={engineOf(c.engines[0])?.logo} title={c.label} subtitle={subtitle} status={status}
-                keyCell={<KeyCell hint={c.hint} has={c.configured} />}
+              <Row key={c.key} logo={engineOf(c.engines[0])?.logo} title={c.label} help={helpButton(c.key, c.label)} subtitle={subtitle} status={status}
+                keyCell={<KeyCell hint={c.hint} has={c.configured} need={need} />}
                 setup={c.configured
                   ? <Button variant="outline" size="sm" disabled={busy} onClick={() => toggleKeyEditor(c)}
                       aria-expanded={editingKey === c.key} className="h-8 w-full px-2 text-xs">
@@ -403,6 +475,10 @@ export default function ConnectorsPanel() {
                     title={t('connectors.testTitle')} onClick={() => test(c.key, c.engines)} />
                 )}
                 >
+                {openHelp === c.key && (
+                  <HelpPanel id={c.key} label={c.label} need={need} signup={c.signup}
+                    types={c.engines.length === 1 ? typesOf(c.engines[0]) : undefined} />
+                )}
                 {editingKey === c.key && (
                   <form onSubmit={e => { e.preventDefault(); saveKey(c) }}
                     className="flex flex-col gap-2 rounded-lg border border-border bg-background/40 p-3">
@@ -416,8 +492,8 @@ export default function ConnectorsPanel() {
                       )}
                       <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                         {t('connectors.newKey')}
-                        <Input type="password" value={keyValue} onChange={e => setKeyValue(e.target.value)}
-                          placeholder={t('connectors.keyPlaceholder')} autoComplete="off" spellCheck={false} autoFocus
+                        <Input type={c.plain_text ? 'text' : 'password'} value={keyValue} onChange={e => setKeyValue(e.target.value)}
+                          placeholder={t(c.plain_text ? 'connectors.contactPlaceholder' : 'connectors.keyPlaceholder')} autoComplete="off" spellCheck={false} autoFocus
                           className="h-9 font-mono" />
                       </label>
                     </div>
@@ -455,11 +531,16 @@ export default function ConnectorsPanel() {
         const all = instancesOf(kind)
         return (
           <section key={kind} className="rounded-xl border border-border bg-muted/10 overflow-visible">
-            <TableHeader title={t(ui.title)} action={editing !== `${kind}:new` && (
+            <TableHeader title={t(ui.title)} help={helpButton(kind, kind === 'misp' ? 'MISP' : 'OpenCTI')} action={editing !== `${kind}:new` && (
               <Button size="sm" disabled={busy} onClick={() => setEditing(`${kind}:new`)} className="h-7 gap-1 px-2.5 text-xs">
                 <Plus className="h-3.5 w-3.5" /> {t('connectors.mispAdd')}
               </Button>
             )} />
+            {openHelp === kind && (
+              <div className="p-4 border-b border-border/60">
+                <HelpPanel id={kind} label={kind === 'misp' ? 'MISP' : 'OpenCTI'} need="required" />
+              </div>
+            )}
             {fromEnv(kind) && all.length > 0 && (
               <p className="mx-4 mt-3 text-xs rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sky-700 dark:text-sky-300">
                 {rich(t(ui.fromEnv))}
@@ -468,7 +549,7 @@ export default function ConnectorsPanel() {
             {editing === `${kind}:new` && (
               <div className="p-4 border-b border-border/60 flex flex-col gap-2">
                 <p className="text-xs text-muted-foreground">{t(ui.subtitle)}</p>
-                <InstanceForm kind={kind} certFiles={data.cert_files} busy={busy}
+                <InstanceForm kind={kind} certFiles={data.cert_files} busy={busy} riskWeight={0}
                   onCancel={() => setEditing(null)}
                   onSubmit={async body => {
                     const ok = await run(() => apiJson(`/connectors/${kind}`, 'POST', body),
@@ -486,6 +567,7 @@ export default function ConnectorsPanel() {
                   <span className="font-mono">{m.url || '—'}</span>
                   {!m.verify_ssl && <span className="text-amber-600 dark:text-amber-400"> · <ShieldOff className="inline h-3 w-3 -mt-0.5" /> {t('connectors.mispVerifySslOff')}</span>}
                   {m.client_cert && <> · mTLS</>}
+                  {!!m.risk_tags?.length && <> · {tn('connectors.riskTagsCount', m.risk_tags.length)}</>}
                 </>}
                 keyCell={<KeyCell hint={m.hint} has={m.has_key} />}
                 setup={
@@ -502,6 +584,7 @@ export default function ConnectorsPanel() {
                 >
                 {editing === `${kind}:${m.id}` && (
                   <InstanceForm kind={kind} instance={m} certFiles={data.cert_files} busy={busy}
+                    riskWeight={weights?.engines[m.id]?.risk}
                     onCancel={() => setEditing(null)} onDelete={() => removeInstance(kind, m)}
                     onSubmit={async body => {
                       const ok = await run(() => apiJson(`/connectors/${kind}/${m.id}`, 'PATCH', body),
@@ -525,11 +608,15 @@ export default function ConnectorsPanel() {
                 <Logo src={engineOf(k.id)?.logo} />
                 <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-500" />
                 {k.label}
+                {helpButton(k.id, k.label)}
                 <TestButton testing={isTesting(k.id)} disabled={busy || isTesting(k.id)}
                   title={t('connectors.testTitle')} onClick={() => test(k.id, [k.id])} className="h-7 !w-auto rounded-full" />
               </span>
             ))}
           </div>
+          {data.keyless.filter(k => k.id === openHelp).map(k => (
+            <HelpPanel key={k.id} id={k.id} label={k.label} need="none" types={typesOf(k.id)} />
+          ))}
           {data.keyless.map(k => tests[k.id] && <div key={k.id}>{testPanel(k.id)}</div>)}
         </section>
       )}
@@ -550,13 +637,16 @@ interface InstanceBody {
   verify_ssl?: boolean
   client_cert?: string
   client_key?: string
+  risk_tags?: RiskTag[]
 }
 
-function InstanceForm({ kind, instance, certFiles, busy, onSubmit, onCancel, onDelete }: {
+function InstanceForm({ kind, instance, certFiles, busy, riskWeight, onSubmit, onCancel, onDelete }: {
   kind: Kind
   instance?: PlatformInstance
   certFiles: string[]
   busy: boolean
+  /** Risk weight in force (Admin): at 0 the risk tags can't move the overall Risk. */
+  riskWeight?: number
   onSubmit: (body: InstanceBody) => void
   onCancel: () => void
   onDelete?: () => void
@@ -568,6 +658,7 @@ function InstanceForm({ kind, instance, certFiles, busy, onSubmit, onCancel, onD
   const [verifySsl, setVerifySsl] = useState(instance?.verify_ssl ?? true)
   const [clientCert, setClientCert] = useState(instance?.client_cert ?? '')
   const [clientKey, setClientKey] = useState(instance?.client_key ?? '')
+  const [riskTags, setRiskTags] = useState<RiskTag[]>(instance?.risk_tags ?? [])
   const isNew = !instance
   // Keep a previously selected file listed even if it was removed from backend/certs/.
   const options = (current: string) => (current && !certFiles.includes(current) ? [current, ...certFiles] : certFiles)
@@ -579,6 +670,7 @@ function InstanceForm({ kind, instance, certFiles, busy, onSubmit, onCancel, onD
       client_cert: clientCert, client_key: clientCert ? clientKey : '',
     }
     if (key.trim()) body.key = key.trim()
+    if (kind === 'misp') body.risk_tags = cleanRiskTags(riskTags)
     onSubmit(body)
   }
 
@@ -628,6 +720,7 @@ function InstanceForm({ kind, instance, certFiles, busy, onSubmit, onCancel, onD
         <input type="checkbox" checked={verifySsl} onChange={e => setVerifySsl(e.target.checked)} className="h-4 w-4" />
         {t('connectors.mispVerifySsl')}
       </label>
+      {kind === 'misp' && <RiskTagsEditor value={riskTags} onChange={setRiskTags} riskWeight={riskWeight} />}
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={busy || !name.trim() || !url.trim() || ((isNew || !instance?.has_key) && !key.trim())}>
           {busy ? (isNew ? t('connectors.mispAdding') : t('connectors.saving')) : (isNew ? t('connectors.mispAdd') : t('connectors.save'))}

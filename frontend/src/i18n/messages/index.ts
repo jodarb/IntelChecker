@@ -11,6 +11,7 @@ import admin from './admin'
 import cards from './cards'
 import auth from './auth'
 import connectors from './connectors'
+import connectorHelp from './connectorHelp'
 import company from './company'
 import actor from './actor'
 import activity from './activity'
@@ -22,10 +23,10 @@ import bulk from './bulk'
 export const messages = {
   en: {
     ...common.en, ...layout.en, ...home.en, ...results.en, ...summary.en,
-    ...verdict.en, ...history.en, ...admin.en, ...cards.en, ...auth.en, ...connectors.en, ...company.en, ...actor.en, ...activity.en, ...actorReport.en, ...companyReport.en, ...logs.en, ...bulk.en
+    ...verdict.en, ...history.en, ...admin.en, ...cards.en, ...auth.en, ...connectors.en, ...connectorHelp.en, ...company.en, ...actor.en, ...activity.en, ...actorReport.en, ...companyReport.en, ...logs.en, ...bulk.en
   },
   es: {
     ...common.es, ...layout.es, ...home.es, ...results.es, ...summary.es,
-    ...verdict.es, ...history.es, ...admin.es, ...cards.es, ...auth.es, ...connectors.es, ...company.es, ...actor.es, ...activity.es, ...actorReport.es, ...companyReport.es, ...logs.es, ...bulk.es
+    ...verdict.es, ...history.es, ...admin.es, ...cards.es, ...auth.es, ...connectors.es, ...connectorHelp.es, ...company.es, ...actor.es, ...activity.es, ...actorReport.es, ...companyReport.es, ...logs.es, ...bulk.es
   },
 }

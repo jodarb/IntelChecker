@@ -88,6 +88,7 @@ IntelChecker/
 │   │   ├── kev_match_check.py   # Actor CVE ids crossed with CISA KEV (offline)
 │   │   ├── landscape_check.py   # Likely-actor ranking, company profile, presence countries (offline)
 │   │   ├── registries_check.py  # SEC EDGAR, Companies House, Annuaire: entity choice, codes → sectors (offline)
+│   │   ├── ct_osv_borme_check.py  # ThreatFox matching, BORME, Certificate Transparency, OSV (offline)
 │   │   └── fixtures/
 │   ├── certs/                   # mTLS client certs — gitignored, mounted
 │   ├── data/                    # history.db, users.db, weights.json, connectors.json, logs/ — gitignored, mounted

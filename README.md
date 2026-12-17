@@ -80,7 +80,7 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | 📊 **Cross-source Summary** | Who flagged it, malware families (aliases merged), threat actor relations, campaigns, first / last seen, GeoIP · ASN · ISP, CVSS · KEV · EPSS, each value traceable to its source |
 | 🗺️ **Explainable** | The matrix view replays, source by source, how each answer moved both scores; *How is this calculated?* lists every contribution |
 | 🏢 **Your own intel** | Any number of **MISP** and **OpenCTI** instances (partners, ISACs, internal), with TLS / mTLS, added at runtime from the UI |
-| 🐞 **Vulnerabilities** | CVE lookups across NVD, CISA KEV, VulnCheck KEV, EPSS, OTX and OpenCTI: severity, exploitation probability, known exploitation, public exploits |
+| 🐞 **Vulnerabilities** | CVE lookups across NVD, CISA KEV, VulnCheck KEV, EPSS, OSV, OTX and OpenCTI: severity, fixed versions, exploitation probability, known exploitation, public exploits |
 | 🎭 **Threat actors** | Its own search tab, tolerant of misspellings (`Gentleman` → *The Gentlemen*). One profile merged from every actor source: aliases, activity (active / recent / dormant), targeted sectors and countries, and exportable tables of TTPs, arsenal, CVEs, IOCs, reports and victims, every value with its source |
 | 🏭 **Companies** | Its own search tab and report: sector, countries and subsidiaries from Wikidata, GLEIF and national company registers; ransomware leak-site claims, infostealer infections, public breaches and incident news; and the threat actors most likely to target it |
 | 🔌 **API** | `POST /lookup` with per-user tokens: every source plus the same verdict in one call, logged in History, ready for SOAR / scripts |
@@ -97,10 +97,10 @@ Many sources work with no API key at all, and most others have a free tier.
 | **Reputation & detections** | VirusTotal · Kaspersky OpenTIP · AbuseIPDB · AlienVault OTX · Recorded Future · CrowdSec CTI · GreyNoise · Spamhaus · Google Safe Browsing |
 | **Malware & IOC feeds** | ThreatFox · URLhaus · MalwareBazaar · YARAify · SSLBL · OpenPhish · PhishTank · TweetFeed |
 | **Sandboxes** | ANY.RUN · Hybrid Analysis · urlscan.io |
-| **Infrastructure context** | Shodan · IPinfo · RIPEstat · Tor exit nodes · RDAP · Tranco · CIRCL Passive DNS · CIRCL hashlookup |
+| **Infrastructure context** | Shodan · IPinfo · RIPEstat · Tor exit nodes · RDAP · Tranco · Certificate Transparency · CIRCL Passive DNS · CIRCL hashlookup |
 | **Threat actors** | MITRE ATT&CK · Malpedia · Recorded Future · OTX · OpenCTI · ransomware.live |
-| **Vulnerabilities** | NVD · CISA KEV · VulnCheck KEV · EPSS · OTX · OpenCTI |
-| **Companies** | Wikidata · GLEIF · ransomware.live · Hudson Rock · Have I Been Pwned · GDELT · SEC EDGAR · Companies House · Annuaire des Entreprises · Recorded Future |
+| **Vulnerabilities** | NVD · CISA KEV · VulnCheck KEV · EPSS · OSV · OTX · OpenCTI |
+| **Companies** | Wikidata · GLEIF · ransomware.live · Hudson Rock · Have I Been Pwned · GDELT · SEC EDGAR · Companies House · Annuaire des Entreprises · BORME · Recorded Future |
 | **Your platforms** | MISP (N instances) · OpenCTI (N instances, 6.0+) |
 
 **[docs/connectors.md](docs/connectors.md)** has the full table: which indicator types each source supports, the credential it needs and its limitations.

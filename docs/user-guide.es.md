@@ -168,6 +168,6 @@ La tarjeta de **Frecuencia de búsqueda** cuenta cuántas *otras* veces se consu
 Las consultas son **pasivas**: IntelChecker solo busca lo que cada fuente ya tiene. Nunca envía un fichero, una URL o una muestra para analizarla o escanearla: urlscan.io busca en su índice público, y ANY.RUN e Hybrid Analysis en sus informes existentes.
 
 - El indicador sí se envía a cada fuente activa que admite su tipo, así que **el proveedor ve lo que has consultado**.
-- Las fuentes que descargan una lista completa (nodos de salida Tor, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) la comprueban en el servidor: a ellas no se les envía el indicador. A Spamhaus se le pregunta por DNS, a través de tu resolver.
+- Las fuentes que descargan una lista completa (nodos de salida Tor, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) la comprueban en el servidor: a ellas no se les envía el indicador. A Spamhaus se le pregunta por DNS, a través de tu resolver. BORME se busca en un índice local; después solo se piden los boletines en los que aparece la empresa.
 - Apaga una fuente con su interruptor bajo el buscador (se recuerda en este navegador). Los admins deciden qué fuentes están configuradas en **Conectores**; la credencial y las limitaciones de cada una están en [connectors.md](connectors.md).
 - En investigaciones sensibles, deja activas solo tus instancias MISP / OpenCTI y las fuentes de confianza.

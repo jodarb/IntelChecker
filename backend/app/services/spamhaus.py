@@ -16,6 +16,7 @@ Each listing is returned with its return code; the verdict engines score by code
 import ipaddress
 import json
 import os
+import re
 
 import dns.asyncresolver
 import dns.exception
@@ -76,6 +77,20 @@ def _parse_asndrop(text: str) -> dict[int, dict]:
 _asndrop = CachedFeed("Spamhaus ASN-DROP", _ASNDROP_URL, 12 * 3600, _parse_asndrop)
 
 
+# The DQS key is one label of the DNS name: letters and digits, 63 at most. Anything
+# else (a token of another Spamhaus product…) can't even be sent.
+_DQS_KEY = re.compile(r"[A-Za-z0-9]{1,63}")
+
+
+def _key_error() -> dict | None:
+    key = secret("SPAMHAUS_DQS_KEY")
+    if not key or _DQS_KEY.fullmatch(key):
+        return None
+    return {"error": {"code": "Unauthorized",
+                      "message": "Invalid Spamhaus DQS key: use the Query Key of your Data Query Service account, "
+                                 "or remove it on Connectors to query through your own DNS resolver."}}
+
+
 def _zones() -> tuple[str, str, bool]:
     key = secret("SPAMHAUS_DQS_KEY")
     if key:
@@ -132,6 +147,8 @@ async def _dnsbl(queries: list[tuple[str, str, str]], dqs: bool) -> dict:
 
 
 async def check_ip(ip: str) -> dict:
+    if err := _key_error():
+        return err
     zen, _, dqs = _zones()
     try:
         name = f"{_reverse(ip)}.{zen}"
@@ -142,6 +159,8 @@ async def check_ip(ip: str) -> dict:
 
 
 async def check_domain(host: str) -> dict:
+    if err := _key_error():
+        return err
     _, dbl, dqs = _zones()
     domain = registered_domain(host)
     if not domain:

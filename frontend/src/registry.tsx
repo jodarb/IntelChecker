@@ -43,6 +43,9 @@ import GdeltCard from '@/components/results/GdeltCard'
 import SecEdgarCard from '@/components/results/SecEdgarCard'
 import CompaniesHouseCard from '@/components/results/CompaniesHouseCard'
 import AnnuaireCard from '@/components/results/AnnuaireCard'
+import BormeCard from '@/components/results/BormeCard'
+import CertsCard from '@/components/results/CertsCard'
+import OsvCard from '@/components/results/OsvCard'
 import LandscapeCard from '@/components/results/LandscapeCard'
 
 export type IndicatorType = 'ip' | 'domain' | 'url' | 'hash' | 'asn' | 'threat-actor' | 'cve' | 'company'
@@ -99,7 +102,7 @@ export const STATIC_ENGINES: EngineConfig[] = [
   {
     id: 'abusech',
     label: 'ThreatFox · abuse.ch',
-    supports: ['ip', 'hash'],
+    supports: ['ip', 'domain', 'url', 'hash'],
     component: AbuseCHCard as React.ComponentType<CardProps>,
     logo: '/logos/abusech.png',
   },
@@ -320,6 +323,20 @@ export const STATIC_ENGINES: EngineConfig[] = [
     component: VulnCheckKevCard as React.ComponentType<CardProps>,
     logo: '/logos/vulncheckkev.png',
   },
+  {
+    id: 'osv',
+    label: 'OSV (open source advisories)',
+    supports: ['cve'],
+    component: OsvCard as React.ComponentType<CardProps>,
+    logo: '/logos/osv.svg',
+  },
+  {
+    id: 'certs',
+    label: 'Certificate Transparency',
+    supports: ['domain', 'url'],
+    component: CertsCard as React.ComponentType<CardProps>,
+    logo: '/logos/certs.svg',
+  },
   // Companies
   {
     id: 'wikidata',
@@ -383,6 +400,13 @@ export const STATIC_ENGINES: EngineConfig[] = [
     supports: ['company'],
     component: AnnuaireCard as React.ComponentType<CardProps>,
     logo: '/logos/annuaire.svg',
+  },
+  {
+    id: 'borme',
+    label: 'BORME (Spain)',
+    supports: ['company'],
+    component: BormeCard as React.ComponentType<CardProps>,
+    logo: '/logos/borme.svg',
   },
   {
     id: 'landscape',

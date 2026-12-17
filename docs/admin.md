@@ -47,9 +47,10 @@ Any user can change their own password from **My account** (their name in the he
 
 - **Layout** — one table per section (API keys, MISP, OpenCTI) with the columns *Source · Status · Key · Actions*, filter tabs with counts (**All / Configured / Not configured / Keyless**) and **Test all**, which tests every testable connector in view after confirming how many real requests it will send. Each row has two fixed action columns: the key (**Set key** or **Replace key**; **Complete** or **Edit** for an instance) and **Test**. The editor opens under the row with the `.env` variable name, a **Get a key** link and **Remove** (or **Delete** for an instance). The editor shows two fields: **Current key** (masked, the eye reveals it) and **New key**. Test results also open under the row.
 - **API keys** — one row per key, with the types it supports or the sources it powers (the abuse.ch key serves ThreatFox, URLhaus, MalwareBazaar and YARAify). **Set key / Replace** saves it; **Remove** deletes the value saved here. Status: *Configured* (saved here), *From .env* (only in `backend/.env`) or *Not configured*. A key saved here wins over `.env`; removing it falls back to the `.env` value, if any. **SEC EDGAR** is not a secret: the SEC asks every client to name itself, so its row takes your organisation and a contact email (`Acme SOC soc@acme.com`), sent only to sec.gov in the User-Agent; until it is set the source stays off.
-- **MISP instances** — **Add instance** (name, URL, API key, *Verify TLS certificate*, optional mTLS client certificate / key chosen from the files in `backend/certs/`), **Edit** (leave the key empty to keep it) and **Delete**, inside the editor. Each instance is its own source; set its weights on the Admin page (new ones start at 0 / 9). Instances from `MISP_<N>_*` in `.env` are shown until the first MISP change here, which copies them over; from then on those variables are ignored.
+- **Required or optional key** — the box at the top lists the required keys still missing and the sources that work without one; each row says *Key required* or *Key optional*. An optional key that isn't set shows as *Works without key* and is counted under **Keyless**, not under **Not configured**. The **?** next to each connector explains what it gives, what its key is for and its limits.
+- **MISP instances** — **Add instance** (name, URL, API key, *Verify TLS certificate*, optional mTLS client certificate / key chosen from the files in `backend/certs/`, and **Risk tags**: MISP tags with the risk, 1–10, the source reports when the matching attribute or its event carries them; `*` = any text), **Edit** (leave the key empty to keep it) and **Delete**, inside the editor. Each instance is its own source; set its weights on the Admin page (new ones start at 0 / 9). Instances from `MISP_<N>_*` in `.env` are shown until the first MISP change here, which copies them over; from then on those variables are ignored.
 - **OpenCTI instances** — the same table, form and rules as MISP (name, URL, **API token**, TLS, mTLS; `OPENCTI_<N>_*` in `.env` until the first change here). Use the token of a dedicated read-only OpenCTI user. Each instance answers IP, domain, URL, hash, threat actor and CVE; new ones start at risk 0 / knowledge 9.
-- **Sources without a key** — listed under *Sources without a key · always active* so they can be tested too: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, CISA KEV, EPSS and the company sources Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises and Threat landscape. PhishTank, Malpedia, Spamhaus and NVD work without their optional keys and are listed with the API keys. Every credential, where to get it and each source's limitations: [connectors.md](connectors.md).
+- **Sources without a key** — listed under *Sources without a key · always active* so they can be tested too: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, CISA KEV, EPSS, OSV, Certificate Transparency and the company sources Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises, BORME and Threat landscape. PhishTank, Malpedia, Spamhaus and NVD work without their optional keys and are listed with the API keys. Every credential, where to get it and each source's limitations: [connectors.md](connectors.md).
 - **Test** — every row has one (disabled until a required key is set). It runs one real lookup of a harmless indicator (8.8.8.8, example.com, the EICAR hash, CVE-2021-44228…) against each source the row powers — all four for the abuse.ch key — with a progress bar and elapsed time while it runs. The result shows under the row, per source: the **test artifact** sent and its type, the response time, the outcome — *OK* (data returned), *OK · no record* (answered and accepted the key, nothing known about the artifact) or *Error* with the reason — and the source's raw JSON response (**Show response**, truncated above 60 000 characters). **Hide result** folds it to a one-line summary (**Show result** brings it back) and ✕ dismisses it. Rows can be tested at the same time. It uses one request of the source's quota — mind GreyNoise Community's 50 per week and CrowdSec's small monthly quota.
 
 The home page lists only configured sources, so this page is where unconfigured ones are found. Changes apply to the next lookup, no restart. The list only shows the last four characters of each key. The eye on *Current key* fetches the full key on demand: admins only, from a signed-in browser session (never with an API token), sent with `Cache-Control: no-store` and logged in `auth.log` (`secret.reveal`, see [Logs](#logs)). They are stored in `backend/data/connectors.json` with permissions 0600, **in clear** (like `backend/.env`): protect the data volume and its backups accordingly.
@@ -138,7 +139,7 @@ How much that source's 0–10 risk subscore counts in the Risk Score, **relative
 
 `risk = round((10×1.0 + 7×2.1 + 6×4.0 + 4×7.0) / 27) = round(2.84) = 3`. Setting Recorded Future's risk weight to **0** gives `round(66.7 / 17) = round(3.92) = 4`. The strong TweetFeed signal is diluted less.
 
-**Risk weight has no effect on purely contextual sources** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia and CIRCL Passive DNS never return a risk subscore, so raising their risk weight changes nothing. Their value lies in the Knowledge Score.
+**Risk weight has no effect on purely contextual sources** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency and OSV never return a risk subscore, so raising their risk weight changes nothing. Their value lies in the Knowledge Score.
 
 ### 2.2 Knowledge weight (per source)
 
@@ -281,8 +282,10 @@ Archived history entries keep the value in force when they were run; entries sav
 | YARAify | 5 | 4 | |
 | SSLBL | 8 | 1 | SHA-1 certificate hashes only |
 | CIRCL Passive DNS | 0 | 4 | context only |
+| Certificate Transparency | 0 | 3 | context only |
 | NVD | 6 | 9 | CVE only |
 | EPSS | 8 | 6 | CVE only |
+| OSV | 0 | 3 | CVE only, context only |
 | CISA KEV | 10 | 3 | CVE only; listed CVEs only |
 | VulnCheck KEV | 10 | 4 | CVE only; listed CVEs only |
 | Kaspersky OpenTIP | 8 | 6 | also issues clean verdicts (Green) |
@@ -292,7 +295,7 @@ ANY.RUN, Hybrid Analysis, GreyNoise and Safe Browsing ship with risk weight 0: t
 
 For **CVEs** the Risk Score means *exploitation risk*: NVD brings severity (CVSS), EPSS the probability of exploitation and CISA KEV confirmed exploitation, which is why KEV has the top risk weight and a low knowledge weight (most CVEs are not in it). The quadrants keep their logic but get vulnerability wording (*High exploitation risk*, *Known · Moderate risk*…).
 
-**Companies** are not scored: a company lookup only gathers information (no Risk, no Knowledge, no quadrant), so the sources used only for companies — Wikidata, GLEIF, Hudson Rock, Have I Been Pwned, GDELT, SEC EDGAR, Companies House, Annuaire des Entreprises and the threat landscape — have no weights on this page, and no source gets a *Company* knowledge override.
+**Companies** are not scored: a company lookup only gathers information (no Risk, no Knowledge, no quadrant), so the sources used only for companies — Wikidata, GLEIF, Hudson Rock, Have I Been Pwned, GDELT, SEC EDGAR, Companies House, Annuaire des Entreprises, BORME and the threat landscape — have no weights on this page, and no source gets a *Company* knowledge override.
 
 CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources that most often issue an explicit **clean** verdict, which the *Known benign* quadrant needs. A clean verdict only counts with a risk weight above 0, and it also pulls the Risk Score down when other sources flag the indicator, which is why Tranco (popular domains can host abuse) and hashlookup (dual-use tools ship in distributions) have low risk weights.
 
@@ -305,7 +308,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | VirusTotal | malicious + suspicious detections: 0 → clean (0), 1–2 → 3, 3–5 → 6, >5 → 10. For **IPs and domains**, 0 detections on a profile with no community votes or tags → no verdict. |
 | AbuseIPDB | abuse confidence ÷ 10. 0 confidence with 0 reports → no verdict; whitelisted → clean. |
 | AlienVault OTX | pulses: 0 → no verdict, 1–2 → 4, 3–5 → 7, >5 → 10. **CVE**: seen in the wild → 9, public exploit → 7, pulses only → no verdict (context). |
-| ThreatFox | no match → no verdict; match → 7 + (confidence ÷ 100 × 3) |
+| ThreatFox | no match → no verdict; match → 7 + (confidence ÷ 100 × 3); for a domain or URL, only the indicator itself (or the URL's host) counts, not other URLs on the host |
 | URLhaus | no match → no verdict; URL online → 9, offline → 6 |
 | MalwareBazaar | sample on file → 10, otherwise no verdict |
 | Recorded Future | risk score ÷ 9.9. Score 0 with no risk rules triggered → no verdict. Threat actor → context only. |
@@ -316,7 +319,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | Hybrid Analysis | malicious → 9; suspicious → 5; whitelisted / no specific threat → clean; nothing or only "no verdict" → no verdict |
 | Safe Browsing | on a threat list → 9; not listed → clean (a genuine real-time check) |
 | Tor Exit List | exit node → 7; otherwise no verdict |
-| MISP | matching attribute flagged `to_ids` (IDS) → 9; matches with `to_ids` off are context only (count for Knowledge, no risk verdict); no match → no verdict |
+| MISP | matching attribute flagged `to_ids` (IDS) → 9; attribute or event with one of the instance's risk tags (Connectors) → that tag's risk; the highest wins; matches with neither are context only (count for Knowledge, no risk verdict); no match → no verdict |
 | OpenCTI | an **active** indicator (not revoked, still valid at lookup time) → its score ÷ 10 (7 if unscored; score 0 → no verdict); no active indicator → context. CVE: in CISA KEV → 9, related to an actor / malware / campaign → 8. Threat actor → context only. Never clean. |
 | TweetFeed | not reported → no verdict; 1 reporter → 5; 2 → 6; ≥3, or a malware family / campaign → 7 (capped: reports are unvetted) |
 | CrowdSec CTI | not reported or *unknown* → no verdict; known false positive, *safe* or *benign* → clean; *known* → 4; *suspicious* → 6; *malicious* → 9 |
@@ -332,7 +335,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | EPSS | 30-day exploitation probability: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → clean; no score → no verdict |
 | VulnCheck KEV | listed (exploitation reported publicly or seen by VulnCheck's canaries) → 9; also used in ransomware → 10; not listed → no verdict. |
 | Kaspersky OpenTIP | Zone: Red → 9, Orange → 7, Yellow → 5, Green → clean; Grey (not categorised), not found or a SHA-512 → no verdict. |
-| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, ransomware.live | never return a risk subscore |
+| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live | never return a risk subscore |
 
 ### Depth of record per source (Knowledge Score)
 
@@ -369,9 +372,11 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | YARAify | never submitted | submitted, no matches | YARA or ClamAV matches |
 | SSLBL | not listed / not a SHA-1 | — | listed |
 | CIRCL Passive DNS | no records | 1–4 records | ≥5 records |
+| Certificate Transparency | no certificates | 1–4 certificates | ≥5 certificates |
 | NVD | not found | rejected, or no CVSS yet | scored record |
 | CISA KEV | not listed | — | listed |
 | EPSS | no score | — | scored |
+| OSV | no advisory | no affected package named | affected packages |
 | VulnCheck KEV | not listed | — | listed |
 | Kaspersky OpenTIP | not found / not applicable | Grey (known, not categorised) | Red / Orange / Yellow / Green |
 | ransomware.live | no such group | group without victims | group with victims |

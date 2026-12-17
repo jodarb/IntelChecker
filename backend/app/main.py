@@ -22,8 +22,8 @@ from app.services import (
     recordedfuture, anyrun, greynoise, hybridanalysis, safebrowsing, tweetfeed, misp, opencti,
     crowdsec, hashlookup, rdap, tranco, malpedia,
     spamhaus, openphish, yaraify, sslbl, circlpdns,
-    nvd, cisakev, epss, opentip, vulncheckkev,
-    wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape, secedgar, companieshouse, annuaire,
+    nvd, cisakev, epss, opentip, vulncheckkev, osv, certs,
+    wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape, secedgar, companieshouse, annuaire, borme,
 )
 from app.core import company as company_core
 from app.core import actor as actor_core
@@ -38,9 +38,11 @@ async def lifespan(app: FastAPI):
     logs.route_uvicorn()
     history_db.init_db()
     auth.init_db()
-    task = asyncio.create_task(torexitlist.start_background_refresh())
+    tasks = [asyncio.create_task(torexitlist.start_background_refresh()),
+             asyncio.create_task(borme.refresh_forever())]
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -91,6 +93,8 @@ _SERVICES = {
     "epss": epss,
     "opentip": opentip,
     "vulncheckkev": vulncheckkev,
+    "osv": osv,
+    "certs": certs,
     "wikidata": wikidata,
     "gleif": gleif,
     "ransomwarelive": ransomwarelive,
@@ -100,6 +104,7 @@ _SERVICES = {
     "secedgar": secedgar,
     "companieshouse": companieshouse,
     "annuaire": annuaire,
+    "borme": borme,
     "landscape": landscape,
 }
 
@@ -289,6 +294,11 @@ class MispRequest(BaseModel):
     client_key: str | None = None
 
 
+class MispInstanceRequest(MispRequest):
+    """MISP only: tags that raise the risk, [{"tag": pattern, "score": 1-10}]."""
+    risk_tags: list[dict] | None = None
+
+
 # A harmless, well-known indicator per type, to check that a source accepts its key.
 _TEST_INDICATORS = {
     "ip": "8.8.8.8",
@@ -373,11 +383,20 @@ def _instance(kind: str, instance_id: str) -> dict | None:
     return next((m for m in connectors.list_instances(kind) if m["id"] == instance_id), None)
 
 
+def _log_value(instance: dict, field: str):
+    """A field as written to config.log (the risk tags as "tag (score), …")."""
+    value = instance.get(field)
+    if field == "risk_tags":
+        return ", ".join(f"{r['tag']} ({r['score']})" for r in value or []) or "-"
+    return value
+
+
 def _create_instance(kind: str, req: MispRequest, admin: dict) -> dict:
     created = connectors.create_instance(kind, req.model_dump(exclude_unset=True))
     config_change("connector.instance.create", by=admin["username"], kind=kind, instance=created["id"],
                   name=created.get("name"), url=created.get("url"), verify_ssl=created.get("verify_ssl"),
-                  client_cert=created.get("client_cert") or None)
+                  client_cert=created.get("client_cert") or None,
+                  risk_tags=_log_value(created, "risk_tags") if created.get("risk_tags") else None)
     return created
 
 
@@ -387,7 +406,7 @@ def _update_instance(kind: str, instance_id: str, req: MispRequest, admin: dict)
     updated = connectors.update_instance(kind, instance_id, fields)
     # name always (old->new when renamed), then each changed field; the key only as "changed".
     changes = {"name": updated.get("name")}
-    changes.update({f: f"{before.get(f)}->{updated.get(f)}" for f in fields
+    changes.update({f: f"{_log_value(before, f)}->{_log_value(updated, f)}" for f in fields
                     if f != "key" and before.get(f) != updated.get(f)})
     if fields.get("key") is not None:
         changes["key"] = "changed"
@@ -404,12 +423,12 @@ def _delete_instance(kind: str, instance_id: str, admin: dict) -> Response:
 
 
 @app.post("/connectors/misp", status_code=201)
-def create_misp_instance(req: MispRequest, admin: dict = IsAdmin):
+def create_misp_instance(req: MispInstanceRequest, admin: dict = IsAdmin):
     return _create_instance("misp", req, admin)
 
 
 @app.patch("/connectors/misp/{instance_id}")
-def update_misp_instance(instance_id: str, req: MispRequest, admin: dict = IsAdmin):
+def update_misp_instance(instance_id: str, req: MispInstanceRequest, admin: dict = IsAdmin):
     return _update_instance("misp", instance_id, req, admin)
 
 

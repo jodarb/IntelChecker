@@ -47,9 +47,10 @@ Página **Conectores** (cabecera → **Conectores**, o `/connectors` — solo vi
 
 - **Disposición** — una tabla por sección (API keys, MISP, OpenCTI) con las columnas *Fuente · Estado · Clave · Acciones*, pestañas de filtro con recuentos (**Todas / Configuradas / Sin configurar / Sin clave**) y **Probar todas**, que prueba cada conector visible tras confirmar cuántas peticiones reales va a enviar. Cada fila tiene dos columnas de acciones fijas: la clave (**Añadir clave** o **Cambiar clave**; **Completar** o **Editar** en las instancias) y **Probar**. El editor se abre bajo la fila con el nombre de la variable de `.env`, un enlace **Obtener clave** y **Quitar** (o **Eliminar** en una instancia). El editor tiene dos campos: **Clave actual** (oculta; el ojo la muestra) y **Clave nueva**. Los resultados de las pruebas también se abren bajo la fila.
 - **API keys** — una fila por clave, con los tipos que admite o las fuentes que alimenta (la clave de abuse.ch sirve a ThreatFox, URLhaus, MalwareBazaar y YARAify). **Añadir clave / Cambiar clave** la guarda; **Quitar** borra el valor guardado aquí. Estado: *Configurada* (guardada aquí), *Desde .env* (solo en `backend/.env`) o *Sin configurar*. Una clave guardada aquí tiene prioridad sobre `.env`; al quitarla se vuelve al valor de `.env`, si lo hay. **SEC EDGAR** no es un secreto: la SEC pide a cada cliente que se identifique, así que su fila lleva el nombre de tu organización y un email de contacto (`Acme SOC soc@acme.com`), que solo se envía a sec.gov en el User-Agent; hasta que se rellena, la fuente queda apagada.
-- **Instancias MISP** — **Añadir instancia** (nombre, URL, API key, *Verificar el certificado TLS*, certificado / clave de cliente mTLS opcional, elegidos entre los ficheros de `backend/certs/`), **Editar** (deja la clave vacía para conservarla) y **Eliminar**, dentro del editor. Cada instancia es una fuente propia; sus pesos se ajustan en la página Admin (las nuevas empiezan con 0 / 9). Las instancias de `MISP_<N>_*` en `.env` se muestran hasta el primer cambio de MISP aquí, que las copia; a partir de entonces esas variables se ignoran.
+- **Clave obligatoria u opcional** — el recuadro superior indica qué claves obligatorias faltan y qué fuentes funcionan sin ella; cada fila dice *Clave obligatoria* o *Clave opcional*. Una clave opcional sin poner aparece como *Funciona sin clave* y cuenta en **Sin clave**, no en **Sin configurar**. El botón **?** junto a cada conector explica qué aporta, para qué sirve su clave y sus límites.
+- **Instancias MISP** — **Añadir instancia** (nombre, URL, API key, *Verificar el certificado TLS*, certificado / clave de cliente mTLS opcional, elegidos entre los ficheros de `backend/certs/`, y **Etiquetas de riesgo**: etiquetas de MISP con el riesgo, 1–10, que informa la fuente cuando las lleva el atributo encontrado o su evento; `*` = cualquier texto), **Editar** (deja la clave vacía para conservarla) y **Eliminar**, dentro del editor. Cada instancia es una fuente propia; sus pesos se ajustan en la página Admin (las nuevas empiezan con 0 / 9). Las instancias de `MISP_<N>_*` en `.env` se muestran hasta el primer cambio de MISP aquí, que las copia; a partir de entonces esas variables se ignoran.
 - **Instancias OpenCTI** — la misma tabla, formulario y reglas que MISP (nombre, URL, **token de API**, TLS, mTLS; `OPENCTI_<N>_*` en `.env` hasta el primer cambio aquí). Usa el token de un usuario de OpenCTI dedicado y de solo lectura. Cada instancia responde a IP, dominio, URL, hash, actor de amenaza y CVE; las nuevas empiezan con risk 0 / knowledge 9.
-- **Fuentes sin clave** — aparecen en *Fuentes sin clave · siempre activas* para poder probarlas también: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, CISA KEV, EPSS y las fuentes de empresa Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises y Threat landscape. PhishTank, Malpedia, Spamhaus y NVD funcionan sin su clave opcional y aparecen con las API keys. Todas las credenciales, dónde conseguirlas y las limitaciones de cada fuente: [connectors.md](connectors.md).
+- **Fuentes sin clave** — aparecen en *Fuentes sin clave · siempre activas* para poder probarlas también: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, CISA KEV, EPSS, OSV, Certificate Transparency y las fuentes de empresa Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises, BORME y Threat landscape. PhishTank, Malpedia, Spamhaus y NVD funcionan sin su clave opcional y aparecen con las API keys. Todas las credenciales, dónde conseguirlas y las limitaciones de cada fuente: [connectors.md](connectors.md).
 - **Probar** — cada fila tiene uno (desactivado hasta que se pone una clave obligatoria). Hace una búsqueda real de un indicador inofensivo (8.8.8.8, example.com, el hash de EICAR, CVE-2021-44228…) contra cada fuente que alimenta la fila — las cuatro en el caso de la clave de abuse.ch —, con una barra de progreso y el tiempo transcurrido mientras se ejecuta. El resultado aparece bajo la fila, por fuente: el **artefacto de prueba** enviado y su tipo, el tiempo de respuesta, el resultado — *OK* (devolvió datos), *OK · sin registros* (respondió y aceptó la clave, pero no sabe nada del artefacto) o *Error* con el motivo — y la respuesta JSON en bruto de la fuente (**Ver respuesta**, recortada a partir de 60 000 caracteres). **Ocultar resultado** lo pliega a un resumen de una línea (**Mostrar resultado** lo recupera) y ✕ lo descarta. Se pueden probar varias filas a la vez. Consume una petición de la cuota de la fuente — cuidado con las 50 semanales de GreyNoise Community y la pequeña cuota mensual de CrowdSec.
 
 La página de inicio solo lista las fuentes configuradas, así que es en esta página donde se encuentran las que no lo están. Los cambios se aplican en la siguiente consulta, sin reiniciar. La lista solo muestra los cuatro últimos caracteres de cada clave. El ojo de *Clave actual* pide la clave completa al momento: solo admins, desde una sesión de navegador (nunca con un token de API), enviada con `Cache-Control: no-store` y registrada en `auth.log` (`secret.reveal`, ver [Logs](#logs)). Las claves se guardan en `backend/data/connectors.json` con permisos 0600, **en claro** (igual que `backend/.env`): protege el volumen de datos y sus copias de seguridad en consecuencia.
@@ -138,7 +139,7 @@ Cuánto cuenta la subpuntuación de riesgo 0–10 de esa fuente en el Risk Score
 
 `risk = round((10×1,0 + 7×2,1 + 6×4,0 + 4×7,0) / 27) = round(2,84) = 3`. Con el peso Risk de Recorded Future a **0** queda `round(66,7 / 17) = round(3,92) = 4`. La señal fuerte de TweetFeed se diluye menos.
 
-**El peso Risk no hace nada en fuentes solo de contexto** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia y CIRCL Passive DNS nunca devuelven subpuntuación de riesgo, así que subir su peso Risk no cambia nada. Su valor está en el Knowledge Score.
+**El peso Risk no hace nada en fuentes solo de contexto** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency y OSV nunca devuelven subpuntuación de riesgo, así que subir su peso Risk no cambia nada. Su valor está en el Knowledge Score.
 
 ### 2.2 Peso Knowledge (por fuente)
 
@@ -281,8 +282,10 @@ Las entradas archivadas del Historial conservan el valor vigente cuando se hicie
 | YARAify | 5 | 4 | |
 | SSLBL | 8 | 1 | solo hashes SHA-1 de certificados |
 | CIRCL Passive DNS | 0 | 4 | solo contexto |
+| Certificate Transparency | 0 | 3 | solo contexto |
 | NVD | 6 | 9 | solo CVE |
 | EPSS | 8 | 6 | solo CVE |
+| OSV | 0 | 3 | solo CVE, solo contexto |
 | CISA KEV | 10 | 3 | solo CVE; solo CVE listados |
 | VulnCheck KEV | 10 | 4 | solo CVE; solo CVE listados |
 | Kaspersky OpenTIP | 8 | 6 | también emite veredictos limpios (Green) |
@@ -292,7 +295,7 @@ ANY.RUN, Hybrid Analysis, GreyNoise y Safe Browsing vienen con peso Risk 0: se p
 
 En los **CVE** el Risk Score significa *riesgo de explotación*: NVD aporta la severidad (CVSS), EPSS la probabilidad de explotación y CISA KEV la explotación confirmada, por eso KEV tiene el peso Risk más alto y un peso Knowledge bajo (la mayoría de los CVE no están en él). Los cuadrantes mantienen su lógica pero con etiquetas de vulnerabilidad (*Riesgo de explotación alto*, *Conocido · Riesgo moderado*…).
 
-Las **empresas** no se puntúan: una consulta de empresa solo recopila información (sin Risk, sin Knowledge, sin cuadrante), así que las fuentes que solo se usan para empresas — Wikidata, GLEIF, Hudson Rock, Have I Been Pwned, GDELT, SEC EDGAR, Companies House, Annuaire des Entreprises y Threat landscape — no tienen pesos en esta página, y ninguna fuente tiene un peso Knowledge específico para *Empresa*.
+Las **empresas** no se puntúan: una consulta de empresa solo recopila información (sin Risk, sin Knowledge, sin cuadrante), así que las fuentes que solo se usan para empresas — Wikidata, GLEIF, Hudson Rock, Have I Been Pwned, GDELT, SEC EDGAR, Companies House, Annuaire des Entreprises, BORME y Threat landscape — no tienen pesos en esta página, y ninguna fuente tiene un peso Knowledge específico para *Empresa*.
 
 CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que más a menudo emiten un veredicto **limpio** explícito, que es lo que necesita el cuadrante *Conocido · Benigno*. Un veredicto limpio solo cuenta con un peso Risk mayor que 0, y además baja el Risk Score cuando otras fuentes marcan el indicador; por eso Tranco (los dominios populares pueden alojar abusos) y hashlookup (las herramientas de doble uso vienen en las distribuciones) tienen pesos Risk bajos.
 
@@ -305,7 +308,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | VirusTotal | detecciones maliciosas + sospechosas: 0 → limpio (0), 1–2 → 3, 3–5 → 6, >5 → 10. En **IPs y dominios**, 0 detecciones en un perfil sin votos de la comunidad ni etiquetas → sin veredicto. |
 | AbuseIPDB | confianza de abuso ÷ 10. Confianza 0 y 0 reportes → sin veredicto; en lista blanca → limpio. |
 | AlienVault OTX | pulses: 0 → sin veredicto, 1–2 → 4, 3–5 → 7, >5 → 10. **CVE**: visto explotado → 9, exploit público → 7, solo pulses → sin veredicto (contexto). |
-| ThreatFox | sin coincidencia → sin veredicto; coincidencia → 7 + (confianza ÷ 100 × 3) |
+| ThreatFox | sin coincidencia → sin veredicto; coincidencia → 7 + (confianza ÷ 100 × 3); en un dominio o URL solo cuenta el propio indicador (o el host de la URL), no otras URLs del mismo host |
 | URLhaus | sin coincidencia → sin veredicto; URL activa → 9, inactiva → 6 |
 | MalwareBazaar | muestra registrada → 10; si no, sin veredicto |
 | Recorded Future | puntuación de riesgo ÷ 9,9. Puntuación 0 sin reglas de riesgo → sin veredicto. Actor de amenaza → solo contexto. |
@@ -316,7 +319,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | Hybrid Analysis | malicioso → 9; sospechoso → 5; en lista blanca / sin amenaza específica → limpio; nada o solo «sin veredicto» → sin veredicto |
 | Safe Browsing | en una lista de amenazas → 9; no listado → limpio (una comprobación real en tiempo real) |
 | Lista de salida Tor | nodo de salida → 7; si no, sin veredicto |
-| MISP | atributo marcado `to_ids` (IDS) → 9; las coincidencias sin `to_ids` son solo contexto (cuentan para el Knowledge, sin veredicto de riesgo); sin coincidencia → sin veredicto |
+| MISP | atributo marcado `to_ids` (IDS) → 9; atributo o evento con una de las etiquetas de riesgo de la instancia (Conectores) → el riesgo de esa etiqueta; manda el más alto; las coincidencias sin ninguna de las dos cosas son solo contexto (cuentan para el Knowledge, sin veredicto de riesgo); sin coincidencia → sin veredicto |
 | OpenCTI | un indicador **activo** (no revocado y aún válido al consultar) → su puntuación ÷ 10 (7 si no tiene; puntuación 0 → sin veredicto); sin indicador activo → contexto. CVE: en CISA KEV → 9, relacionado con un actor / malware / campaña → 8. Actor de amenaza → solo contexto. Nunca limpio. |
 | TweetFeed | no reportado → sin veredicto; 1 reportante → 5; 2 → 6; ≥3, o una familia de malware / campaña → 7 (limitado: los reportes no están verificados) |
 | CrowdSec CTI | no reportada o *unknown* → sin veredicto; falso positivo conocido, *safe* o *benign* → limpio; *known* → 4; *suspicious* → 6; *malicious* → 9 |
@@ -332,7 +335,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | EPSS | probabilidad de explotación a 30 días: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → limpio; sin puntuación → sin veredicto |
 | VulnCheck KEV | listado (explotación reportada públicamente u observada por los canaries de VulnCheck) → 9; además usado en ransomware → 10; no listado → sin veredicto. |
 | Kaspersky OpenTIP | Zona: Red → 9, Orange → 7, Yellow → 5, Green → limpio; Grey (sin categorizar), no encontrado o un SHA-512 → sin veredicto. |
-| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, ransomware.live | nunca devuelven subpuntuación de riesgo |
+| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live | nunca devuelven subpuntuación de riesgo |
 
 ### Profundidad del registro por fuente (Knowledge Score)
 
@@ -369,9 +372,11 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | YARAify | nunca enviado | enviado, sin coincidencias | coincidencias YARA o ClamAV |
 | SSLBL | no listado / no es SHA-1 | — | listado |
 | CIRCL Passive DNS | sin registros | 1–4 registros | ≥5 registros |
+| Certificate Transparency | sin certificados | 1–4 certificados | ≥5 certificados |
 | NVD | no encontrado | rechazado, o aún sin CVSS | registro puntuado |
 | CISA KEV | no listado | — | listado |
 | EPSS | sin puntuación | — | puntuado |
+| OSV | sin avisos | sin paquete afectado indicado | paquetes afectados |
 | VulnCheck KEV | no listado | — | listado |
 | Kaspersky OpenTIP | no encontrado / no aplica | Grey (conocido, sin categorizar) | Red / Orange / Yellow / Green |
 | ransomware.live | no existe ese grupo | grupo sin víctimas | grupo con víctimas |

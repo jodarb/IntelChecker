@@ -106,7 +106,7 @@ _NACE: dict[int, tuple[str, str | None]] = {
 }
 
 # Codes that describe the legal structure, not the business.
-_NACE_HOLDING = {"6420", "7010"}
+_NACE_HOLDING = {"6420", "6421", "7010"}   # 6421: NACE Rev. 2.1 (CNAE 2025)
 _SIC_HOLDING = {"6719", "6770", "6792", "6794", "6795", "6798", "6799"}
 
 
@@ -123,7 +123,7 @@ def nace(code: str | None) -> dict | None:
         return None
     label, sector = _NACE[int(d[:2])]
     if d[:4] in _NACE_HOLDING:
-        label, sector = ("Holding companies" if d[:4] == "6420" else "Activities of head offices"), None
+        label, sector = ("Holding companies" if d[:3] == "642" else "Activities of head offices"), None
     return {"code": (code or "").strip(), "division": d[:2], "label": label, "sector": sector}
 
 

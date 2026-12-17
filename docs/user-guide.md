@@ -168,6 +168,6 @@ The **Search Frequency** card counts how many *other* times the same indicator w
 Lookups are **passive**: IntelChecker only searches what each source already has. It never submits a file, URL or sample for analysis or scanning: urlscan.io searches its public index, ANY.RUN and Hybrid Analysis their existing reports.
 
 - The indicator itself is still sent to every enabled source that supports its type, so **the provider sees what you looked up**.
-- Sources that download a whole list (Tor exit nodes, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) check it on the server: the indicator is not sent to them. Spamhaus is asked over DNS, through your resolver.
+- Sources that download a whole list (Tor exit nodes, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) check it on the server: the indicator is not sent to them. Spamhaus is asked over DNS, through your resolver. BORME is searched on a local index; only the issues where the company appears are then requested.
 - Switch a source off with its toggle under the search box (remembered in this browser). Admins decide which sources are configured on **Connectors**; the credential and limitations of each one are in [connectors.md](connectors.md).
 - For sensitive investigations, leave only your own MISP / OpenCTI instances and the sources you trust enabled.

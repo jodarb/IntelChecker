@@ -35,9 +35,9 @@ ENGINE_IDS = [
     "abuseipdb", "virustotal", "abusech", "alienvault", "ipinfo", "shodan", "torexitlist", "urlhaus",
     "mitreattack", "ripestat", "urlscan", "malwarebazaar", "phishtank", "recordedfuture", "anyrun",
     "greynoise", "hybridanalysis", "safebrowsing", "tweetfeed", "crowdsec", "hashlookup", "rdap", "tranco",
-    "malpedia", "spamhaus", "openphish", "sslbl", "yaraify", "circlpdns", "nvd", "cisakev", "epss", "opentip", "vulncheckkev",
+    "malpedia", "spamhaus", "openphish", "sslbl", "yaraify", "circlpdns", "nvd", "cisakev", "epss", "opentip", "vulncheckkev", "osv", "certs",
     "wikidata", "gleif", "ransomwarelive", "hudsonrock", "hibp", "gdelt", "landscape",
-    "secedgar", "companieshouse", "annuaire",
+    "secedgar", "companieshouse", "annuaire", "borme",
     "misp_1", "misp_2", "opencti_1", "opencti_2",
 ]
 ERROR_CODES = ["NotFound", "MissingApiKey", "RateLimitExceeded", "Timeout", "NetworkError",
@@ -151,7 +151,7 @@ def payload(r: random.Random, engine: str):
     if engine == "yaraify":
         return obj(found=m(r.choice([True, False])), rules=m(r.choice([[], [{}]])),
                    clamav=m(r.choice([[], ["Win.Trojan.X"]])))
-    if engine == "circlpdns":
+    if engine in ("circlpdns", "certs"):
         return obj(total=m(r.choice([0, 1, 4, 5, 100, "7", -1])))
     if engine == "nvd":
         return obj(found=m(r.choice([True, False])), rejected=m(r.choice([True, False, 1, ""])),
@@ -164,11 +164,13 @@ def payload(r: random.Random, engine: str):
     if engine == "opentip":
         return obj(Zone=m(r.choice(["Red", "Orange", "Yellow", "Green", "Grey", "red", "", "constructor", 3])),
                    applicable=m(r.choice([True, False, None])))
+    if engine == "osv":
+        return obj(found=m(r.choice([True, False, 1])), packages=m(r.choice([[], [{}], "x", None])))
     days = [0, 1, 89, 90, 91, 364, 365, 366, 1094, 1095, 1096, 5000, -1, "30", True, None]
     if engine == "wikidata":
         return obj(found=m(r.choice([True, False, 1])), exact=m(r.choice([True, False, 1, "true"])),
                    sectors=m(r.choice([[], ["airline"], "airline"])), countries=m(r.choice([[], ["Spain"], {}])))
-    if engine in ("gleif", "secedgar", "companieshouse", "annuaire"):
+    if engine in ("gleif", "secedgar", "companieshouse", "annuaire", "borme"):
         return obj(found=m(r.choice([True, False, 1, ""])), exact=m(r.choice([True, False, 1])))
     if engine == "ransomwarelive":
         return obj(listed=m(r.choice([True, False, 1, "true"])), days_since_last=m(r.choice(days)),
@@ -197,7 +199,9 @@ def payload(r: random.Random, engine: str):
         to_ids = [True, False, 1, 0, "1", "0", None]
         return obj(Attribute=m([obj(to_ids=m(r.choice(to_ids)), event_id=m(r.choice(["1", "2", "3", None])),
                                     Event=m(obj(id=m(r.choice(["7", "8"])))))
-                                for _ in range(r.choice([0, 1, 2, 3, 4]))]))
+                                for _ in range(r.choice([0, 1, 2, 3, 4]))]),
+                   RiskTags=m(r.choice([[], "x", [None, 3], [obj(score=m(r.choice([0, 1, 5, 8, 10, 12, -1, "9", True])))
+                                                             for _ in range(r.choice([1, 2, 3]))]])))
     if engine == "mitreattack":
         return obj(name=m(r.choice(["APT28", ""])), techniques=m(r.choice([[], [{}]])), software=m(r.choice([[], [{}]])))
     if engine == "shodan":

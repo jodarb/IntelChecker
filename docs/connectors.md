@@ -10,7 +10,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | [AbuseIPDB](https://www.abuseipdb.com) | ✅ |  |  |  |  |  |  |  |
 | [VirusTotal](https://www.virustotal.com) | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
-| [ThreatFox · abuse.ch](https://threatfox.abuse.ch) | ✅ |  |  | ✅ |  |  |  |  |
+| [ThreatFox · abuse.ch](https://threatfox.abuse.ch) | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
 | [URLhaus · abuse.ch](https://urlhaus.abuse.ch) | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
 | [MalwareBazaar · abuse.ch](https://bazaar.abuse.ch) |  |  |  | ✅ |  |  |  |  |
 | [YARAify · abuse.ch](https://yaraify.abuse.ch) |  |  |  | ✅ |  |  |  |  |
@@ -34,6 +34,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [Tor Exit Nodes (dan.me.uk)](https://www.dan.me.uk/tornodes) | ✅ |  |  |  |  |  |  |  |
 | RDAP *(domain registration / age)* |  | ✅ | ✅ |  |  |  |  |  |
 | [Tranco](https://tranco-list.eu) *(top 1M domains)* |  | ✅ |  |  |  |  |  |  |
+| Certificate Transparency *([crt.sh](https://crt.sh), [Cert Spotter](https://sslmate.com/certspotter/): subdomains, first certificate)* |  | ✅ | ✅ |  |  |  |  |  |
 | [CIRCL Passive DNS](https://www.circl.lu/services/passive-dns/) | ✅ | ✅ |  |  |  |  |  |  |
 | [CIRCL hashlookup](https://hashlookup.circl.lu) *(known-good files)* |  |  |  | ✅ |  |  |  |  |
 | [MITRE ATT&CK](https://attack.mitre.org) |  |  |  |  |  | ✅ |  |  |
@@ -43,11 +44,13 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) *(known exploited)* |  |  |  |  |  |  | ✅ |  |
 | [VulnCheck KEV](https://vulncheck.com/kev) *(known exploited, earlier and wider than CISA)* |  |  |  |  |  |  | ✅ |  |
 | [EPSS · FIRST](https://www.first.org/epss) *(exploitation probability)* |  |  |  |  |  |  | ✅ |  |
+| [OSV](https://osv.dev) *(open source advisories, GitHub's included: affected packages, fixed versions)* |  |  |  |  |  |  | ✅ |  |
 | [Wikidata](https://www.wikidata.org) *(sector, countries, subsidiaries)* |  |  |  |  |  |  |  | ✅ |
 | [GLEIF](https://www.gleif.org) *(legal entity, LEI, parent / subsidiaries)* |  |  |  |  |  |  |  | ✅ |
 | [SEC EDGAR](https://www.sec.gov/edgar) *(US-listed companies: SIC industry, incorporation, subsidiaries)* |  |  |  |  |  |  |  | ✅ |
 | [Companies House](https://find-and-update.company-information.service.gov.uk) *(UK register)* |  |  |  |  |  |  |  | ✅ |
 | [Annuaire des Entreprises](https://annuaire-entreprises.data.gouv.fr) *(French register)* |  |  |  |  |  |  |  | ✅ |
+| [BORME](https://www.boe.es/diario_borme/) *(Spanish company register: acts of the last year)* |  |  |  |  |  |  |  | ✅ |
 | [Hudson Rock](https://www.hudsonrock.com/free-tools) *(infostealer infections, by domain)* |  |  |  |  |  |  |  | ✅ |
 | [Have I Been Pwned](https://haveibeenpwned.com) *(public breaches, by domain)* |  |  |  |  |  |  |  | ✅ |
 | [GDELT](https://www.gdeltproject.org) *(incident news, 90 days)* |  |  |  |  |  |  |  | ✅ |
@@ -87,6 +90,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [Tor Exit Nodes (dan.me.uk)](https://www.dan.me.uk/tornodes) | — | dan.me.uk allows one download every 30 min: refreshed in the background, last copy kept on disk. |
 | RDAP | — | Some ccTLDs (.es, .de…) publish no RDAP service. |
 | [Tranco](https://tranco-list.eu) | — | About one request per second (spaced by the backend). A subdomain never inherits its parent's rank. |
+| Certificate Transparency | — | crt.sh is often overloaded; Cert Spotter then answers, with unexpired certificates only and a small hourly quota. |
 | [CIRCL Passive DNS](https://www.circl.lu/services/passive-dns/) | [`CIRCL_PDNS_CREDENTIALS`](https://www.circl.lu/services/passive-dns/) (`user:password`) | Credentials given on request to security teams. |
 | [CIRCL hashlookup](https://hashlookup.circl.lu) | — | Known-good files only (NSRL, distribution packages…): most files are not catalogued. |
 | [MITRE ATT&CK](https://attack.mitre.org) | — | ~50 MB dataset downloaded from GitHub, cached 24 h; needs internet access. |
@@ -96,16 +100,18 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | — | Only exploitation CISA has confirmed. Catalog cached 3 h. |
 | [VulnCheck KEV](https://vulncheck.com/kev) | [`VULNCHECK_API_KEY`](https://vulncheck.com/settings/tokens) *(Community)* | Free Community token; tokens unused for 30 days expire. |
 | [EPSS · FIRST](https://www.first.org/epss) | — | Scores updated daily. |
+| [OSV](https://osv.dev) | — | Open source only: proprietary products are not covered. |
 | [Wikidata](https://www.wikidata.org) | — | Crowd-sourced: sector, countries and subsidiaries may be missing or out of date. |
 | [GLEIF](https://www.gleif.org) | — | Entities with an LEI only; found by exact legal name. |
 | [SEC EDGAR](https://www.sec.gov/edgar) | [`SEC_EDGAR_USER_AGENT`](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) — not a key: your organisation and a contact email, e.g. `Acme SOC soc@acme.com` | US-listed registrants only. The SEC refuses requests without a User-Agent naming the operator. |
 | [Companies House](https://find-and-update.company-information.service.gov.uk) | [`COMPANIES_HOUSE_API_KEY`](https://developer.company-information.service.gov.uk/get-started) | UK entities only, exact name. |
 | [Annuaire des Entreprises](https://annuaire-entreprises.data.gouv.fr) | — | French entities only, exact name or acronym. |
+| [BORME](https://www.boe.es/diario_borme/) | — | Exact name, and only companies with an act registered in the last `BORME_DAYS` days (365). The first index download is ~230 MB, in the background. |
 | [Hudson Rock](https://www.hudsonrock.com/free-tools) | — | Needs a domain. Counts only: no credentials are retrieved. |
 | [Have I Been Pwned](https://haveibeenpwned.com) | — | Needs a domain. Only breaches of the company's own services. |
 | [GDELT](https://www.gdeltproject.org) | — | One request every 5 s per IP; news from the last 90 days. A headline is not a confirmed incident. |
 | Threat landscape | — | Computed from other sources: only as good as the sector and country they find. |
-| [MISP](https://www.misp-project.org) | URL + API key per instance (`MISP_<N>_NAME` / `_URL` / `_KEY` / …) | Searches by value only. Only `to_ids` attributes count as a risk verdict. |
+| [MISP](https://www.misp-project.org) | URL + API key per instance (`MISP_<N>_NAME` / `_URL` / `_KEY` / …) | Searches by value only. Only `to_ids` attributes and the instance's risk tags (set on Connectors) count as a risk verdict. |
 | [OpenCTI](https://filigran.io/platforms/opencti/) | URL + a user's API token per instance (`OPENCTI_<N>_NAME` / `_URL` / `_KEY` / …) | OpenCTI 6.0 or newer. Use a dedicated read-only user's token. |
 
 ## Where credentials are stored

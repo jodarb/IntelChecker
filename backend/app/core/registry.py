@@ -13,7 +13,7 @@ def _engine(label: str, supports: list[str], key: str | None) -> dict:
 STATIC_ENGINES: dict[str, dict] = {
     "abuseipdb":      _engine("AbuseIPDB", ["ip"], "ABUSEIPDB_API_KEY"),
     "virustotal":     _engine("VirusTotal", _ALL, "VIRUSTOTAL_API_KEY"),
-    "abusech":        _engine("ThreatFox · abuse.ch", ["ip", "hash"], "ABUSECH_AUTH_KEY"),
+    "abusech":        _engine("ThreatFox · abuse.ch", _ALL, "ABUSECH_AUTH_KEY"),
     "alienvault":     _engine("AlienVault OTX", [*_ALL, "threat-actor", "cve"], "ALIENVAULT_API_KEY"),
     "ipinfo":         _engine("IPinfo", ["ip"], "IPINFO_API_KEY"),
     "shodan":         _engine("Shodan", ["ip", "asn"], "SHODAN_API_KEY"),
@@ -48,6 +48,8 @@ STATIC_ENGINES: dict[str, dict] = {
     "epss":           _engine("EPSS · FIRST", ["cve"], None),
     "opentip":        _engine("Kaspersky OpenTIP", ["ip", "domain", "url", "hash"], "KASPERSKY_OPENTIP_API_KEY"),
     "vulncheckkev":   _engine("VulnCheck KEV", ["cve"], "VULNCHECK_API_KEY"),
+    "osv":            _engine("OSV (open source advisories)", ["cve"], None),
+    "certs":          _engine("Certificate Transparency", ["domain", "url"], None),
     # Companies (organisations): profile, leak sites, infostealers, breaches, news.
     "wikidata":       _engine("Wikidata", ["company"], None),
     "gleif":          _engine("GLEIF (LEI)", ["company"], None),
@@ -58,6 +60,7 @@ STATIC_ENGINES: dict[str, dict] = {
     "secedgar":       _engine("SEC EDGAR", ["company"], "SEC_EDGAR_USER_AGENT"),
     "companieshouse": _engine("Companies House (UK)", ["company"], "COMPANIES_HOUSE_API_KEY"),
     "annuaire":       _engine("Annuaire des Entreprises (FR)", ["company"], None),
+    "borme":          _engine("BORME (Spain)", ["company"], None),
     "landscape":      _engine("Threat landscape", ["company"], None),
 }
 

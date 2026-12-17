@@ -31,7 +31,8 @@ _lock = threading.Lock()
 _cache: dict = {"mtime": None, "data": {}}
 
 # Order of the Connectors page. `engines` are the sources each key powers; `optional`
-# means the source works without it (PhishTank: lower priority without a key).
+# means the source works without it (PhishTank: lower priority without a key);
+# `plain_text` that the value is free text, not a key: it may contain spaces.
 CONNECTORS: list[dict] = [
     {"key": "VIRUSTOTAL_API_KEY", "label": "VirusTotal", "engines": ["virustotal"],
      "signup": "https://www.virustotal.com/gui/my-apikey"},
@@ -74,12 +75,13 @@ CONNECTORS: list[dict] = [
     {"key": "VULNCHECK_API_KEY", "label": "VulnCheck", "engines": ["vulncheckkev"],
      "signup": "https://vulncheck.com/settings/tokens"},
     # Not a secret: the SEC asks every client to name itself ("Acme SOC soc@acme.com").
-    {"key": "SEC_EDGAR_USER_AGENT", "label": "SEC EDGAR (organisation + contact email)", "engines": ["secedgar"],
+    {"key": "SEC_EDGAR_USER_AGENT", "label": "SEC EDGAR (organisation + contact email)", "engines": ["secedgar"], "plain_text": True,
      "signup": "https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data"},
     {"key": "COMPANIES_HOUSE_API_KEY", "label": "Companies House (UK)", "engines": ["companieshouse"],
      "signup": "https://developer.company-information.service.gov.uk/get-started"},
 ]
 _CONNECTOR_KEYS = {c["key"] for c in CONNECTORS}
+_PLAIN_TEXT_KEYS = {c["key"] for c in CONNECTORS if c.get("plain_text")}
 KEYED_ENGINES = {e for c in CONNECTORS for e in c["engines"]}
 
 DEFAULT_MISP_WEIGHT = 0
@@ -90,6 +92,8 @@ DEFAULT_OPENCTI_KNOWLEDGE_WEIGHT = 9
 _MISP_ID_RE = re.compile(r"^misp_(\d+)$")
 _OPENCTI_ID_RE = re.compile(r"^opencti_(\d+)$")
 _MAX_SECRET = 1024
+_MAX_RISK_TAGS = 200
+_MAX_TAG_LENGTH = 255
 
 
 # ── Persistence ───────────────────────────────────────────────────────────────
@@ -151,6 +155,17 @@ def _validate_secret(value, field: str = "key") -> str:
     return value
 
 
+def _validate_plain_text(value) -> str:
+    """Free text sent as an HTTP header: inner spaces allowed, but only printable
+    ASCII (no line breaks, which could inject headers, nor accents, which httpx
+    can't encode)."""
+    value = value.strip() if isinstance(value, str) else ""
+    if not value or len(value) > _MAX_SECRET or not (value.isascii() and value.isprintable()):
+        raise api_error(422, "InvalidContact",
+                        f"Write 1–{_MAX_SECRET} characters on one line, without accents or special symbols.")
+    return value
+
+
 def _check_connector(env_name: str) -> None:
     if env_name not in _CONNECTOR_KEYS:
         raise api_error(404, "ConnectorNotFound", f"Unknown connector: {env_name}.")
@@ -158,7 +173,7 @@ def _check_connector(env_name: str) -> None:
 
 def set_key(env_name: str, value) -> None:
     _check_connector(env_name)
-    value = _validate_secret(value)
+    value = _validate_plain_text(value) if env_name in _PLAIN_TEXT_KEYS else _validate_secret(value)
     with _lock:
         data = _copy()
         data.setdefault("keys", {})[env_name] = value
@@ -193,6 +208,7 @@ def list_keys() -> list[dict]:
             "label": c["label"],
             "engines": c["engines"],
             "optional": c.get("optional", False),
+            "plain_text": c.get("plain_text", False),
             "signup": c["signup"],
             "configured": bool(value),
             "source": "ui" if ui_value else ("env" if env_value else None),
@@ -258,6 +274,7 @@ def instances(kind: str) -> list[dict]:
             "client_key": str(m.get("client_key") or ""),
             "weight": m.get("weight", k["weight"]),
             "knowledge_weight": m.get("knowledge_weight", k["knowledge_weight"]),
+            **({"risk_tags": m.get("risk_tags") or []} if kind == "misp" else {}),
         } for m in _stored(kind)),
         key=lambda m: int(k["id_re"].match(m["id"]).group(1)),
     )
@@ -278,6 +295,7 @@ def list_instances(kind: str) -> list[dict]:
         "has_key": bool(m["key"]),
         "hint": _hint(m["key"]),
         "connected": bool(m["url"]) and bool(m["key"]),
+        **({"risk_tags": m["risk_tags"]} if kind == "misp" else {}),
     } for m in instances(kind)]
 
 
@@ -294,6 +312,31 @@ def list_cert_files() -> list[str]:
                       if p.is_file() and not p.name.startswith("."))
     except FileNotFoundError:
         return []
+
+
+def _validate_risk_tags(value) -> list[dict]:
+    """MISP risk tags: [{"tag": pattern ("*" = any text), "score": 1-10}]."""
+    def fail(message: str):
+        raise api_error(422, "InvalidRiskTags", message)
+
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > _MAX_RISK_TAGS:
+        fail(f"risk_tags must be a list of at most {_MAX_RISK_TAGS} tags.")
+    out, seen = [], set()
+    for item in value:
+        tag = item.get("tag") if isinstance(item, dict) else None
+        tag = tag.strip() if isinstance(tag, str) else ""
+        if not 1 <= len(tag) <= _MAX_TAG_LENGTH or not tag.isprintable():
+            fail(f"Each risk tag must be 1–{_MAX_TAG_LENGTH} printable characters.")
+        score = item.get("score")
+        if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 10:
+            fail(f"The risk of {tag} must be a whole number from 1 to 10.")
+        if tag.casefold() in seen:
+            fail(f"The risk tag {tag} is repeated.")
+        seen.add(tag.casefold())
+        out.append({"tag": tag, "score": score})
+    return out
 
 
 def _validate(kind: str, fields: dict, current: dict | None, others: list[dict]) -> dict:
@@ -333,6 +376,8 @@ def _validate(kind: str, fields: dict, current: dict | None, others: list[dict])
     if out.get("client_key", current and current.get("client_key")) and \
             not out.get("client_cert", current and current.get("client_cert")):
         raise api_error(422, "InvalidCertFile", "A client key needs a client certificate.")
+    if kind == "misp" and "risk_tags" in fields:
+        out["risk_tags"] = _validate_risk_tags(fields["risk_tags"])
     return out
 
 
