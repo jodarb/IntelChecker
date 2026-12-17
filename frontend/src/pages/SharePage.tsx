@@ -26,6 +26,7 @@ import type { IndicatorType } from '@/registry'
 interface Target {
   id: string
   name: string
+  /** Set by the admin, shown so that the user knows how far the event can go */
   distribution: number
   threat_level: number
   fixed_tags: string[]
@@ -128,7 +129,6 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
   const [analysis, setAnalysis] = useState(0)
   // null = the destination's default
   const [threatLevel, setThreatLevel] = useState<number | null>(null)
-  const [distribution, setDistribution] = useState<number | null>(null)
   const [pickedTags, setPickedTags] = useState<string[]>([])
   const [text, setText] = useState('')
   const [uuid, setUuid] = useState(newUuid)
@@ -167,7 +167,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
     try {
       setCreated(await apiJson<Created>('/misp/events', 'POST', {
         instance: target.id, uuid, info: info.trim(), date, analysis,
-        distribution: distribution ?? target.distribution, threat_level: threatLevel ?? target.threat_level,
+        threat_level: threatLevel ?? target.threat_level,
         tags,
         attributes: rows.map(r => ({
           type: r.mispType, value: r.value, category: r.category, to_ids: r.toIds, comment: r.comment, history_id: r.historyId,
@@ -201,6 +201,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
             <select value={target.id} onChange={e => setTargetId(e.target.value)} className={selectClass}>
               {targets.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
+            <span>{t('mispEvent.distributionOf', { value: t(`mispEvent.distribution.${target.distribution as 0 | 1 | 2 | 3}`) })}</span>
           </label>
           <label className={fieldLabel}>
             {t('mispEvent.date')}
@@ -216,12 +217,6 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
             {t('mispEvent.analysis')}
             <select value={analysis} onChange={e => setAnalysis(Number(e.target.value))} className={selectClass}>
               {([0, 1, 2] as const).map(a => <option key={a} value={a}>{t(`misp.analysis.${a}`)}</option>)}
-            </select>
-          </label>
-          <label className={fieldLabel}>
-            {t('mispEvent.distribution')}
-            <select value={distribution ?? target.distribution} onChange={e => setDistribution(Number(e.target.value))} className={selectClass}>
-              {([0, 1, 2, 3] as const).map(d => <option key={d} value={d}>{t(`mispEvent.distribution.${d}`)}</option>)}
             </select>
           </label>
           <div className={`${fieldLabel} md:col-span-3`}>

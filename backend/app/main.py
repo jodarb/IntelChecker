@@ -788,7 +788,7 @@ class MispEventRequest(BaseModel):
     uuid: str                       # chosen by the client: resending it never duplicates the event
     info: str
     date: str
-    distribution: int = 0
+    distribution: int | None = None  # set by the destination; refused if it differs
     threat_level: int = 4
     analysis: int = 0
     tags: list[str] = []

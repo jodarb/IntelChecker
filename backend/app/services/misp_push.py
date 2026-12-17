@@ -217,8 +217,10 @@ def _clean_event(req: dict, inst: dict) -> dict:
         date = datetime.date.fromisoformat(req["date"]).isoformat()
     except ValueError:
         _fail("The date must be YYYY-MM-DD.")
-    if not 0 <= req["distribution"] <= 3:
-        _fail("distribution must be 0–3.")
+    # The admin sets it on the destination. A different one is refused, not ignored: the
+    # caller must not believe the event stays closer than it does.
+    if req.get("distribution") not in (None, inst["distribution"]):
+        _fail(f"The distribution is set by the destination ({inst['distribution']}); leave it out.")
     if not 1 <= req["threat_level"] <= 4:
         _fail("threat_level must be 1–4.")
     if not 0 <= req["analysis"] <= 2:
@@ -255,7 +257,7 @@ def _clean_event(req: dict, inst: dict) -> dict:
         })
     return {
         "uuid": uid, "info": info, "date": date,
-        "distribution": str(req["distribution"]), "threat_level_id": str(req["threat_level"]),
+        "distribution": str(inst["distribution"]), "threat_level_id": str(req["threat_level"]),
         "analysis": str(req["analysis"]), "published": False,
         "Tag": [{"name": t["tag"], "local": t["local"]} for t in tags], "Attribute": attributes,
     }

@@ -172,7 +172,7 @@ La pestaña **Share**, junto a Artefactos, Actores y Empresas, crea un evento en
 - **Añadir artefactos a mano**, en la pestaña: uno por línea, con detección del tipo.
 - **Subir a MISP** en la página de resultados (cuando han respondido todas las fuentes), en una entrada del Historial, en varias filas marcadas del Historial o en un lote de **Bulk** terminado. Abre la pestaña Share con ellos. Estos botones solo aparecen si hay un destino.
 
-Pon nombre al evento, indica su fecha, nivel de amenaza, estado del análisis y distribución, y elige sus etiquetas entre las opcionales que un admin haya configurado para el destino. Las etiquetas fijas del destino, con un candado, se añaden siempre. Después revisa cada artefacto: tipo MISP, categoría, marca **IDS** (`to_ids`) y comentario. Hasta 500 artefactos por evento; los actores de amenaza y las empresas no se pueden subir.
+Pon nombre al evento, indica su fecha, nivel de amenaza y estado del análisis, y elige sus etiquetas entre las opcionales que un admin haya configurado para el destino. Las etiquetas fijas del destino, con un candado, se añaden siempre. La distribución también la define el admin y se muestra bajo el destino. Después revisa cada artefacto: tipo MISP, categoría, marca **IDS** (`to_ids`) y comentario. Hasta 500 artefactos por evento; los actores de amenaza y las empresas no se pueden subir.
 
 - **IDS** solo viene marcado en las consultas cuyo Risk llegó al umbral. Los artefactos escritos a mano empiezan sin marcar, y los ASN y CVE nunca la llevan. Otras herramientas pueden alertar o bloquear con los valores marcados.
 - El **comentario** solo lleva la fecha, las dos puntuaciones y el cuadrante, nunca datos de las fuentes.

@@ -96,7 +96,7 @@ class Base(unittest.TestCase):
         self.source = connectors.create_instance("misp", {"name": "Ours", "url": "https://misp.test", "key": "read-key"})["id"]
 
     def request(self, *attributes, **kw):
-        return {"instance": self.inst, "uuid": UUID, "info": "Phishing", "date": "2026-12-17", "distribution": 0,
+        return {"instance": self.inst, "uuid": UUID, "info": "Phishing", "date": "2026-12-17",
                 "threat_level": 2, "analysis": 0, "tags": ["tlp:amber"],
                 "attributes": list(attributes) or [attribute()], **kw}
 
@@ -178,6 +178,14 @@ class CreateTest(Base):
         self.assertEqual(self.misp.calls, [])
         self.create(tags=["TLP:Amber"])
         self.assertEqual(self.misp.events[UUID]["Tag"], [{"name": "tlp:amber", "local": False}])
+
+    def test_distribution_comes_from_the_destination(self):
+        connectors.update_instance("share", self.inst, {"distribution": 1})
+        self.fails("InvalidMispEvent", lambda: self.create(distribution=0))
+        self.assertEqual(self.misp.calls, [])
+        self.create()
+        self.assertEqual(self.misp.events[UUID]["distribution"], "1")
+        self.create(uuid="7d1f1c0e-0000-4000-8000-000000000003", distribution=1)
 
     def test_fixed_tags_are_always_on_the_event(self):
         connectors.update_instance("share", self.inst, {"fixed_tags": ["source:ic", "tlp:green"]})

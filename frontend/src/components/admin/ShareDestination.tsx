@@ -52,6 +52,7 @@ export function ShareSettingsFields({ value, onChange }: { value: ShareSettings;
           <select value={value.distribution} onChange={e => set({ distribution: Number(e.target.value) })} className={selectClass}>
             {([0, 1, 2, 3] as const).map(d => <option key={d} value={d}>{t(`mispEvent.distribution.${d}`)}</option>)}
           </select>
+          <span>{t('connectors.shareDistributionHelp')}</span>
         </label>
         <label className={fieldLabel}>
           {t('mispEvent.threatLevel')}
