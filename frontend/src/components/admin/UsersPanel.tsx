@@ -13,6 +13,8 @@ interface UserRow {
   username: string
   role: Role
   active: boolean
+  /** Analysts only: may upload events to a MISP */
+  can_share: boolean
   must_change_password: boolean
   created_at: string
   last_login: string | null
@@ -39,6 +41,7 @@ export default function UsersPanel() {
   const [newName, setNewName] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [newRole, setNewRole] = useState<Role>('analyst')
+  const [newCanShare, setNewCanShare] = useState(true)
   const [tokensOpen, setTokensOpen] = useState<number | null>(null)
 
   const load = useCallback(() => {
@@ -69,13 +72,14 @@ export default function UsersPanel() {
     e.preventDefault()
     const username = newName.trim()
     const ok = await run(
-      () => apiJson('/users', 'POST', { username, password: newPassword, role: newRole }),
+      () => apiJson('/users', 'POST', { username, password: newPassword, role: newRole,
+        ...(newRole === 'analyst' ? { can_share: newCanShare } : {}) }),
       t('users.created', { username }),
     )
-    if (ok) { setNewName(''); setNewPassword('') }
+    if (ok) { setNewName(''); setNewPassword(''); setNewCanShare(true) }
   }
 
-  const patch = (u: UserRow, body: Partial<{ role: Role; active: boolean; password: string }>, ok: string) =>
+  const patch = (u: UserRow, body: Partial<{ role: Role; active: boolean; password: string; can_share: boolean }>, ok: string) =>
     run(() => apiJson(`/users/${u.id}`, 'PATCH', body), ok)
 
   const resetPassword = (u: UserRow) => {
@@ -111,6 +115,12 @@ export default function UsersPanel() {
               {ROLES.map(r => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
             </select>
           </label>
+          {newRole === 'analyst' && (
+            <label className="flex h-9 items-center gap-2 text-sm text-foreground">
+              <input type="checkbox" checked={newCanShare} onChange={e => setNewCanShare(e.target.checked)} className="h-4 w-4" />
+              {t('users.canShare')}
+            </label>
+          )}
           <Button type="submit" size="sm" disabled={busy || !newName.trim() || newPassword.length < 8} className="gap-1.5">
             <UserPlus className="h-4 w-4" /> {busy ? t('users.creating') : t('users.create')}
           </Button>
@@ -160,6 +170,7 @@ export default function UsersPanel() {
                     {u.must_change_password && <> · {t('users.pendingChange')}</>}
                   </span>
                 </div>
+                <div className="flex flex-col gap-1.5">
                 <select
                   value={u.role}
                   disabled={busy || isMe}
@@ -169,6 +180,15 @@ export default function UsersPanel() {
                 >
                   {ROLES.map(r => <option key={r} value={r}>{t(`role.${r}`)}</option>)}
                 </select>
+                {u.role === 'analyst' && (
+                  <label className="flex items-center gap-1.5 text-xs text-foreground">
+                    <input type="checkbox" checked={u.can_share} disabled={busy} className="h-3.5 w-3.5 shrink-0"
+                      aria-label={`${t('users.canShare')} — ${u.username}`}
+                      onChange={e => patch(u, { can_share: e.target.checked }, t('users.updated', { username: u.username }))} />
+                    {t('users.canShare')}
+                  </label>
+                )}
+                </div>
                 <span className="text-xs text-muted-foreground">
                   {u.last_login ? formatTimestamp(u.last_login, locale) : t('users.never')}
                 </span>

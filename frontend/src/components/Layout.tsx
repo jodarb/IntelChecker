@@ -22,11 +22,12 @@ interface LayoutProps {
 // instead of looking it up, so it stands apart: on the right, with its own colour.
 function SearchTabs({ active }: { active: SearchTab }) {
   const { t } = useI18n()
+  const { can } = useAuth()
   const tabs: { id: SearchTab; to: string; icon: React.ReactNode; label: string }[] = [
     { id: 'artifacts', to: '/', icon: <Crosshair className="h-5 w-5" />, label: t('tabs.artifacts') },
     { id: 'actors', to: '/actors', icon: <VenetianMask className="h-5 w-5" />, label: t('tabs.actors') },
     { id: 'companies', to: '/companies', icon: <Building2 className="h-5 w-5" />, label: t('tabs.companies') },
-    { id: 'share', to: '/share', icon: <Share2 className="h-5 w-5" />, label: t('tabs.share') },
+    ...(can('share') ? [{ id: 'share' as const, to: '/share', icon: <Share2 className="h-5 w-5" />, label: t('tabs.share') }] : []),
   ]
   return (
     <nav aria-label={t('tabs.label')} className="border-b border-border px-2 sm:px-6 flex gap-1 shrink-0 bg-muted/10 overflow-x-auto">

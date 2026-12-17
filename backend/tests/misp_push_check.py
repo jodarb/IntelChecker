@@ -7,6 +7,7 @@ Run from backend/:  .venv/bin/python -m unittest tests/misp_push_check.py
 import asyncio
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -32,7 +33,7 @@ class FakeMisp:
     """Just enough of MISP's REST API; keeps the events it creates."""
 
     def __init__(self):
-        self.events, self.calls = {}, []
+        self.events, self.calls, self.sync = {}, [], False
         self.drop, self.tags_allowed, self.fail, self.timeout_after_add = set(), True, None, False
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -66,7 +67,8 @@ class FakeMisp:
                 for e in self.events.values() for a in e["Attribute"] if a["value"] in values]}})
         if path == "/users/view/me.json":
             return httpx.Response(200, json={"User": {"email": "a@b.c"}, "Organisation": {"name": "ORG"},
-                                             "Role": {"name": "User", "perm_add": True, "perm_publish": False, "perm_tagger": "1"}})
+                                             "Role": {"name": "User", "perm_add": True, "perm_publish": False, "perm_tagger": "1",
+                                                      "perm_sync": self.sync}})
         return httpx.Response(500)
 
 
@@ -119,7 +121,7 @@ class SettingsTest(Base):
     def test_defaults_and_edit(self):
         listed = connectors.list_instances("share")[0]
         self.assertEqual((listed["distribution"], listed["threat_level"], listed["tags"], listed["allow_publish"]),
-                         (0, 4, ["tlp:amber"], False))
+                         (0, 4, [{"tag": "tlp:amber", "local": False}], False))
         self.assertNotIn("key", listed)
         self.assertNotIn("write-key", json.dumps(misp_push.targets()))
         connectors.update_instance("share", self.inst, {"allow_publish": True})
@@ -129,8 +131,19 @@ class SettingsTest(Base):
     def test_invalid(self):
         for bad in ({"allow_publish": 1}, {"distribution": 4}, {"distribution": True}, {"threat_level": 0}):
             self.fails("InvalidShareSettings", lambda: connectors.update_instance("share", self.inst, bad))
-        for tags in ("x", [""], ["a\nb"], ["t"] * 201):
+        for tags in ("x", [""], ["a\nb"], ["t"] * 201, [{"tag": "a", "local": "no"}], [{"local": True}], [3]):
             self.fails("InvalidMispTags", lambda: connectors.update_instance("share", self.inst, {"tags": tags}))
+
+    def test_a_tag_in_both_lists_is_fixed(self):
+        def lists():
+            t = misp_push.targets()[0]
+            return t["fixed_tags"], t["tags"]
+        self.assertEqual(lists(), ([], ["tlp:amber"]))
+        connectors.update_instance("share", self.inst, {"fixed_tags": ["TLP:Amber"]})
+        self.assertEqual(lists(), (["TLP:Amber"], []))
+        connectors.update_instance("share", self.inst, {"tags": ["tlp:amber", "phishing"]})
+        self.assertEqual(lists(), (["TLP:Amber"], ["phishing"]))
+        self.fails("InvalidMispTags", lambda: connectors.update_instance("share", self.inst, {"fixed_tags": [""]}))
 
     def test_permissions_of_the_key(self):
         result = asyncio.run(misp_push.check_permissions(self.inst))
@@ -164,7 +177,46 @@ class CreateTest(Base):
         self.fails("MispTagNotAllowed", lambda: self.create(tags=["tlp:amber", "tlp:red"]))
         self.assertEqual(self.misp.calls, [])
         self.create(tags=["TLP:Amber"])
-        self.assertEqual(self.misp.events[UUID]["Tag"], [{"name": "tlp:amber"}])
+        self.assertEqual(self.misp.events[UUID]["Tag"], [{"name": "tlp:amber", "local": False}])
+
+    def test_fixed_tags_are_always_on_the_event(self):
+        connectors.update_instance("share", self.inst, {"fixed_tags": ["source:ic", "tlp:green"]})
+        self.create(tags=[])
+        self.assertEqual(self.misp.events[UUID]["Tag"], [{"name": "source:ic", "local": False}, {"name": "tlp:green", "local": False}])
+        other = "7d1f1c0e-0000-4000-8000-000000000001"
+        self.create(uuid=other, tags=["tlp:amber", "TLP:GREEN"])   # a fixed one sent too isn't repeated
+        self.assertEqual([t["name"] for t in self.misp.events[other]["Tag"]], ["source:ic", "tlp:green", "tlp:amber"])
+
+    def test_missing_fixed_tag_is_reported(self):
+        connectors.update_instance("share", self.inst, {"fixed_tags": ["source:ic"]})
+        self.misp.tags_allowed = False
+        self.assertEqual(self.create(tags=[])["missing_tags"], ["source:ic"])
+
+    def test_local_and_global_tags(self):
+        connectors.update_instance("share", self.inst, {
+            "fixed_tags": [{"tag": "source:ic", "local": True}, {"tag": "tlp:green"}],
+            "tags": [{"tag": "triage", "local": True}, "phishing"]})
+        target = misp_push.targets()[0]   # the analyst only gets the names
+        self.assertEqual((target["fixed_tags"], target["tags"]), (["source:ic", "tlp:green"], ["triage", "phishing"]))
+        self.assertEqual(self.create(tags=["triage", "phishing"])["missing_tags"], [])
+        self.assertEqual([(t["name"], t["local"]) for t in self.misp.events[UUID]["Tag"]],
+                         [("source:ic", True), ("tlp:green", False), ("triage", True), ("phishing", False)])
+
+    def test_tags_stored_as_names_are_global(self):
+        data = json.loads(connectors._PATH.read_text())
+        data["share"][0]["tags"] = ["old"]
+        connectors._PATH.write_text(json.dumps(data))
+        connectors._cache["mtime"] = None
+        self.assertEqual(connectors.list_instances("share")[0]["tags"], [{"tag": "old", "local": False}])
+        connectors.update_instance("share", self.inst, {"fixed_tags": ["new"]})
+        self.assertEqual(connectors.list_instances("share")[0]["tags"], [{"tag": "old", "local": False}])
+
+    def test_local_tags_hidden_from_a_sync_user_are_not_missing(self):
+        connectors.update_instance("share", self.inst, {"fixed_tags": [{"tag": "source:ic", "local": True}]})
+        self.misp.tags_allowed = False
+        self.assertEqual(self.create()["missing_tags"], ["source:ic", "tlp:amber"])
+        self.misp.sync = True
+        self.assertEqual(self.create(uuid="7d1f1c0e-0000-4000-8000-000000000002")["missing_tags"], ["tlp:amber"])
 
     def test_retry_after_timeout_does_not_duplicate(self):
         self.misp.timeout_after_add = True
@@ -229,9 +281,45 @@ class OwnUploadsTest(Base):
         self.assertEqual(get_engine_subscore(self.source, "ip", data), 9)
 
 
+class UsersTest(unittest.TestCase):
+    """users.db: the per-analyst permission to share."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = mock.patch.object(auth, "_DB_PATH", Path(tmp.name) / "users.db")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_set_per_analyst(self):
+        auth.init_db()
+        ana = auth.create_user("ana", "password1", "analyst")
+        self.assertIn("share", auth.permissions(ana))
+        ana = auth.update_user(ana["id"], 1, can_share=False)
+        self.assertEqual(auth.permissions(ana), {"history:read", "analyze"})
+        raw, _ = auth.create_token(ana["id"], "t", None)
+        self.assertNotIn("share", auth.permissions(auth._user_for_api_token(raw)))
+        ana = auth.update_user(ana["id"], 1, role="admin")
+        self.assertIn("share", auth.permissions(ana))
+        self.assertNotIn("share", auth.permissions(auth.update_user(ana["id"], 1, role="analyst")))   # remembered
+        self.assertFalse(auth.create_user("eva", "password1", "analyst", can_share=False)["can_share"])
+        self.assertNotIn("share", auth.permissions(auth.create_user("leo", "password1", "reader")))
+
+    def test_existing_database_keeps_its_analysts_sharing(self):
+        with sqlite3.connect(auth._DB_PATH) as conn:
+            conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, role TEXT, "
+                         "active INTEGER DEFAULT 1, must_change_password INTEGER DEFAULT 0, created_at TEXT, last_login TEXT)")
+            conn.execute("INSERT INTO users (username, password_hash, role) VALUES ('old', 'x', 'analyst')")
+        conn.close()
+        auth.init_db()
+        auth.init_db()
+        self.assertIn("share", auth.permissions(auth.get_user(1)))
+
+
 class ApiTest(Base):
-    def call(self, role, method, path, **kw):
-        user = {"id": 1, "username": "u", "role": role, "auth": "session", "must_change_password": False}
+    def call(self, role, method, path, can_share=True, **kw):
+        user = {"id": 1, "username": "u", "role": role, "auth": "session", "must_change_password": False,
+                "can_share": can_share}
 
         async def go():
             async with REAL_CLIENT(transport=httpx.ASGITransport(app=main.app), base_url="http://t") as c:
@@ -249,6 +337,16 @@ class ApiTest(Base):
         self.assertEqual(created.status_code, 201, created.text)
         self.assertEqual(self.call("analyst", "POST", f"/misp/events/{created.json()['id']}/publish").status_code, 403)
         self.assertEqual(len(self.call("reader", "GET", "/misp/events", params={"indicator": "1.2.3.4"}).json()), 1)
+
+    def test_analyst_not_allowed_to_share(self):
+        for method, path, body in (("GET", "/misp/targets", None), ("POST", "/misp/events", self.request()),
+                                   ("POST", "/misp/check", {"instance": self.inst, "values": ["1.2.3.4"]}),
+                                   ("POST", "/misp/events/1/publish", None)):
+            self.assertEqual(self.call("analyst", method, path, can_share=False, json=body).status_code, 403, path)
+        self.assertEqual(self.misp.calls, [])
+        self.assertEqual(self.call("analyst", "GET", "/misp/events", can_share=False).status_code, 200)
+        self.assertEqual(self.call("admin", "GET", "/misp/targets", can_share=False).status_code, 200)   # analysts only
+        self.assertEqual(self.call("reader", "GET", "/misp/targets").status_code, 403)
 
     def test_history_ids(self):
         ids = [db.save_query(f"1.1.1.{i}", "ip", 8, 5, None, {}, [], "u") for i in range(3)]
@@ -271,7 +369,8 @@ class ApiTest(Base):
         created = self.call("admin", "POST", "/connectors/share", json=body)
         self.assertEqual((created.status_code, created.json()["distribution"]), (201, 1), created.text)
         path = f"/connectors/share/{created.json()['id']}"
-        self.assertEqual(self.call("admin", "PATCH", path, json={"tags": ["x"]}).json()["tags"], ["x"])
+        self.assertEqual(self.call("admin", "PATCH", path, json={"tags": [{"tag": "x", "local": True}]}).json()["tags"],
+                         [{"tag": "x", "local": True}])
         self.assertEqual(len(self.call("admin", "GET", "/connectors").json()["share"]), 2)
         self.assertEqual(self.call("admin", "GET", f"{path}/reveal").json()["value"], "another-key-9999")
         self.assertEqual(self.call("admin", "DELETE", path).status_code, 204)

@@ -2,7 +2,8 @@
 
 Three roles, each a superset of the next:
   * reader  — can browse the query history.
-  * analyst — reader + run lookups (which also writes them to the history).
+  * analyst — reader + run lookups (which also writes them to the history) and, unless an
+              admin turned it off for that user (can_share), upload events to a MISP.
   * admin   — analyst + edit verdict weights and manage users.
 
 Users and sessions live in backend/data/users.db (same Docker volume as the
@@ -39,10 +40,17 @@ _DB_PATH = Path(__file__).parent.parent.parent / "data" / "users.db"
 
 ROLES = ("admin", "analyst", "reader")
 PERMISSIONS: dict[str, set[str]] = {
-    "admin": {"history:read", "analyze", "admin"},
-    "analyst": {"history:read", "analyze"},
+    "admin": {"history:read", "analyze", "share", "admin"},
+    "analyst": {"history:read", "analyze", "share"},   # share: see permissions()
     "reader": {"history:read"},
 }
+
+
+def permissions(user: dict) -> set[str]:
+    """What the user can do: their role's permissions, with sharing set per analyst."""
+    granted = PERMISSIONS.get(user["role"], set())
+    return granted - {"share"} if user["role"] == "analyst" and not user["can_share"] else granted
+
 
 COOKIE_NAME = "intelchecker_session"
 SESSION_TTL_SECONDS = max(1, int(os.environ.get("SESSION_TTL_HOURS", "12") or 12)) * 3600
@@ -124,7 +132,7 @@ def _connect():
         conn.close()
 
 
-_USER_COLUMNS = "id, username, role, active, must_change_password, created_at, last_login"
+_USER_COLUMNS = "id, username, role, active, must_change_password, can_share, created_at, last_login"
 
 
 def _public(row: sqlite3.Row | None) -> dict | None:
@@ -133,6 +141,7 @@ def _public(row: sqlite3.Row | None) -> dict | None:
     user = {k: row[k] for k in ("id", "username", "role", "created_at", "last_login")}
     user["active"] = bool(row["active"])
     user["must_change_password"] = bool(row["must_change_password"])
+    user["can_share"] = bool(row["can_share"])   # only looked at for analysts
     return user
 
 
@@ -147,10 +156,13 @@ def init_db() -> None:
                 role TEXT NOT NULL,
                 active INTEGER NOT NULL DEFAULT 1,
                 must_change_password INTEGER NOT NULL DEFAULT 0,
+                can_share INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
                 last_login TEXT
             )
         """)
+        if "can_share" not in {r["name"] for r in conn.execute("PRAGMA table_info(users)")}:
+            conn.execute("ALTER TABLE users ADD COLUMN can_share INTEGER NOT NULL DEFAULT 1")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
                 token_hash TEXT PRIMARY KEY,
@@ -284,15 +296,15 @@ def get_user(user_id: int) -> dict | None:
         return _public(conn.execute(f"SELECT {_USER_COLUMNS} FROM users WHERE id = ?", (user_id,)).fetchone())
 
 
-def create_user(username: str, password: str, role: str) -> dict:
+def create_user(username: str, password: str, role: str, can_share: bool = True) -> dict:
     username = validate_username(username)
     validate_password(password)
     validate_role(role)
     with _connect() as conn:
         try:
             cur = conn.execute(
-                "INSERT INTO users (username, password_hash, role, must_change_password) VALUES (?, ?, ?, 1)",
-                (username, hash_password(password), role),
+                "INSERT INTO users (username, password_hash, role, can_share, must_change_password) VALUES (?, ?, ?, ?, 1)",
+                (username, hash_password(password), role, int(can_share)),
             )
         except sqlite3.IntegrityError:
             raise api_error(409, "UserExists", f"A user named '{username}' already exists.")
@@ -304,7 +316,8 @@ def _active_admins(conn: sqlite3.Connection) -> int:
 
 
 def update_user(user_id: int, acting_user_id: int, *, role: str | None = None,
-                active: bool | None = None, password: str | None = None) -> dict:
+                active: bool | None = None, password: str | None = None,
+                can_share: bool | None = None) -> dict:
     if role is not None:
         validate_role(role)
     if password is not None:
@@ -324,6 +337,8 @@ def update_user(user_id: int, acting_user_id: int, *, role: str | None = None,
 
         if role is not None:
             conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
+        if can_share is not None:
+            conn.execute("UPDATE users SET can_share = ? WHERE id = ?", (int(can_share), user_id))
         if active is not None:
             conn.execute("UPDATE users SET active = ? WHERE id = ?", (int(active), user_id))
         if password is not None:
@@ -491,9 +506,9 @@ def current_user(user: dict = Depends(session_user)) -> dict:
 
 def require(permission: str):
     def dependency(request: Request, user: dict = Depends(current_user)) -> dict:
-        if permission not in PERMISSIONS.get(user["role"], set()):
+        if permission not in permissions(user):
             audit("access.denied", logging.WARNING, user=user["username"], role=user["role"],
                   permission=permission, method=request.method, path=request.url.path, via=user["auth"])
-            raise api_error(403, "Forbidden", "Your role doesn't allow this action.")
+            raise api_error(403, "Forbidden", "Your role or permissions don't allow this action.")
         return user
     return dependency

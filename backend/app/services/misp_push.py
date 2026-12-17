@@ -16,6 +16,7 @@ import ssl
 import uuid as uuidlib
 
 import httpx
+from fastapi import HTTPException
 
 from app.core import connectors
 from app.core import db as history_db
@@ -72,8 +73,10 @@ def normalize_value(type_: str, value: str) -> str | None:
 # ── Destinations ──────────────────────────────────────────────────────────────
 
 def targets() -> list[dict]:
-    """Where an analyst can upload to, with the defaults and the tags for a new event."""
-    return [{f: i[f] for f in ("id", "name", "distribution", "threat_level", "tags", "allow_publish")}
+    """Where an analyst can upload to, with the defaults and the tags for a new event (only
+    their names: local or global is the admin's business)."""
+    return [{**{f: i[f] for f in ("id", "name", "distribution", "threat_level", "allow_publish")},
+             **{f: [t["tag"] for t in i[f]] for f in ("fixed_tags", "tags")}}
             for i in connectors.instances("share") if i["url"] and i["key"]]
 
 
@@ -200,8 +203,9 @@ def _fail(message: str):
     raise api_error(422, "InvalidMispEvent", message)
 
 
-def _clean_event(req: dict, allowed_tags: list[str]) -> dict:
-    """The validated MISP event of a request (see MispEventRequest in main.py)."""
+def _clean_event(req: dict, inst: dict) -> dict:
+    """The validated MISP event of a request (see MispEventRequest in main.py), with the
+    destination's fixed tags always on it."""
     try:
         uid = str(uuidlib.UUID(req["uuid"]))
     except ValueError:
@@ -219,12 +223,13 @@ def _clean_event(req: dict, allowed_tags: list[str]) -> dict:
         _fail("threat_level must be 1–4.")
     if not 0 <= req["analysis"] <= 2:
         _fail("analysis must be 0–2.")
-    allowed = {t.casefold(): t for t in allowed_tags}   # with the admin's spelling
-    tags = []
+    tags = list(inst["fixed_tags"])
+    allowed = {t["tag"].casefold(): t for t in tags + inst["tags"]}   # with the admin's spelling
     for tag in connectors.validate_tags(req["tags"]):
         if tag.casefold() not in allowed:
             raise api_error(422, "MispTagNotAllowed", f"The tag {tag} is not among the destination's tags.")
-        tags.append(allowed[tag.casefold()])
+        if allowed[tag.casefold()] not in tags:
+            tags.append(allowed[tag.casefold()])
     if not 1 <= len(req["attributes"]) <= MAX_ATTRIBUTES:
         _fail(f"An event needs 1–{MAX_ATTRIBUTES} artifacts.")
 
@@ -252,7 +257,7 @@ def _clean_event(req: dict, allowed_tags: list[str]) -> dict:
         "uuid": uid, "info": info, "date": date,
         "distribution": str(req["distribution"]), "threat_level_id": str(req["threat_level"]),
         "analysis": str(req["analysis"]), "published": False,
-        "Tag": [{"name": t} for t in tags], "Attribute": attributes,
+        "Tag": [{"name": t["tag"], "local": t["local"]} for t in tags], "Attribute": attributes,
     }
 
 
@@ -284,9 +289,19 @@ async def _find_event(inst: dict, event: dict) -> dict | None:
     return found if isinstance(found, dict) and found.get("info") == event["info"] else None
 
 
+async def _hides_local_tags(inst: dict) -> bool:
+    """MISP never shows local tags to a sync user, so their absence says nothing."""
+    try:
+        r = await _call(inst, "GET", "/users/view/me.json", timeout=10)
+        role = r.json().get("Role") if r.is_success else None
+    except (HTTPException, ValueError, AttributeError):
+        return False
+    return isinstance(role, dict) and bool(role.get("perm_sync")) and not role.get("perm_site_admin")
+
+
 async def create_event(req: dict, username: str) -> dict:
     inst = _target(req["instance"])
-    event = _clean_event(req, inst["tags"])
+    event = _clean_event(req, inst)
     rows = [(src["history_id"], a["value"], a["type"], a["to_ids"])
             for src, a in zip(req["attributes"], event["Attribute"])]
 
@@ -323,11 +338,10 @@ async def create_event(req: dict, username: str) -> dict:
         rejected=[(r["type"], r["value"]) for r in rejected])
     tags = body.get("Tag") if isinstance(body.get("Tag"), list) else []
     have = {str(t.get("name", "")).casefold() for t in tags if isinstance(t, dict)}
-    return {
-        **history_db.get_misp_export(export_id),
-        "rejected": rejected,
-        "missing_tags": [t["name"] for t in event["Tag"] if t["name"].casefold() not in have],
-    }
+    missing = [t for t in event["Tag"] if t["name"].casefold() not in have]
+    if any(t["local"] for t in missing) and await _hides_local_tags(inst):
+        missing = [t for t in missing if not t["local"]]
+    return {**history_db.get_misp_export(export_id), "rejected": rejected, "missing_tags": [t["name"] for t in missing]}
 
 
 # ── Publish ───────────────────────────────────────────────────────────────────

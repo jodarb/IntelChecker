@@ -131,14 +131,22 @@ Users, connectors, weights and thresholds are all managed from the UI. History, 
 
 **Add your company logo (optional)**
 
-Save it in the repository root, one file per theme, and rebuild with `docker compose up --build -d`:
+1. Save it in the repository root, one file per theme:
 
-| File | Used in |
-|---|---|
-| `logo-light.png` | Light theme: a logo with dark lettering |
-| `logo-dark.png` | Dark theme: a logo with white or light lettering |
+   | File | Used in |
+   |---|---|
+   | `logo-light.png` | Light theme: a logo with dark lettering |
+   | `logo-dark.png` | Dark theme: a logo with white or light lettering |
 
-It shows in the header, next to the IntelChecker brand. With only one of the files, that one is used in both themes; with neither, nothing is shown. To change or remove a logo, replace or delete its file and rebuild. PNGs with a transparent background and little empty margin work best. Both files are gitignored, so updates don't touch them.
+2. **Rebuild the frontend.** The logo is bundled into the app at build time, so copying the file or restarting the container is not enough:
+
+   ```bash
+   docker compose up --build -d frontend
+   ```
+
+3. Reload the page in the browser.
+
+It shows in the header, next to the IntelChecker brand. With only one of the files, that one is used in both themes; with neither, nothing is shown. To change or remove a logo, replace or delete its file and rebuild the frontend again. PNGs with a transparent background and little empty margin work best. Both files are gitignored, so updates don't touch them.
 
 **Update to a new version**
 

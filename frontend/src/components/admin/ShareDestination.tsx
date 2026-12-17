@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-react'
-import TagsInput from '@/components/TagsInput'
+import TagsInput, { type ShareTag } from '@/components/TagsInput'
 import { useI18n } from '@/i18n/useI18n'
 import { rich } from '@/i18n/rich'
 
@@ -9,7 +9,10 @@ import { rich } from '@/i18n/rich'
 export interface ShareSettings {
   distribution: number
   threat_level: number
-  tags: string[]
+  /** On every event */
+  fixed_tags: ShareTag[]
+  /** The analyst chooses among these */
+  tags: ShareTag[]
   allow_publish: boolean
 }
 
@@ -34,6 +37,11 @@ const fieldLabel = 'flex flex-col gap-1 text-xs text-muted-foreground'
 export function ShareSettingsFields({ value, onChange }: { value: ShareSettings; onChange: (value: ShareSettings) => void }) {
   const { t } = useI18n()
   const set = (change: Partial<ShareSettings>) => onChange({ ...value, ...change })
+  // A tag is in one list only, and fixed wins (as in the backend).
+  const setTags = (fixed_tags: ShareTag[], tags: ShareTag[]) => {
+    const fixed = new Set(fixed_tags.map(x => x.tag.toLowerCase()))
+    set({ fixed_tags, tags: tags.filter(x => !fixed.has(x.tag.toLowerCase())) })
+  }
   return (
     <fieldset className="flex flex-col gap-3 border-t border-border pt-3">
       <legend className="sr-only">{t('connectors.shareDefaults')}</legend>
@@ -52,10 +60,16 @@ export function ShareSettingsFields({ value, onChange }: { value: ShareSettings;
           </select>
         </label>
       </div>
+      <p className="text-xs text-muted-foreground">{rich(t('connectors.shareTagScopeHelp'))}</p>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="share-fixed-tags" className="text-sm font-medium text-foreground">{t('connectors.shareFixedTags')}</label>
+        <p className="text-xs text-muted-foreground">{t('connectors.shareFixedTagsHelp')}</p>
+        <TagsInput id="share-fixed-tags" value={value.fixed_tags} onChange={fixed => setTags(fixed, value.tags)} />
+      </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="share-tags" className="text-sm font-medium text-foreground">{t('connectors.shareTags')}</label>
         <p className="text-xs text-muted-foreground">{t('connectors.shareTagsHelp')}</p>
-        <TagsInput id="share-tags" value={value.tags} onChange={tags => set({ tags })} />
+        <TagsInput id="share-tags" value={value.tags} onChange={tags => setTags(value.fixed_tags, tags)} />
       </div>
       <label className="flex items-center gap-2 text-sm text-foreground">
         <input type="checkbox" checked={value.allow_publish} onChange={e => set({ allow_publish: e.target.checked })} className="h-4 w-4" />

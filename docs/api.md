@@ -25,6 +25,8 @@ Authorization: Bearer ick_…
 | Analyst | ✅ | ✅ | — |
 | Reader | — | ✅ | — |
 
+An analyst's token can upload events to a MISP (`/misp/*`) only if the user has **Can share IOCs** on the Users page.
+
 Tip: create a dedicated **Analyst** user per integration (e.g. `svc-soar`) and give it the token. Its lookups then show up in History under that name, and revoking access is one click.
 
 **When a token stops working** (401 `InvalidToken`): it was revoked, it expired, or its user was disabled or deleted. Changing the user's role applies to the token at once; resetting the user's password does **not** revoke tokens (revoke them explicitly). A token can't change the user's password.
@@ -104,10 +106,10 @@ Response:
 | `GET /history?ids=1,2,3` | reader | Those entries, same fields. |
 | `GET /history/{id}` | reader | One lookup with every source's stored response and contributions. |
 | `GET /history/frequency?indicator=…` | reader | Times looked up in the last 24 h / 72 h / 30 d. |
-| `GET /misp/targets` | analyst | Share destinations (`share_<N>`, the `instance` of the calls below), with their default distribution and threat level, the `tags` an event can carry, and `allow_publish`. |
-| `POST /misp/check` `{instance, values}` | analyst | Which values the destination already has: `{value: [{event_id, info, url}]}`. |
-| `POST /misp/events` | analyst | Creates an event, always unpublished: `{instance, uuid, info, date, distribution (0–3), threat_level (1–4), analysis (0–2), tags, attributes: [{type, value, category, to_ids, comment, history_id}]}`. You choose the `uuid`: resending the same one after a timeout never duplicates the event. `tags` must be among the destination's. Types: `ip-dst`, `ip-src`, `domain`, `hostname`, `url`, `md5`, `sha1`, `sha256`, `sha512`, `AS`, `vulnerability`. Returns the upload (`id`, `event_id`, `event_url`…) plus `rejected` attributes and `missing_tags`. |
-| `POST /misp/events/{id}/publish` | analyst | Publishes an uploaded event (`id` = the upload's), if the destination allows it. |
+| `GET /misp/targets` | analyst¹ | Share destinations (`share_<N>`, the `instance` of the calls below), with their default distribution and threat level, the `fixed_tags` every event gets, the optional `tags` to choose from, and `allow_publish`. |
+| `POST /misp/check` `{instance, values}` | analyst¹ | Which values the destination already has: `{value: [{event_id, info, url}]}`. |
+| `POST /misp/events` | analyst¹ | Creates an event, always unpublished: `{instance, uuid, info, date, distribution (0–3), threat_level (1–4), analysis (0–2), tags, attributes: [{type, value, category, to_ids, comment, history_id}]}`. You choose the `uuid`: resending the same one after a timeout never duplicates the event. `tags` must be among the destination's; its `fixed_tags` are added whether you send them or not. Types: `ip-dst`, `ip-src`, `domain`, `hostname`, `url`, `md5`, `sha1`, `sha256`, `sha512`, `AS`, `vulnerability`. Returns the upload (`id`, `event_id`, `event_url`…) plus `rejected` attributes and `missing_tags`. |
+| `POST /misp/events/{id}/publish` | analyst¹ | Publishes an uploaded event (`id` = the upload's), if the destination allows it. |
 | `GET /misp/events[?indicator=…]` | reader | Latest events uploaded from here, or those holding an indicator. |
 | `GET /weights` | any | Current weights and thresholds. |
 | `GET /auth/me` | any | The user behind the token/session and their permissions. |
@@ -115,12 +117,14 @@ Response:
 | `PUT` / `DELETE /connectors/keys/{ENV_NAME}` `{value}` | admin | Save / remove a source's key (e.g. `VIRUSTOTAL_API_KEY`). |
 | `GET /connectors/keys/{ENV_NAME}/reveal` · `GET /connectors/misp/{id}/reveal` · `GET /connectors/opencti/{id}/reveal` | admin, browser session | The full key in force `{value, source}`. Rejected with an API token (`403 SessionRequired`); `Cache-Control: no-store`; logged. |
 | `POST /connectors/misp` · `PATCH` / `DELETE /connectors/misp/{id}` | admin | Add / edit / delete a MISP instance (`name`, `url`, `key`, `verify_ssl`, `client_cert`, `client_key`, `risk_tags`: `[{"tag": "misp-galaxy:threat-actor=*", "score": 8}]`, the whole list, replaced on each edit; omit `key` on edit to keep it). |
-| `POST /connectors/share` · `PATCH` / `DELETE /connectors/share/{id}` · `GET …/{id}/reveal` | admin | Same for a share destination (a MISP that receives events, not a source), plus `distribution` (0–3), `threat_level` (1–4), `tags` and `allow_publish`. |
+| `POST /connectors/share` · `PATCH` / `DELETE /connectors/share/{id}` · `GET …/{id}/reveal` | admin | Same for a share destination (a MISP that receives events, not a source), plus `distribution` (0–3), `threat_level` (1–4), `fixed_tags` (on every event), `tags` (optional ones; a tag in both lists is fixed), both `[{tag, local}]` (`local: true` = MISP doesn't synchronise it; a bare name is global), and `allow_publish`. |
 | `POST /connectors/share/{id}/check` | admin | What the destination's key can do: `{user, org, role, can_add, can_tag, can_publish}`. Creates nothing. |
 | `POST /connectors/opencti` · `PATCH` / `DELETE /connectors/opencti/{id}` | admin | Same for an OpenCTI instance (`key` = the user's API token). |
 | `GET /logs` | admin | The four logs (`app`, `auth`, `config`, `access`) and their files: today's and each rotated day `{file, date, size, modified}`. |
 | `GET /logs/{name}[?file=&q=&level=&event=&status=&limit=]` | admin | Entries newest first, parsed and `raw`: `q` text, `level` minimum (app/auth/config), `event` name or prefix ending in `.` (auth/config), `status` `2xx`…`5xx` or `error` (access), `limit` ≤ 5000 (default 500); `truncated` = more matched. Handy to pull `auth.log` into a SIEM. |
 | `POST /connectors/test/{engine}` | admin | One real lookup of a harmless indicator: `{ok, outcome (ok/not_found/error), indicator, type, duration_ms, error, response, truncated}`. Uses one request of the source's quota. |
+
+¹ Only analysts with **Can share IOCs** (Users page); 403 `Forbidden` otherwise.
 
 Errors are JSON: `{"detail": {"code": "…", "message": "…"}}` — `401 InvalidToken`/`NotAuthenticated`, `403 Forbidden` (role), `422 InvalidType`/`UnknownEngine`/`InvalidIndicator`.
 

@@ -98,9 +98,13 @@ _MAX_TAG_LENGTH = 255
 _MAX_SHARE_TAGS = 200
 
 # Defaults of a share destination (a MISP that receives events, services/misp_push.py):
-# what a new event starts with, the only tags that can be chosen for it, and whether it
-# can be published from here.
-_SHARE_DEFAULTS = {"distribution": 0, "threat_level": 4, "tags": [], "allow_publish": False}
+# what a new event starts with, the tags every event carries (fixed_tags), the ones that
+# can be chosen for it (tags; never one of the fixed ones), and whether it can be
+# published from here. Tags are [{"tag": name, "local": bool}]: MISP keeps a local tag to
+# itself when it synchronises the event, a global one travels with it.
+_SHARE_DEFAULTS = {"distribution": 0, "threat_level": 4, "fixed_tags": [], "tags": [],
+                   "allow_publish": False}
+_SHARE_TAG_FIELDS = ("fixed_tags", "tags")
 
 
 # ── Persistence ───────────────────────────────────────────────────────────────
@@ -290,7 +294,8 @@ def instances(kind: str) -> list[dict]:
             "weight": m.get("weight", k["weight"]),
             "knowledge_weight": m.get("knowledge_weight", k["knowledge_weight"]),
             **({"risk_tags": m.get("risk_tags") or []} if kind == "misp" else {}),
-            **({f: m.get(f, default) for f, default in _SHARE_DEFAULTS.items()} if kind == "share" else {}),
+            **({f: _share_tags(m.get(f)) if f in _SHARE_TAG_FIELDS else m.get(f, default)
+                for f, default in _SHARE_DEFAULTS.items()} if kind == "share" else {}),
         } for m in _stored(kind)),
         key=lambda m: int(k["id_re"].match(m["id"]).group(1)),
     )
@@ -369,7 +374,25 @@ def validate_tags(value) -> list[str]:
     return list(out.values())
 
 
-def _validate_share(fields: dict) -> dict:
+def _share_tags(value) -> list[dict]:
+    """A destination's tags as [{tag, local}]; a bare name is a global one."""
+    return [{"tag": t, "local": False} if isinstance(t, str) else t for t in value or []]
+
+
+def _validate_share_tags(value) -> list[dict]:
+    if not isinstance(value, list):
+        raise api_error(422, "InvalidMispTags", "The tags must be a list.")
+    value = _share_tags(value)
+    if any(not isinstance(t, dict) or not isinstance(t.get("local", False), bool) for t in value):
+        raise api_error(422, "InvalidMispTags", "Each tag must be {tag, local}, local being true or false.")
+    names = validate_tags([t.get("tag") for t in value])
+    local: dict[str, bool] = {}
+    for t in value:   # the first of a repeated tag, as in validate_tags
+        local.setdefault(t["tag"].strip().casefold(), t.get("local", False))
+    return [{"tag": name, "local": local[name.casefold()]} for name in names]
+
+
+def _validate_share(fields: dict, current: dict | None) -> dict:
     """The fields only a share destination has."""
     def fail(message: str):
         raise api_error(422, "InvalidShareSettings", message)
@@ -381,8 +404,13 @@ def _validate_share(fields: dict) -> dict:
             if isinstance(v, bool) or not isinstance(v, int) or not low <= v <= high:
                 fail(f"{field} must be a whole number from {low} to {high}.")
             out[field] = v
-    if "tags" in fields:
-        out["tags"] = validate_tags(fields["tags"])
+    for field in _SHARE_TAG_FIELDS:
+        if field in fields:
+            out[field] = _validate_share_tags(fields[field])
+    if "fixed_tags" in out or "tags" in out:   # a tag in both lists is fixed
+        merged = {**(current or {}), **out}
+        fixed = {t["tag"].casefold() for t in _share_tags(merged.get("fixed_tags"))}
+        out["tags"] = [t for t in _share_tags(merged.get("tags")) if t["tag"].casefold() not in fixed]
     if "allow_publish" in fields:
         if not isinstance(fields["allow_publish"], bool):
             fail("allow_publish must be true or false.")
@@ -430,7 +458,7 @@ def _validate(kind: str, fields: dict, current: dict | None, others: list[dict])
     if kind == "misp" and "risk_tags" in fields:
         out["risk_tags"] = _validate_risk_tags(fields["risk_tags"])
     if kind == "share":
-        out.update(_validate_share(fields))
+        out.update(_validate_share(fields, current))
     return out
 
 

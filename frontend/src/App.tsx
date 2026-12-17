@@ -30,7 +30,7 @@ export default function App() {
         <Route path="/actors" element={<Allowed permission="analyze"><ActorSearchPage /></Allowed>} />
         <Route path="/companies" element={<Allowed permission="analyze"><CompanySearchPage /></Allowed>} />
         <Route path="/companies/report" element={<Allowed permission="analyze"><CompanyReportPage /></Allowed>} />
-        <Route path="/share" element={<Allowed permission="analyze"><SharePage /></Allowed>} />
+        <Route path="/share" element={<Allowed permission="share"><SharePage /></Allowed>} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/history/:id" element={<HistoryDetailPage />} />
         <Route path="/admin" element={<Allowed permission="admin"><AdminPage /></Allowed>} />

@@ -56,6 +56,7 @@ app.add_middleware(logs.AccessLogMiddleware)
 SignedIn = Depends(auth.current_user)
 CanReadHistory = Depends(auth.require("history:read"))
 CanAnalyze = Depends(auth.require("analyze"))
+CanShare = Depends(auth.require("share"))   # admins, and the analysts allowed to
 IsAdmin = Depends(auth.require("admin"))
 
 _SERVICES = {
@@ -133,12 +134,14 @@ class UserCreateRequest(BaseModel):
     username: str
     password: str
     role: str
+    can_share: bool = True   # analysts only: may upload events to a MISP
 
 
 class UserUpdateRequest(BaseModel):
     role: str | None = None
     active: bool | None = None
     password: str | None = None
+    can_share: bool | None = None
 
 
 class TokenCreateRequest(BaseModel):
@@ -175,7 +178,7 @@ def _me(user: dict) -> dict:
         "role": user["role"],
         "must_change_password": user["must_change_password"],
         "default_password": auth.uses_default_password(user["id"]),
-        "permissions": sorted(auth.PERMISSIONS.get(user["role"], set())),
+        "permissions": sorted(auth.permissions(user)),
     }
 
 
@@ -228,18 +231,21 @@ def list_users():
 
 @app.post("/users", status_code=201)
 def create_user(req: UserCreateRequest, admin: dict = IsAdmin):
-    created = auth.create_user(req.username, req.password, req.role)
-    audit("user.create", by=admin["username"], user=created["username"], role=created["role"])
+    created = auth.create_user(req.username, req.password, req.role, req.can_share)
+    audit("user.create", by=admin["username"], user=created["username"], role=created["role"],
+          can_share=created["can_share"] if created["role"] == "analyst" else None)
     return created
 
 
 @app.patch("/users/{user_id}")
 def update_user(user_id: int, req: UserUpdateRequest, admin: dict = IsAdmin):
     before = auth.get_user(user_id)
-    updated = auth.update_user(user_id, admin["id"], role=req.role, active=req.active, password=req.password)
+    updated = auth.update_user(user_id, admin["id"], role=req.role, active=req.active, password=req.password,
+                               can_share=req.can_share)
     audit("user.update", by=admin["username"], user=updated["username"],
           role=f"{before['role']}->{updated['role']}" if before and before["role"] != updated["role"] else None,
           active=updated["active"] if before and before["active"] != updated["active"] else None,
+          can_share=updated["can_share"] if before and before["can_share"] != updated["can_share"] else None,
           password_reset=True if req.password is not None else None)
     return updated
 
@@ -303,7 +309,9 @@ class ShareRequest(MispRequest):
     """A MISP that receives events, with the defaults of a new one."""
     distribution: int | None = None
     threat_level: int | None = None
-    tags: list[str] | None = None
+    # [{"tag": name, "local": bool}]; a bare name is a global tag
+    fixed_tags: list[dict | str] | None = None  # on every event
+    tags: list[dict | str] | None = None        # the analyst can choose these
     allow_publish: bool | None = None
 
 
@@ -397,8 +405,8 @@ def _log_value(instance: dict, field: str):
     value = instance.get(field)
     if field == "risk_tags":
         return ", ".join(f"{r['tag']} ({r['score']})" for r in value or []) or "-"
-    if field == "tags":
-        return ", ".join(value or []) or "-"
+    if field in ("fixed_tags", "tags"):
+        return ", ".join(f"{t['tag']} ({'local' if t['local'] else 'global'})" for t in value or []) or "-"
     return value
 
 
@@ -408,7 +416,7 @@ def _create_instance(kind: str, req: MispRequest, admin: dict) -> dict:
                   name=created.get("name"), url=created.get("url"), verify_ssl=created.get("verify_ssl"),
                   client_cert=created.get("client_cert") or None,
                   risk_tags=_log_value(created, "risk_tags") if created.get("risk_tags") else None,
-                  **{f: _log_value(created, f) for f in ("distribution", "threat_level", "tags", "allow_publish")
+                  **{f: _log_value(created, f) for f in ("distribution", "threat_level", "fixed_tags", "tags", "allow_publish")
                      if f in created})
     return created
 
@@ -419,7 +427,9 @@ def _update_instance(kind: str, instance_id: str, req: MispRequest, admin: dict)
     updated = connectors.update_instance(kind, instance_id, fields)
     # name always (old->new when renamed), then each changed field; the key only as "changed".
     changes = {"name": updated.get("name")}
-    changes.update({f: f"{_log_value(before, f)}->{_log_value(updated, f)}" for f in fields
+    # Making a tag fixed takes it out of the optional ones, sent or not.
+    touched = [*fields, "tags"] if "fixed_tags" in fields and "tags" not in fields else fields
+    changes.update({f: f"{_log_value(before, f)}->{_log_value(updated, f)}" for f in touched
                     if f != "key" and _log_value(before, f) != _log_value(updated, f)})
     if fields.get("key") is not None:
         changes["key"] = "changed"
@@ -785,19 +795,19 @@ class MispEventRequest(BaseModel):
     attributes: list[MispAttributeRequest] = Field(max_length=misp_push.MAX_ATTRIBUTES)
 
 
-@app.get("/misp/targets", dependencies=[CanAnalyze])
+@app.get("/misp/targets", dependencies=[CanShare])
 def misp_targets():
     return misp_push.targets()
 
 
-@app.post("/misp/check", dependencies=[CanAnalyze])
+@app.post("/misp/check", dependencies=[CanShare])
 async def misp_check(req: MispCheckRequest):
     """Which values the instance already has, and in which events."""
     return await misp_push.find_existing(req.instance, req.values)
 
 
 @app.post("/misp/events", status_code=201)
-async def create_misp_event(req: MispEventRequest, user: dict = CanAnalyze):
+async def create_misp_event(req: MispEventRequest, user: dict = CanShare):
     """Creates the event, always unpublished."""
     result = await misp_push.create_event(req.model_dump(), user["username"])
     audit("misp.event.create", user=user["username"], instance=result["instance_id"], event_id=result["event_id"],
@@ -812,7 +822,7 @@ def list_misp_events(indicator: str | None = None):
 
 
 @app.post("/misp/events/{export_id}/publish")
-async def publish_misp_event(export_id: int, user: dict = CanAnalyze):
+async def publish_misp_event(export_id: int, user: dict = CanShare):
     result = await misp_push.publish(export_id)
     audit("misp.event.publish", user=user["username"], instance=result["instance_id"], event_id=result["event_id"],
           uuid=result["event_uuid"], via=user["auth"])

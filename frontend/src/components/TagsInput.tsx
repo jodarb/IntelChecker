@@ -5,23 +5,30 @@ import { useI18n } from '@/i18n/useI18n'
 
 const SUGGESTED = ['tlp:clear', 'tlp:green', 'tlp:amber', 'tlp:amber+strict', 'tlp:red']
 
-/** Editor of a list of MISP tags, as removable chips: Enter (or leaving the field) adds
- *  what was typed, and a pasted list adds one tag per line. */
+export interface ShareTag {
+  tag: string
+  /** MISP keeps it to itself; a global one travels with the event */
+  local: boolean
+}
+
+/** Editor of a list of MISP tags, as removable chips with their scope (new ones are
+ *  global): Enter (or leaving the field) adds what was typed, and a pasted list adds one
+ *  tag per line. */
 export default function TagsInput({ id, value, onChange }: {
   id: string
-  value: string[]
-  onChange: (tags: string[]) => void
+  value: ShareTag[]
+  onChange: (tags: ShareTag[]) => void
 }) {
   const { t } = useI18n()
   const [text, setText] = useState('')
   const addAll = (tags: string[]) => {
-    const seen = new Set(value.map(v => v.toLowerCase()))
+    const seen = new Set(value.map(v => v.tag.toLowerCase()))
     const added = tags.map(tag => tag.trim()).filter(tag => {
       if (!tag || seen.has(tag.toLowerCase())) return false
       seen.add(tag.toLowerCase())
       return true
     })
-    if (added.length > 0) onChange([...value, ...added])
+    if (added.length > 0) onChange([...value, ...added.map(tag => ({ tag, local: false }))])
   }
   const add = () => { setText(''); addAll([text]) }
   return (
@@ -37,10 +44,17 @@ export default function TagsInput({ id, value, onChange }: {
       <datalist id={`${id}-tlp`}>{SUGGESTED.map(s => <option key={s} value={s} />)}</datalist>
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {value.map(tag => (
-            <span key={tag} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-foreground break-all">
+          {value.map(({ tag, local }) => (
+            <span key={tag} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted py-0.5 pl-2.5 pr-2 text-xs text-foreground break-all">
               {tag}
-              <button type="button" onClick={() => onChange(value.filter(v => v !== tag))}
+              <select value={local ? 'local' : 'global'} aria-label={t('connectors.shareTagScope', { tag })}
+                onChange={e => onChange(value.map(v => (v.tag === tag ? { tag, local: e.target.value === 'local' } : v)))}
+                className={`h-6 shrink-0 rounded-md border bg-background px-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  local ? 'border-primary text-foreground font-medium' : 'border-input text-muted-foreground'}`}>
+                <option value="global">{t('connectors.shareTagGlobal')}</option>
+                <option value="local">{t('connectors.shareTagLocal')}</option>
+              </select>
+              <button type="button" onClick={() => onChange(value.filter(v => v.tag !== tag))}
                 aria-label={t('mispEvent.tagRemove', { tag })} title={t('mispEvent.tagRemove', { tag })}
                 className="text-muted-foreground hover:text-foreground"><X className="h-3 w-3" /></button>
             </span>

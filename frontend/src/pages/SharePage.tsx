@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, CheckCircle2, ExternalLink, Loader2, Plus, Trash2, Upload } from 'lucide-react'
+import { Check, CheckCircle2, ExternalLink, Loader2, Lock, Plus, Trash2, Upload } from 'lucide-react'
 import Layout from '@/components/Layout'
 import BackButton from '@/components/BackButton'
 import type { MispExport } from '@/components/MispUpload'
@@ -28,6 +28,7 @@ interface Target {
   name: string
   distribution: number
   threat_level: number
+  fixed_tags: string[]
   tags: string[]
   allow_publish: boolean
 }
@@ -225,7 +226,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
           </label>
           <div className={`${fieldLabel} md:col-span-3`}>
             <span aria-hidden="true">{t('mispEvent.tags')}</span>
-            <TagPicker options={target.tags} value={tags} onChange={setPickedTags} />
+            <TagPicker fixed={target.fixed_tags} options={target.tags} value={tags} onChange={setPickedTags} />
           </div>
         </section>
 
@@ -303,12 +304,25 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
   )
 }
 
-/** The tags an admin set up for the destination: the only ones an event can carry. */
-function TagPicker({ options, value, onChange }: { options: string[]; value: string[]; onChange: (tags: string[]) => void }) {
+/** The tags an admin set up for the destination, the only ones an event can carry: the
+ *  fixed ones, shown but not removable, and the ones to choose from. */
+function TagPicker({ fixed, options, value, onChange }: {
+  fixed: string[]
+  options: string[]
+  value: string[]
+  onChange: (tags: string[]) => void
+}) {
   const { t } = useI18n()
-  if (options.length === 0) return <p className="text-xs text-muted-foreground">{rich(t('mispEvent.noTags'))}</p>
+  if (fixed.length + options.length === 0) return <p className="text-xs text-muted-foreground">{rich(t('mispEvent.noTags'))}</p>
   return (
     <div role="group" aria-label={t('mispEvent.tags')} className="flex flex-wrap gap-1.5">
+      {fixed.map(tag => (
+        <span key={tag} title={t('mispEvent.tagFixed')}
+          className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary bg-primary/15 px-2.5 py-1 text-xs font-medium text-foreground break-all">
+          <Lock className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />{tag}
+          <span className="sr-only">({t('mispEvent.tagFixed')})</span>
+        </span>
+      ))}
       {options.map(tag => {
         const on = value.includes(tag)
         return (

@@ -166,13 +166,13 @@ The **Search Frequency** card counts how many *other* times the same indicator w
 
 ### Sharing artifacts (MISP)
 
-The **Share** tab, next to Artifacts, Actors and Companies, creates an event in a MISP with the artifacts you choose. Analysts and admins can use it once an admin has added the destination on [Connectors](admin.md#connectors-api-keys-misp-and-opencti) (**Share** section). Artifacts can come from:
+The **Share** tab, next to Artifacts, Actors and Companies, creates an event in a MISP with the artifacts you choose. Admins can use it, and so can the analysts an admin allows to share, once an admin has added the destination on [Connectors](admin.md#connectors-api-keys-misp-and-opencti) (**Share** section). Artifacts can come from:
 
 - **Artifacts from History**, in the tab: tick them in the list. It shows the latest lookups, and the search covers the whole History.
 - **Add artifacts by hand**, in the tab: one per line, the type is detected.
 - **Upload to MISP** on the results page (once every source has answered), in a History entry, on several ticked History rows or in a finished **Bulk** batch. It opens the Share tab with them. These buttons only appear when there is a destination.
 
-Give the event a name, set its date, threat level, analysis status and distribution, and choose its tags among the ones an admin set up for the destination. Then review each artifact: MISP type, category, **IDS** flag (`to_ids`) and comment. Up to 500 artifacts per event; threat actors and companies can't be uploaded.
+Give the event a name, set its date, threat level, analysis status and distribution, and choose its tags among the optional ones an admin set up for the destination. The destination's fixed tags, shown with a padlock, are always added. Then review each artifact: MISP type, category, **IDS** flag (`to_ids`) and comment. Up to 500 artifacts per event; threat actors and companies can't be uploaded.
 
 - **IDS** is ticked only for lookups whose Risk reached the threshold. Hand-written artifacts start unticked, and ASNs and CVEs never carry it. Other tools may alert on or block flagged values.
 - The **comment** holds only the date, both scores and the quadrant, never data from the sources.
