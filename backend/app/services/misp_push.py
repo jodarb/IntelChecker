@@ -25,7 +25,6 @@ from app.core.cve import normalize_cve
 from app.services.misp import MispEngine
 
 MAX_ATTRIBUTES = 500
-_CHECK_CHUNK = 50          # values per duplicate search
 _ADD_TIMEOUT = 40          # add + recovery stay under nginx's 60 s
 _TIMEOUT = 15
 
@@ -168,33 +167,31 @@ async def check_permissions(instance_id: str) -> dict:
     }
 
 
-# ── Duplicates ────────────────────────────────────────────────────────────────
+# ── Already uploaded ──────────────────────────────────────────────────────────
 
-async def find_existing(instance_id: str, values: list[str]) -> dict[str, list[dict]]:
-    """Events of the instance that already hold each value: {value: [{event_id, info, url}]}."""
-    inst = _target(instance_id)
-    wanted = list(dict.fromkeys(v.strip() for v in values if v.strip()))[:MAX_ATTRIBUTES]
-    chunks = [wanted[i:i + _CHECK_CHUNK] for i in range(0, len(wanted), _CHECK_CHUNK)]
-    by_key = {v.casefold(): v for v in wanted}
-    found: dict[str, dict[str, dict]] = {}
-    for chunk in chunks:   # one at a time: the instance may be small
-        r = await _call(inst, "POST", "/attributes/restSearch",
-                        {"returnFormat": "json", "value": chunk, "limit": 1000})
-        if not r.is_success:
-            raise api_error(502, "MispRejected", _detail(r))
-        response = _json(r, inst).get("response")
-        attributes = response.get("Attribute") if isinstance(response, dict) else None
-        for a in attributes if isinstance(attributes, list) else []:
-            # "%" is a wildcard in MISP searches: keep exact matches only.
-            value = by_key.get(str(a.get("value", "")).casefold())
-            event_id = str(a.get("event_id") or "")
-            if value and event_id:
-                event = a.get("Event") if isinstance(a.get("Event"), dict) else {}
-                found.setdefault(value, {})[event_id] = {
-                    "event_id": event_id, "info": event.get("info"),
-                    "url": f"{inst['url']}/events/view/{event_id}",
-                }
-    return {v: list(events.values())[:10] for v, events in found.items()}
+def _stored_form(value: str) -> str:
+    """The value as an upload keeps it (normalize_value), whatever its type; casefolded."""
+    if value[:2].upper() == "AS" and value[2:].isdigit():
+        return value[2:]
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return value.casefold()
+
+
+def already_uploaded(instance_id: str, values: list[str]) -> dict[str, list[dict]]:
+    """Events created from here on the destination that hold each value, newest first:
+    {value: [{id, event_id, info, url, timestamp, username}]}, `id` being the upload's. Only our own record is read:
+    nothing is sent to MISP, and other people's events are not reported."""
+    _target(instance_id)
+    asked: dict[str, list[str]] = {}
+    for v in dict.fromkeys(v.strip() for v in values if v.strip()):
+        asked.setdefault(_stored_form(v), []).append(v)
+    out: dict[str, list[dict]] = {}
+    for row in history_db.misp_exports_holding(instance_id, list(asked)):
+        for v in asked.get(row.pop("value").casefold(), []):
+            out.setdefault(v, []).append(row)
+    return {v: events[:10] for v, events in out.items()}
 
 
 # ── Create ────────────────────────────────────────────────────────────────────

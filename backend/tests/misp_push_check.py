@@ -270,10 +270,29 @@ class CreateTest(Base):
         self.assertEqual(self.misp.calls[-1][1], "/events/publish/1")
         self.fails("MispExportNotFound", lambda: asyncio.run(misp_push.publish(99)))
 
-    def test_find_existing(self):
-        self.create()
-        found = asyncio.run(misp_push.find_existing(self.inst, ["1.2.3.4", "9.9.9.9"]))
-        self.assertEqual(found, {"1.2.3.4": [{"event_id": "1", "info": "Phishing", "url": "https://misp.test/events/view/1"}]})
+    def test_already_uploaded(self):
+        # Someone else's event on that MISP is not reported, nor is MISP asked.
+        self.misp.events["x"] = {"id": "1", "uuid": "x", "info": "Other", "Attribute": [attribute("9.9.9.9")]}
+        self.create(attribute(), attribute("13335", "AS"), attribute("2001:db8::1"))
+        self.create(uuid="7d1f1c0e-0000-4000-8000-000000000004", info="Second")
+        calls = len(self.misp.calls)
+        found = misp_push.already_uploaded(self.inst, ["1.2.3.4", "9.9.9.9", "as13335", "2001:DB8:0::1"])
+        self.assertEqual(len(self.misp.calls), calls)
+        self.assertEqual({v: [e["info"] for e in events] for v, events in found.items()},
+                         {"1.2.3.4": ["Second", "Phishing"], "as13335": ["Phishing"], "2001:DB8:0::1": ["Phishing"]})
+        event = found["1.2.3.4"][1]
+        self.assertEqual((event["event_id"], event["url"], event["username"]),
+                         ("2", "https://misp.test/events/view/2", "ana"))
+
+    def test_already_uploaded_is_per_destination_and_only_what_was_created(self):
+        other = connectors.create_instance("share", {"name": "B", "url": "https://b.test", "key": "other-key-123456"})["id"]
+        self.misp.drop = {"5.6.7.8"}
+        self.create(attribute(), attribute("5.6.7.8"))
+        self.assertEqual(misp_push.already_uploaded(other, ["1.2.3.4"]), {})
+        self.assertEqual(list(misp_push.already_uploaded(self.inst, ["1.2.3.4", "5.6.7.8"])), ["1.2.3.4"])
+        self.misp.fail = httpx.Response(403, json={"message": "no"})
+        self.fails("MispUnauthorized", lambda: self.create(attribute("6.6.6.6"), uuid="7d1f1c0e-0000-4000-8000-000000000005"))
+        self.assertEqual(misp_push.already_uploaded(self.inst, ["6.6.6.6"]), {})
 
 
 class OwnUploadsTest(Base):

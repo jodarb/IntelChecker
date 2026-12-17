@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Check, CheckCircle2, ExternalLink, Loader2, Lock, Plus, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, ExternalLink, Loader2, Lock, Plus, Trash2, Upload } from 'lucide-react'
 import Layout from '@/components/Layout'
 import BackButton from '@/components/BackButton'
 import type { MispExport } from '@/components/MispUpload'
@@ -39,7 +39,17 @@ interface Created extends MispExport {
   missing_tags: string[]
 }
 
-type Existing = Record<string, { event_id: string; info: string | null; url: string }[]>
+/** An event created from IntelChecker that already holds an artifact */
+interface PastEvent {
+  /** The upload's: a reinstalled MISP numbers its events again */
+  id: number
+  event_id: string
+  info: string
+  url: string
+  timestamp: string
+  username: string | null
+}
+type Uploaded = Record<string, PastEvent[]>
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
 const cellSelect = 'h-8 rounded-md border border-input bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50'
@@ -140,7 +150,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
   const target = targets.find(x => x.id === targetId) ?? targets[0]
   const tags = pickedTags.filter(tag => target.tags.includes(tag))   // each destination has its own
   const unsupported = entries.filter(e => !toArtifact(e.type, e.indicator)).length
-  const existing = useExisting(target, rows)
+  const uploaded = useUploaded(target, rows)
 
   const lines = useMemo(() => parseBulk(text), [text])
   const typed = useMemo(() => {
@@ -255,8 +265,8 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
           </div>
           {unsupported > 0 && <p className="text-xs text-amber-600 dark:text-amber-400">{tn('mispEvent.unsupported', unsupported)}</p>}
           {tooMany && <p role="alert" className="text-xs text-red-400">{t('mispEvent.tooMany', { max: MAX_ATTRIBUTES })}</p>}
-          {existing.checking && <p className="text-xs text-muted-foreground">{t('mispEvent.checking', { name: target.name })}</p>}
-          {existing.error && <p className="text-xs text-amber-600 dark:text-amber-400">{t('mispEvent.checkFailed', { name: target.name, reason: existing.error })}</p>}
+          <UploadedWarning target={target} rows={rows} found={uploaded.found} />
+          {uploaded.error && <p className="text-xs text-amber-600 dark:text-amber-400">{t('mispEvent.checkFailed', { name: target.name, reason: uploaded.error })}</p>}
           {rows.length === 0 ? <p className="text-sm text-muted-foreground">{rich(t('mispEvent.noArtifacts'))}</p> : (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[56rem] text-xs">
@@ -272,7 +282,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
                 </thead>
                 <tbody>
                   {rows.map(r => (
-                    <ArtifactRow key={r.key} row={r} existing={existing.found[r.value] ?? []}
+                    <ArtifactRow key={r.key} row={r} uploaded={uploaded.found[r.value] ?? []}
                       onChange={change => update(r.key, change)} onRemove={() => setRows(prev => prev.filter(x => x.key !== r.key))} />
                   ))}
                 </tbody>
@@ -393,24 +403,24 @@ function HistoryPicker({ present, ticked, onToggle }: {
   )
 }
 
-function ArtifactRow({ row: r, existing, onChange, onRemove }: {
+function ArtifactRow({ row: r, uploaded, onChange, onRemove }: {
   row: EventArtifact
-  existing: Existing[string]
+  uploaded: PastEvent[]
   onChange: (change: Partial<EventArtifact>) => void
   onRemove: () => void
 }) {
-  const { t, tn } = useI18n()
+  const { t } = useI18n()
   const types = mispTypesFor(r.artifactType, r.value)
   const label = (column: string) => `${column} — ${r.value}`
   return (
     <tr className="border-t border-border/60 align-top">
       <td className="px-3 py-2 min-w-64 max-w-sm">
         <span className="font-mono text-foreground break-all">{r.value}</span>
-        {existing.length > 0 && (
+        {uploaded.length > 0 && (
           <span className="mt-1 flex flex-wrap gap-x-2 text-amber-600 dark:text-amber-400">
-            {tn('mispEvent.existing', existing.length)}
-            {existing.map(e => (
-              <a key={e.event_id} href={e.url} target="_blank" rel="noreferrer" title={e.info ?? undefined} className="underline">#{e.event_id}</a>
+            {t('mispEvent.already')}
+            {uploaded.map(e => (
+              <a key={e.id} href={e.url} target="_blank" rel="noreferrer" title={e.info} className="underline">#{e.event_id}</a>
             ))}
           </span>
         )}
@@ -449,10 +459,11 @@ function ArtifactRow({ row: r, existing, onChange, onRemove }: {
   )
 }
 
-/** Which rows the destination already has, asked shortly after they stop changing. */
-function useExisting(target: Target, rows: EventArtifact[]) {
+/** The artifacts already uploaded to the destination from IntelChecker, and in which events
+ *  (POST /misp/check: our own record, MISP is not asked). Each value is asked once. */
+function useUploaded(target: Target, rows: EventArtifact[]) {
   const i18n = useI18n()
-  const [state, setState] = useState<{ target: string; asked: Set<string>; found: Existing; error: string | null }>(
+  const [state, setState] = useState<{ target: string; asked: Set<string>; found: Uploaded; error: string | null }>(
     { target: target.id, asked: new Set(), found: {}, error: null })
   const current = state.target === target.id
   const pending = useMemo(
@@ -462,7 +473,7 @@ function useExisting(target: Target, rows: EventArtifact[]) {
   useEffect(() => {
     if (pending.length === 0) return
     let live = true
-    const done = (found: Existing, error: string | null) => {
+    const done = (found: Uploaded, error: string | null) => {
       if (!live) return
       setState(prev => {
         const same = prev.target === target.id
@@ -472,15 +483,53 @@ function useExisting(target: Target, rows: EventArtifact[]) {
         }
       })
     }
-    const timer = setTimeout(() => {
-      apiJson<Existing>('/misp/check', 'POST', { instance: target.id, values: pending })
-        .then(found => done(found, null))
-        .catch(err => done({}, err instanceof ApiError && err.code === 'MispRejected' ? err.message : authErrorText(i18n, err)))
-    }, 500)
-    return () => { live = false; clearTimeout(timer) }
+    apiJson<Uploaded>('/misp/check', 'POST', { instance: target.id, values: pending })
+      .then(found => done(found, null))
+      .catch(err => done({}, authErrorText(i18n, err)))
+    return () => { live = false }
   }, [pending, target.id, i18n])
 
-  return { found: current ? state.found : {}, error: current ? state.error : null, checking: pending.length > 0 }
+  return { found: current ? state.found : {}, error: current ? state.error : null }
+}
+
+const MAX_LISTED = 5
+
+/** Warns about the artifacts of this event that were already uploaded from IntelChecker, by past event. */
+function UploadedWarning({ target, rows, found }: { target: Target; rows: EventArtifact[]; found: Uploaded }) {
+  const { t, tn, locale } = useI18n()
+  const repeated = rows.filter(r => found[r.value]?.length)
+  if (repeated.length === 0) return null
+  const events = new Map<number, { event: PastEvent; values: string[] }>()
+  for (const r of repeated) for (const event of found[r.value]) {
+    const entry = events.get(event.id) ?? { event, values: [] }
+    entry.values.push(r.value)
+    events.set(event.id, entry)
+  }
+  const list = [...events.values()].sort((a, b) => b.event.id - a.event.id)
+  return (
+    <div role="alert" className="flex gap-2.5 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2.5 text-sm text-foreground">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="font-medium">{tn('mispEvent.repeated', repeated.length, { name: target.name })}</p>
+        <ul className="flex flex-col gap-1 text-xs">
+          {list.slice(0, MAX_LISTED).map(({ event, values }) => (
+            <li key={event.id} className="break-words">
+              <a href={event.url} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+                {event.info} (#{event.event_id})
+              </a>
+              <span className="text-muted-foreground">
+                {' · '}{new Date(event.timestamp.replace(' ', 'T') + 'Z').toLocaleDateString(locale)}{event.username && ` · ${event.username}`}{': '}
+              </span>
+              <span className="font-mono break-all">{values.slice(0, MAX_LISTED).join(', ')}</span>
+              {values.length > MAX_LISTED && <span className="text-muted-foreground"> {t('mispEvent.repeatedMore', { n: values.length - MAX_LISTED })}</span>}
+            </li>
+          ))}
+          {list.length > MAX_LISTED && <li className="text-muted-foreground">{tn('mispEvent.repeatedEvents', list.length - MAX_LISTED)}</li>}
+        </ul>
+        <p className="text-xs text-muted-foreground">{t('mispEvent.repeatedHint')}</p>
+      </div>
+    </div>
+  )
 }
 
 function Result({ created, target, onAnother }: { created: Created; target: Target; onAnother: () => void }) {

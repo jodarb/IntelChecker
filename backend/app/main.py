@@ -801,9 +801,9 @@ def misp_targets():
 
 
 @app.post("/misp/check", dependencies=[CanShare])
-async def misp_check(req: MispCheckRequest):
-    """Which values the instance already has, and in which events."""
-    return await misp_push.find_existing(req.instance, req.values)
+def misp_check(req: MispCheckRequest):
+    """Which values were already uploaded there from here, and in which events."""
+    return misp_push.already_uploaded(req.instance, req.values)
 
 
 @app.post("/misp/events", status_code=201)

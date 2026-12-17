@@ -176,7 +176,7 @@ Give the event a name, set its date, threat level and analysis status, and choos
 
 - **IDS** is ticked only for lookups whose Risk reached the threshold. Hand-written artifacts start unticked, and ASNs and CVEs never carry it. Other tools may alert on or block flagged values.
 - The **comment** holds only the date, both scores and the quadrant, never data from the sources.
-- Artifacts already in that MISP show the events that have them. The check sends the values to the destination before you upload.
+- A **warning** lists the artifacts already uploaded to that MISP from IntelChecker, with the event they are in, its date and who created it. You can still upload them. It reads IntelChecker's own record: events created by other means aren't reported, and nothing is sent to the MISP before you upload.
 - The event is always created **unpublished**. A **Publish** button appears afterwards only if an admin allowed it; publishing may synchronise the event with other organisations.
 - After a timeout, **Retry** looks for the event first, so it is never created twice. Artifacts or tags MISP refuses are listed with the result.
 

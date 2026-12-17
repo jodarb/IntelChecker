@@ -242,6 +242,20 @@ def list_misp_exports(value: str | None = None, limit: int = 20) -> list[dict]:
         return [_export(r) for r in rows]
 
 
+def misp_exports_holding(instance_id: str, values: list[str]) -> list[dict]:
+    """Uploads created on one destination that hold any of the values, newest first: one
+    row per upload and value, {value, id, event_id, info, url, timestamp, username}."""
+    if not values:
+        return []
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        return [dict(r) for r in conn.execute(
+            "SELECT DISTINCT a.value, e.id, e.event_id, e.info, e.event_url AS url, e.timestamp, e.username "
+            "FROM misp_exports e JOIN misp_export_attributes a ON a.export_id = e.id "
+            f"WHERE e.status = 'created' AND e.instance_id = ? AND a.value IN ({','.join('?' * len(values))}) "
+            "ORDER BY e.id DESC", (instance_id, *values))]
+
+
 def own_misp_values(event_uuids: list[str]) -> set[tuple[str, str]]:
     """(event UUID, casefolded value) uploaded by this app among those events. Refused
     uploads don't count: that event, if it exists, is someone else's."""
