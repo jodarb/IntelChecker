@@ -18,7 +18,7 @@ import { useI18n } from '@/i18n/useI18n'
 import { BACKEND_DOWN } from '@/i18n/errors'
 import { cardState, compareCards } from '@/resultOrder'
 import { useAuth } from '@/auth/context'
-import { rerunUrl } from '@/lib/rerun'
+import { LIVE_RUN, rerunUrl } from '@/lib/rerun'
 import { MispUploadButton, MispUploadedNote } from '@/components/MispUpload'
 import BackButton from '@/components/BackButton'
 
@@ -191,7 +191,7 @@ export default function HistoryDetailPage() {
           <div className="mt-1 flex flex-col items-start sm:items-end gap-1.5">
             {can('analyze') && (
               <Button variant="outline" size="sm" asChild className="h-7 px-2.5 text-xs" title={t('history.rerunTitle', { indicator: entry.indicator })}>
-                <Link to={rerunUrl(entry.type, entry.indicator)}>
+                <Link to={rerunUrl(entry.type, entry.indicator)} state={LIVE_RUN}>
                   <RotateCw className="h-3.5 w-3.5 mr-1" />
                   {t('history.rerun')}
                 </Link>

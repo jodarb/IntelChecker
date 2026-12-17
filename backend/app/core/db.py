@@ -47,6 +47,7 @@ def init_db() -> None:
         # NULL for entries saved before this column existed — those all came from the UI.
         if "via" not in existing:
             conn.execute("ALTER TABLE history ADD COLUMN via TEXT")
+        conn.execute("CREATE INDEX IF NOT EXISTS history_indicator ON history (indicator COLLATE NOCASE)")
         # Events uploaded to MISP (services/misp_push.py). status: sending → created |
         # failed (MISP refused it) | unknown (no answer: it may have been created).
         conn.execute("""
@@ -136,6 +137,26 @@ def get_entry(entry_id: int) -> dict | None:
             contributions = {"risk": contributions, "knowledge": []}
         entry["contributions"] = contributions
         return entry
+
+
+def recent_lookups(indicator: str, type: str, hours: int, limit: int = 5) -> list[dict]:
+    """The latest lookups of that indicator within the window, newest first, with their
+    results. Case is ignored, except in URLs, whose path can depend on it."""
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT id, indicator, type, timestamp, score, knowledge_score, quadrant, username, via, results_json, "
+            "CAST(strftime('%s', 'now') - strftime('%s', timestamp) AS INTEGER) AS age_seconds FROM history "
+            "WHERE indicator = ? COLLATE NOCASE AND type = ? AND (type != 'url' OR indicator = ?) "
+            "AND timestamp >= datetime('now', ?) ORDER BY id DESC LIMIT ?",
+            (indicator, type, indicator, f"-{hours} hours", limit),
+        ).fetchall()
+    out = []
+    for row in rows:
+        entry = dict(row)
+        entry["results"] = json.loads(entry.pop("results_json"))
+        out.append(entry)
+    return out
 
 
 def get_frequency(indicator: str) -> dict:

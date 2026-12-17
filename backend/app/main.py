@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import time
+from collections import Counter
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -16,7 +17,7 @@ from app.core import db as history_db
 from app.core import weights as weights_store
 from app.core import connectors
 from app.core.registry import INDICATOR_TYPES, STATIC_ENGINES, engines as current_engines, is_connected
-from app.core.verdict import compute_verdict, get_engine_assessment
+from app.core.verdict import NOT_APPLICABLE_ERROR_CODES, compute_verdict, get_engine_assessment
 from app.services import (
     abuseipdb, virustotal, abusech, alienvault, ipinfo, shodan,
     torexitlist, urlhaus, mitreattack, ripestat, urlscan, malwarebazaar, phishtank,
@@ -955,6 +956,47 @@ def list_history_entries(indicator: str | None = None, ids: str | None = None, q
     # count, not just what fits in the default recent-activity page size.
     entries = history_db.list_history(limit=100000 if indicator else 200, indicator=indicator)
     return [_unscored_company(e) for e in entries]
+
+
+class ArtifactRef(BaseModel):
+    indicator: str
+    type: str
+
+
+class LatestLookupsRequest(BaseModel):
+    artifacts: list[ArtifactRef] = Field(max_length=200)
+    hours: int = Field(24, ge=1, le=720)
+
+
+def _latest_lookup(artifact: ArtifactRef, hours: int, connected: int) -> dict | None:
+    """The newest lookup worth rereading instead of running another. One where most of the
+    sources connected today gave no answer (they failed, or it only asked a few of them,
+    as API clients can) would pass for a complete result, so it doesn't count."""
+    for entry in history_db.recent_lookups(artifact.indicator.strip(), artifact.type, hours):
+        responded = queried = not_applicable = 0
+        for eid, result in entry.pop("results").items():
+            data = result.get("data")
+            err = data.get("error") if isinstance(data, dict) else None
+            code = err.get("code") if isinstance(err, dict) else None
+            if code == "MissingApiKey":
+                continue
+            queried += 1
+            if code in NOT_APPLICABLE_ERROR_CODES:
+                not_applicable += 1
+            elif get_engine_assessment(eid, artifact.type, result)["outcome"] != "excluded":
+                responded += 1
+        if responded and (responded + not_applicable) * 2 >= connected:
+            return _unscored_company({**entry, "responded": responded, "queried": queried})
+    return None
+
+
+# POST because of the number of artifacts, and so that they stay out of access.log.
+@app.post("/history/latest", dependencies=[CanReadHistory])
+def latest_lookups(req: LatestLookupsRequest):
+    """For each artifact, in the same order, its latest lookup in the last `hours`, or null.
+    The UI asks before running a lookup. Queries no source and costs no token."""
+    connected = Counter(t for meta in current_engines().values() if is_connected(meta) for t in meta["supports"])
+    return [_latest_lookup(a, req.hours, connected[a.type]) for a in req.artifacts]
 
 
 # Must be registered before /history/{entry_id} — otherwise "frequency" would be

@@ -110,6 +110,7 @@ Response:
 | `GET /history?ids=1,2,3` | reader | Those entries, same fields. |
 | `GET /history/{id}` | reader | One lookup with every source's stored response and contributions. |
 | `GET /history/frequency?indicator=…` | reader | Times looked up in the last 24 h / 72 h / 30 d. |
+| `POST /history/latest` | reader | `{artifacts: [{indicator, type}], hours}` (up to 200; `hours` 1–720, default 24) → for each one, in order, its latest lookup in that window, or `null`: scores, quadrant, `username`, `via`, `responded`, `queried`, `age_seconds`. Lookups that fewer than half of the sources connected now responded to are ignored. Queries no source and costs no token. |
 | `GET /misp/targets` | analyst¹ | Share destinations (`share_<N>`, the `instance` of the calls below), with the `distribution` of their events, the default `threat_level`, the `fixed_tags` every event gets, the optional `tags` to choose from, `ids_required` and `allow_publish`. |
 | `POST /misp/check` `{instance, values}` | analyst¹ | Every event of the destination that holds each value, whoever created it: `{value: [{event_id, info, url}]}`, newest first. The values are sent to that MISP. |
 | `POST /misp/uploaded` `{instance, values}` | analyst¹ | Which values were already uploaded to the destination from IntelChecker: `{value: [{id, event_id, info, url, timestamp, username}]}` (`id` = the upload's), newest first. MISP isn't asked, so other events it holds are not reported. |

@@ -48,7 +48,7 @@ Any user can change their own password from **My account** (their name in the he
 
 Lookup tokens limit how many lookups each analyst can run. They are not API tokens, which are credentials.
 
-- **What costs a token** — one lookup of any type, whatever the number of sources: from the results page (reloading it runs the lookup again, so it costs another one), `POST /lookup`, or a direct `POST /analyze/{engine}`. **Bulk** costs one per artifact. UI and API share the same account. Suggesting actors or companies while searching, changing the sector or country in a company report, History and Share are free.
+- **What costs a token** — one lookup of any type, whatever the number of sources: from the results page, `POST /lookup`, or a direct `POST /analyze/{engine}`. **Bulk** costs one per artifact, except those shown from History. UI and API share the same account. Suggesting actors or companies while searching, changing the sector or country in a company report, opening the result offered when an indicator was looked up recently, History and Share are free.
 - **Who has them** — analysts. **Admins have no limit**, and readers don't run lookups.
 - **General settings** (Users page, **Lookup tokens** box) — how many tokens, how often they renew, whether unused ones are kept and for how long after their period ends, and how many are earned per event shared to a MISP. The initial values are 20 a day, not kept, and 1 per shared event.
 - **One user** (coin button in their row) — **Save for this user** gives them their own amount, period and carry-over, e.g. 100 every 72 hours; **Use the general settings** goes back. The tokens per shared event are the same for everyone.

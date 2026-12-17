@@ -4,6 +4,7 @@ import CompanyReport from '@/components/company/CompanyReport'
 import SearchFrequencyCard from '@/components/results/SearchFrequencyCard'
 import EngineCard from '@/components/results/EngineCard'
 import { useLookup } from '@/hooks/useLookup'
+import PreviousLookupGate from '@/components/PreviousLookupGate'
 import BackButton from '@/components/BackButton'
 import { NoTokensNotice } from '@/components/QuotaInfo'
 
@@ -11,6 +12,14 @@ import { NoTokensNotice } from '@/components/QuotaInfo'
 export default function CompanyReportPage() {
   const [searchParams] = useSearchParams()
   const indicator = searchParams.get('q') ?? ''
+  return (
+    <PreviousLookupGate indicator={indicator} type="company" tab="companies" fallback="/companies">
+      <LiveReport indicator={indicator} />
+    </PreviousLookupGate>
+  )
+}
+
+function LiveReport({ indicator }: { indicator: string }) {
   const { sortedEngines, results, config, disabled, noTokens } = useLookup(indicator, 'company')
 
   return (

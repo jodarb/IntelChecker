@@ -12,7 +12,7 @@ Inicia sesión con la cuenta que te ha dado tu admin (la primera vez se te pedir
 
 Tres pestañas bajo la cabecera cambian entre las herramientas de búsqueda: **Artefactos** (indicadores), **Actores** (actores de amenaza) y **Empresas**. Todas las fuentes que admiten el tipo se consultan **en paralelo**, y cada tarjeta aparece en cuanto responde su fuente.
 
-**Tokens de consulta.** Cada consulta de un analista gasta un token, y una consulta masiva uno por artefacto; las consultas por API salen de la misma cuenta. La cabecera muestra cuántos te quedan y **Mi cuenta**, cuándo se renuevan. Recargar una página de resultados, o volver a ella, lanza la consulta otra vez y gasta otro token: usa el **Historial** para releer gratis una consulta pasada. Cada evento que compartas en una MISP puede darte tokens. Los admins no tienen límite. Detalles: [admin.es.md](admin.es.md#tokens-de-consulta).
+**Tokens de consulta.** Cada consulta de un analista gasta un token, y una consulta masiva uno por artefacto; las consultas por API salen de la misma cuenta. La cabecera muestra cuántos te quedan y **Mi cuenta**, cuándo se renuevan. Abrir un resultado guardado, desde el **Historial** o desde el [aviso de consulta reciente](#consultas-recientes), es gratis. Cada evento que compartas en una MISP puede darte tokens. Los admins no tienen límite. Detalles: [admin.es.md](admin.es.md#tokens-de-consulta).
 
 ### Artefactos
 
@@ -22,8 +22,9 @@ Escribe un indicador en la página de inicio, elige su tipo (IP, Dominio, URL, H
 - Cada fuente muestra su peso **R** (risk) y **K** (knowledge). Las fuentes se ordenan por peso Risk y luego por peso Knowledge.
 - Las fuentes sin API key quedan fuera de la consulta y **no aparecen en la página de resultados** (el Resumen dice cuántas son).
 - **Orden de las tarjetas en la página de resultados** (y en las entradas del Historial): primero las fuentes con resultado, de mayor a menor subpuntuación de riesgo — limpio (0) antes que solo contexto — y, a igualdad, la de mayor aportación al Knowledge (peso Knowledge × profundidad). Después las que siguen cargando y, al final, las que no tienen resultado: sin registro, con error y las que has apagado. Las tarjetas suben a medida que llegan sus respuestas.
-- Las consultas son siempre en vivo: no se cachea nada.
+- Las consultas son siempre en vivo: no se cachea nada. Si el indicador se consultó hace poco, primero se te [ofrece ese resultado](#consultas-recientes).
 - **Bulk** (junto a **Analizar**) analiza muchos artefactos a la vez. Pégalos uno por línea, o adjunta / arrastra un fichero `.txt`. El tipo de cada línea se detecta automáticamente (IP, dominio, URL, hash, ASN o CVE). Se aceptan valores desactivados como `hxxp://` o `example[.]com`. Se omiten las líneas no reconocidas, los duplicados y las que empiezan por `#`. Se analizan hasta 200 artefactos por lote, de tres en tres, con las fuentes activas en la página de inicio. La tabla muestra el Risk, el Knowledge y el cuadrante de cada artefacto según termina, enlaza cada uno a su entrada del Historial y se exporta a CSV. Cada artefacto gasta la cuota de todas las fuentes de su tipo.
+- **No repetir lo consultado en las últimas…** (Bulk, desactivado por defecto; de 1 h a 168 h) muestra el resultado guardado de esos artefactos en vez de volver a lanzarlos: no consultan ninguna fuente ni gastan tokens. La lista indica cuándo se consultó cada artefacto por última vez, esté o no marcada la opción. En los resultados aparecen como *Resultado guardado*, con su antigüedad y quién los lanzó, y el CSV lleva su fecha en `saved_at`.
 - **Share** (última pestaña) sube artefactos a una MISP: ver [Compartir artefactos](#compartir-artefactos-misp).
 
 ### Actores de amenaza
@@ -153,6 +154,8 @@ Cada tarjeta enlaza al indicador en la herramienta original y tiene un botón `R
 ## 4. Historial y frecuencia de búsqueda
 
 Cada consulta completada se guarda en `backend/data/history.db` con el usuario que la lanzó (las hechas a través de la [API](api.md) llevan la marca **API**) y una **instantánea congelada**: ambas puntuaciones, el cuadrante, la contribución de cada fuente y su respuesta en bruto. **Historial** (cabecera) las lista, con filtro opcional por indicador; al abrir una se ve el resultado tal como fue — los cambios posteriores en los pesos nunca reescriben el historial. Las entradas anteriores al modelo de dos puntuaciones solo tienen Risk Score. **Relanzar** (en cada fila y arriba en cada entrada; Analistas y Admins) lanza en vivo la consulta del mismo indicador: los artefactos con el mismo tipo, los actores con el nombre guardado y las empresas con su `Nombre (dominio, Q-id, LEI)`, sin tener que volver a elegir.
+
+<a id="consultas-recientes"></a>**Consultas recientes.** Si alguien consultó el mismo indicador en las últimas 24 horas, la página de resultados (artefactos, actores y empresas) pregunta antes de consultar las fuentes. Muestra quién lanzó esa consulta, hace cuánto, su veredicto y cuántas fuentes respondieron. **Abrir ese resultado** muestra gratis la entrada del Historial; **Consultar en vivo** vuelve a consultar las fuentes. Al recargar una página de resultados, o volver a ella, también pregunta, así que ya no se gasta un token sin querer. **Relanzar**, en el Historial, no pregunta. Nunca se ofrecen, ni los reutiliza **Bulk**, las consultas a las que respondieron menos de la mitad de las fuentes conectadas ahora.
 
 La tarjeta de **Frecuencia de búsqueda** cuenta cuántas *otras* veces se consultó el mismo indicador (la consulta actual nunca se cuenta a sí misma). Su color es el de la ventana más grave; cualquier coincidencia en las últimas 72 h es al menos amarilla:
 

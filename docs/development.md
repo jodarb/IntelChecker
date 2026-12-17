@@ -92,6 +92,7 @@ IntelChecker/
 │   │   ├── registries_check.py  # SEC EDGAR, Companies House, Annuaire: entity choice, codes → sectors (offline)
 │   │   ├── ct_osv_borme_check.py  # ThreatFox matching, BORME, Certificate Transparency, OSV (offline)
 │   │   ├── quota_check.py       # Lookup tokens: renewal, carry-over, UI and API spending (offline)
+│   │   ├── latest_lookup_check.py  # Earlier lookup offered before running another (offline)
 │   │   ├── misp_push_check.py   # Share: destinations, retries, permissions, own uploads (offline)
 │   │   └── fixtures/
 │   ├── certs/                   # mTLS client certs — gitignored, mounted

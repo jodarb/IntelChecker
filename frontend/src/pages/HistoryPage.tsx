@@ -9,7 +9,7 @@ import type { Quadrant } from '@/verdictEngine'
 import { useI18n } from '@/i18n/useI18n'
 import type { IndicatorType } from '@/registry'
 import { useAuth } from '@/auth/context'
-import { rerunUrl } from '@/lib/rerun'
+import { LIVE_RUN, rerunUrl } from '@/lib/rerun'
 import { Button } from '@/components/ui/button'
 import { useMispUpload } from '@/hooks/useMispUpload'
 import { MAX_ATTRIBUTES, mispEventUrl, mispTypesFor } from '@/lib/mispEvent'
@@ -178,6 +178,7 @@ export default function HistoryPage() {
               {can('analyze') && (
                 <Link
                   to={rerunUrl(entry.type, entry.indicator)}
+                  state={LIVE_RUN}
                   title={t('history.rerunTitle', { indicator: entry.indicator })}
                   aria-label={t('history.rerunTitle', { indicator: entry.indicator })}
                   className="shrink-0 flex items-center px-3 border-l border-border text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors"

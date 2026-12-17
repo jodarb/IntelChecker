@@ -9,6 +9,7 @@ import { useLookup } from '@/hooks/useLookup'
 import { companyReportUrl } from '@/lib/company'
 import { useI18n } from '@/i18n/useI18n'
 import { MispUploadButton, MispUploadedNote } from '@/components/MispUpload'
+import PreviousLookupGate from '@/components/PreviousLookupGate'
 import BackButton from '@/components/BackButton'
 import { NoTokensNotice } from '@/components/QuotaInfo'
 
@@ -20,7 +21,12 @@ export default function ResultsPage() {
   if (type === 'company') {
     return <Navigate to={companyReportUrl(indicator)} replace />
   }
-  return <ArtifactResults indicator={indicator} type={type} />
+  const isActor = type === 'threat-actor'
+  return (
+    <PreviousLookupGate indicator={indicator} type={type} tab={isActor ? 'actors' : 'artifacts'} fallback={isActor ? '/actors' : '/'}>
+      <ArtifactResults indicator={indicator} type={type} />
+    </PreviousLookupGate>
+  )
 }
 
 function ArtifactResults({ indicator, type }: { indicator: string; type: IndicatorType }) {

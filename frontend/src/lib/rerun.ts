@@ -10,3 +10,7 @@ export const rerunUrl = (type: IndicatorType | string, indicator: string) =>
   type === 'company'
     ? companyReportUrl(indicator)
     : `/results?indicator=${encodeURIComponent(indicator)}&type=${encodeURIComponent(type)}`
+
+/** Link state of "run again": the lookup runs without offering the saved one first. */
+export const LIVE_RUN = { live: true }
+export const isLiveRun = (state: unknown) => (state as { live?: boolean } | null)?.live === true

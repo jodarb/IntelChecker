@@ -13,13 +13,15 @@ import { useEngineToggles } from '@/hooks/useEngineToggles'
 import type { StatusMap } from '@/hooks/useEngines'
 import { useQuota } from '@/hooks/useQuota'
 import { useMispUpload } from '@/hooks/useMispUpload'
+import { agoText, artifactKey, BULK_WINDOWS, latestLookups, NOTICE_HOURS, type PreviousLookup } from '@/lib/previousLookup'
 import { mispEventUrl } from '@/lib/mispEvent'
 import { cn } from '@/lib/utils'
 
 // Bulk lookup from the home page: paste (or drop a .txt with) one artifact per line,
 // the type of each is detected (lib/detect.ts) and every artifact goes through
 // POST /lookup — the same sources and verdict as the results page, saved to History
-// — a few at a time so the sources' rate limits aren't hit all at once.
+// — a few at a time so the sources' rate limits aren't hit all at once. Optionally, those
+// looked up recently aren't run again: their row shows the result saved in History.
 
 const CONCURRENCY = 3
 const MAX_FILE_BYTES = 1024 * 1024
@@ -36,13 +38,20 @@ interface LookupAnswer {
 interface Row {
   indicator: string
   type: ArtifactType
-  status: 'pending' | 'running' | 'done' | 'error' | 'cancelled' | 'noTokens'
+  status: 'pending' | 'running' | 'done' | 'error' | 'cancelled' | 'noTokens' | 'saved'
   answer?: LookupAnswer
   error?: string
+  /** status 'saved': the earlier lookup shown instead of running another */
+  previous?: PreviousLookup
 }
 
+const savedAnswer = (p: PreviousLookup): LookupAnswer => ({
+  history_id: p.id, risk: p.score, knowledge: p.knowledge_score, quadrant: p.quadrant,
+  responded: p.responded, queried: p.queried,
+})
+
 export default function BulkLookupModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t, tn } = useI18n()
+  const { t, tn, locale } = useI18n()
   const { disabled } = useEngineToggles()
   const canUpload = useMispUpload()
   const { quota, refresh: refreshQuota } = useQuota()
@@ -51,6 +60,10 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
   const [dragging, setDragging] = useState(false)
   const [rows, setRows] = useState<Row[] | null>(null)
   const [running, setRunning] = useState(false)
+  const [skip, setSkip] = useState(false)
+  const [skipHours, setSkipHours] = useState(NOTICE_HOURS)
+  const [skipError, setSkipError] = useState(false)
+  const [recent, setRecent] = useState<{ key: string; found: Map<string, PreviousLookup> } | null>(null)
   const ctrlRef = useRef<AbortController | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -58,7 +71,23 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
   const valid = useMemo(() => lines.filter(l => l.detected && !l.duplicate), [lines])
   const unknown = lines.filter(l => !l.detected).length
   const duplicates = lines.filter(l => l.duplicate).length
-  const toRun = valid.slice(0, MAX_BULK)
+  const toRun = useMemo(() => valid.slice(0, MAX_BULK).map(l => l.detected!), [valid])
+
+  // Which ones were looked up recently, as the list is written: shown next to each, and
+  // only a preview (the list is checked again on start).
+  const recentKey = `${skipHours}\n${toRun.map(artifactKey).join('\n')}`
+  useEffect(() => {
+    if (!open || rows || toRun.length === 0) return
+    let stale = false
+    const timer = setTimeout(() => {
+      latestLookups(toRun, skipHours)
+        .then(found => { if (!stale) setRecent({ key: recentKey, found }) })
+        .catch(() => {})
+    }, 400)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [open, rows, toRun, skipHours, recentKey])
+  const found = recent?.key === recentKey ? recent.found : null
+  const cost = toRun.length - (skip && found ? found.size : 0)
 
   const close = () => {
     ctrlRef.current?.abort()
@@ -89,11 +118,27 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
   }
 
   const start = async () => {
-    const queue: Row[] = toRun.map(l => ({ ...l.detected!, status: 'pending' }))
-    setRows(queue)
-    setRunning(true)
     const ctrl = new AbortController()
     ctrlRef.current = ctrl
+    setRunning(true)
+    setSkipError(false)
+    let saved = new Map<string, PreviousLookup>()
+    if (skip) {
+      try {
+        saved = await latestLookups(toRun, skipHours)
+      } catch {
+        // Running them all would spend what the user asked not to.
+        setSkipError(true)
+        setRunning(false)
+        return
+      }
+      if (ctrl.signal.aborted) { setRunning(false); return }
+    }
+    const queue: Row[] = toRun.map(a => {
+      const previous = saved.get(artifactKey(a))
+      return previous ? { ...a, status: 'saved', previous, answer: savedAnswer(previous) } : { ...a, status: 'pending' }
+    })
+    setRows(queue)
     const update = (i: number, patch: Partial<Row>) =>
       setRows(prev => prev && prev.map((r, j) => (j === i ? { ...r, ...patch } : r)))
     // The browser remembers switched-off sources even after an admin deletes them, and
@@ -106,6 +151,7 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
     const worker = async () => {
       while (!ctrl.signal.aborted && !noTokens && next < queue.length) {
         const i = next++
+        if (queue[i].status === 'saved') continue
         update(i, { status: 'running' })
         try {
           const answer = await apiJson<LookupAnswer>('/lookup', 'POST', {
@@ -138,7 +184,7 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
   const exportCsv = () => {
     if (!rows) return
     downloadCsv(`intelchecker_bulk_${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}`,
-      ['indicator', 'type', 'risk', 'knowledge', 'quadrant', 'responded', 'queried', 'status', 'error', 'history_id'],
+      ['indicator', 'type', 'risk', 'knowledge', 'quadrant', 'responded', 'queried', 'status', 'error', 'history_id', 'saved_at'],
       rows.map(r => [
         r.indicator, r.type,
         r.answer?.risk == null ? '' : String(r.answer.risk),
@@ -148,10 +194,13 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
         r.answer ? String(r.answer.queried) : '',
         r.status, r.error ?? '',
         r.answer?.history_id == null ? '' : String(r.answer.history_id),
+        r.previous ? `${r.previous.timestamp} UTC` : '',
       ]))
   }
 
   const savedIds = rows?.flatMap(r => r.answer?.history_id ?? []) ?? []
+  const saved = rows?.filter(r => r.status === 'saved').length ?? 0
+  const total = (rows?.length ?? 0) - saved
   const done = rows?.filter(r => r.status === 'done' || r.status === 'error').length ?? 0
 
   return (
@@ -217,7 +266,8 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
                         <td className={cn('px-2 py-1 font-mono break-all', (!l.detected || l.duplicate) && 'text-muted-foreground line-through decoration-muted-foreground/40')}>
                           {l.detected?.indicator ?? l.raw}
                         </td>
-                        <td className="w-48 px-2 py-1 text-right whitespace-nowrap">
+                        <td className="w-56 px-2 py-1 text-right whitespace-nowrap">
+                          {l.detected && !l.duplicate && <RecentLink previous={found?.get(artifactKey(l.detected))} locale={locale} />}
                           {!l.detected
                             ? <span className="text-red-400">{t('bulk.notRecognised')}</span>
                             : l.duplicate
@@ -231,22 +281,39 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
               </div>
             )}
 
+            <div className="flex flex-col gap-1 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-2 text-foreground cursor-pointer">
+                  <input type="checkbox" checked={skip} onChange={e => { setSkip(e.target.checked); setSkipError(false) }} className="h-4 w-4" />
+                  {t('bulk.skip')}
+                </label>
+                <select value={skipHours} onChange={e => setSkipHours(Number(e.target.value))} aria-label={t('bulk.skip')}
+                  className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground">
+                  {BULK_WINDOWS.map(h => <option key={h} value={h}>{h} h</option>)}
+                </select>
+                {!!found?.size && <span className="text-sky-600 dark:text-sky-400 tabular-nums">{tn('bulk.skipFound', found.size)}</span>}
+              </div>
+              {skip && <p className="text-[0.7rem] text-muted-foreground">{t('bulk.skipHelp')}</p>}
+              {skipError && <p role="alert" className="text-red-400">{t('bulk.skipError')}</p>}
+            </div>
+
             <p className="text-[0.7rem] text-muted-foreground">{t('bulk.quota')}</p>
-            {quota && toRun.length > 0 && (toRun.length > quota.available
-              ? <p className="text-xs text-amber-600 dark:text-amber-400">{t('bulk.notEnough', { available: quota.available, n: toRun.length })}</p>
-              : <p className="text-xs text-muted-foreground">{tn('bulk.cost', toRun.length, { available: quota.available })}</p>)}
-            <Button onClick={start} disabled={toRun.length === 0} className="w-full gap-2">
-              <Play className="h-4 w-4" />{tn('bulk.analyze', toRun.length)}
+            {quota && cost > 0 && (cost > quota.available
+              ? <p className="text-xs text-amber-600 dark:text-amber-400">{t('bulk.notEnough', { available: quota.available, n: cost })}</p>
+              : <p className="text-xs text-muted-foreground">{tn('bulk.cost', cost, { available: quota.available })}</p>)}
+            <Button onClick={start} disabled={toRun.length === 0 || running} className="w-full gap-2">
+              <Play className="h-4 w-4" />{toRun.length > 0 && cost === 0 ? t('bulk.showSaved') : tn('bulk.analyze', cost)}
             </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-3 p-4 min-h-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground tabular-nums">
-                {t('bulk.progress', { done, total: rows.length })}
+                {total > 0 && t('bulk.progress', { done, total })}
+                {saved > 0 && `${total > 0 ? ' · ' : ''}${tn('bulk.fromHistory', saved)}`}
               </span>
               <div className="flex-1 min-w-24 h-1.5 rounded-full bg-muted overflow-hidden">
-                <div className="h-full bg-primary transition-all" style={{ width: `${(done / rows.length) * 100}%` }} />
+                <div className="h-full bg-primary transition-all" style={{ width: `${total > 0 ? (done / total) * 100 : 100}%` }} />
               </div>
               {running ? (
                 <Button variant="outline" size="sm" onClick={stop}><Square className="h-3.5 w-3.5" />{t('bulk.cancel')}</Button>
@@ -285,6 +352,17 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
   )
 }
 
+/** In the list being written: when it was last looked up, linked to that result. */
+function RecentLink({ previous, locale }: { previous: PreviousLookup | undefined; locale: string }) {
+  const { t } = useI18n()
+  if (!previous) return null
+  const ago = agoText(previous.age_seconds, locale)
+  return (
+    <a href={`/history/${previous.id}`} target="_blank" rel="noreferrer" title={t('bulk.saved', { ago })}
+      className="mr-2 text-[0.7rem] text-sky-600 dark:text-sky-400 hover:underline">{ago}</a>
+  )
+}
+
 function TypeChip({ type }: { type: ArtifactType }) {
   const { t } = useI18n()
   return (
@@ -300,7 +378,7 @@ function Score({ value, color }: { value: number | null | undefined; color: (n: 
 }
 
 function ResultRow({ row }: { row: Row }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const a = row.answer
   let verdict
   if (row.status === 'pending') verdict = <span className="text-muted-foreground">{t('bulk.pending')}</span>
@@ -322,7 +400,14 @@ function ResultRow({ row }: { row: Row }) {
       <td className="px-2 py-1.5"><TypeChip type={row.type} /></td>
       <td className="px-2 py-1.5 text-center"><Score value={a?.risk} color={riskColor} /></td>
       <td className="px-2 py-1.5 text-center"><Score value={a?.knowledge} color={knowledgeColor} /></td>
-      <td className="px-2 py-1.5">{verdict}</td>
+      <td className="px-2 py-1.5">
+        {verdict}
+        {row.previous && (
+          <span className="block mt-0.5 text-[0.7rem] text-sky-600 dark:text-sky-400">
+            {t('bulk.saved', { ago: agoText(row.previous.age_seconds, locale) })}{row.previous.username && ` · ${row.previous.username}`}
+          </span>
+        )}
+      </td>
       <td className="px-2 py-1.5 text-center tabular-nums text-muted-foreground">{a ? `${a.responded}/${a.queried}` : ''}</td>
       <td className="px-2 py-1.5">
         {a?.history_id != null && (

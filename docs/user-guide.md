@@ -12,7 +12,7 @@ Sign in with the account your admin gave you (the first time you'll be asked to 
 
 Three tabs under the header switch between the search tools: **Artifacts** (indicators), **Actors** (threat actors) and **Companies**. Every source that supports the type is queried **in parallel**, and each card appears as soon as its own source answers.
 
-**Lookup tokens.** Each lookup an analyst runs costs one token, and a bulk lookup one per artifact; API lookups come out of the same account. The header shows how many you have left, and **My account** when they renew. Reloading a results page, or going back to it, runs the lookup again and costs another token: use **History** to reread a past lookup for free. Each event you share to a MISP can earn tokens. Admins have no limit. Details: [admin.md](admin.md#lookup-tokens).
+**Lookup tokens.** Each lookup an analyst runs costs one token, and a bulk lookup one per artifact; API lookups come out of the same account. The header shows how many you have left, and **My account** when they renew. Opening a saved result, from **History** or from the [notice of a recent lookup](#recent-lookups), is free. Each event you share to a MISP can earn tokens. Admins have no limit. Details: [admin.md](admin.md#lookup-tokens).
 
 ### Artifacts
 
@@ -22,8 +22,9 @@ Type an indicator on the home page, pick its type (IP, Domain, URL, File Hash, A
 - Each source shows its **R** (risk) and **K** (knowledge) weight. Sources are sorted by risk weight, then knowledge weight.
 - Sources without an API key are left out of the lookup and **not shown on the results page** at all (the Summary says how many there are).
 - **Card order on the results page** (and in History entries): first the sources with a result, highest risk subscore first — clean (0) before context-only — and, on ties, the larger Knowledge contribution (knowledge weight × depth). Then the sources still loading, and at the end those without a result: no record, errors, and sources you switched off. Cards move up as their answers arrive.
-- Lookups are always live — nothing is cached.
+- Lookups are always live — nothing is cached. If the indicator was looked up recently, you are [offered that result](#recent-lookups) first.
 - **Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically (IP, domain, URL, hash, ASN or CVE). Defanged values such as `hxxp://` or `example[.]com` are accepted. Lines that aren't recognised, duplicates and lines starting with `#` are skipped. Up to 200 artifacts per batch are analyzed, three at a time, with the sources enabled on the home page. The table shows each artifact's Risk, Knowledge and quadrant as it finishes, links each one to its History entry and exports to CSV. Each artifact uses the quota of every source for its type.
+- **Don't repeat what was looked up in the last…** (Bulk, off by default; 1 h to 168 h) shows the saved result of those artifacts instead of running them again: they query no source and cost no token. The list says when each artifact was last looked up, whether or not the option is ticked. In the results they are marked *Saved result*, with their age and who ran them, and the CSV has their date in `saved_at`.
 - **Share** (last tab) uploads artifacts to a MISP: see [Sharing artifacts](#sharing-artifacts-misp).
 
 ### Threat actors
@@ -153,6 +154,8 @@ Each card links to the indicator on the original tool and has a `RAW` button wit
 ## 4. History and search frequency
 
 Every completed lookup is stored in `backend/data/history.db` with the user who ran it (lookups made through the [API](api.md) are tagged **API**) and a **frozen snapshot**: both scores, the quadrant, every source's contribution and raw response. **History** (header) lists them, optionally filtered by indicator; opening one shows the result exactly as it was — later weight changes never rewrite history. Entries from before the two-score model only have a Risk Score. **Run again** (on each row and at the top of an entry; Analysts and Admins) runs a live lookup of the same indicator: artifacts with the same type, actors with the saved name, companies with their pinned `Name (domain, Q-id, LEI)`, so nothing has to be picked again.
+
+<a id="recent-lookups"></a>**Recent lookups.** If the same indicator was looked up in the last 24 hours, by anyone, the results page (artifacts, actors and companies) asks before querying the sources. It shows who ran that lookup, how long ago, its verdict and how many sources responded. **Open that result** shows the History entry for free; **Run a live lookup** queries the sources again. Reloading a results page, or going back to it, asks too, so it no longer spends a token by accident. **Run again** in History doesn't ask. Lookups that fewer than half of the sources connected now responded to are never offered, nor reused by **Bulk**.
 
 The **Search Frequency** card counts how many *other* times the same indicator was looked up (the current lookup never counts itself). Its colour is whichever window reads most severe; any hit within 72 h is at least yellow:
 
