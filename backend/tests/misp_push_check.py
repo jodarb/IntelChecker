@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["LOG_DIR"] = tempfile.mkdtemp()
 
 from app import main  # noqa: E402
-from app.core import auth, connectors, db, registry, weights  # noqa: E402
+from app.core import auth, connectors, db, quota, registry, weights  # noqa: E402
 from app.core.verdict import get_engine_subscore  # noqa: E402
 from app.services import misp, misp_push  # noqa: E402
 
@@ -371,6 +371,16 @@ class UsersTest(unittest.TestCase):
 
 
 class ApiTest(Base):
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        p = mock.patch.object(auth, "_DB_PATH", Path(tmp.name) / "users.db")
+        p.start()
+        self.addCleanup(p.stop)
+        auth.init_db()   # creates user 1, whose role call() overrides
+        quota.init_db()
+
     def call(self, role, method, path, can_share=True, **kw):
         user = {"id": 1, "username": "u", "role": role, "auth": "session", "must_change_password": False,
                 "can_share": can_share}

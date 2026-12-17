@@ -5,12 +5,13 @@ import SearchFrequencyCard from '@/components/results/SearchFrequencyCard'
 import EngineCard from '@/components/results/EngineCard'
 import { useLookup } from '@/hooks/useLookup'
 import BackButton from '@/components/BackButton'
+import { NoTokensNotice } from '@/components/QuotaInfo'
 
 /** Live company report: the company sources on the pinned entity, then the report. */
 export default function CompanyReportPage() {
   const [searchParams] = useSearchParams()
   const indicator = searchParams.get('q') ?? ''
-  const { sortedEngines, results, config, disabled } = useLookup(indicator, 'company')
+  const { sortedEngines, results, config, disabled, noTokens } = useLookup(indicator, 'company')
 
   return (
     <Layout tab="companies">
@@ -19,7 +20,7 @@ export default function CompanyReportPage() {
           <BackButton fallback="/companies" />
           <SearchFrequencyCard indicator={indicator} />
         </div>
-        <CompanyReport indicator={indicator} results={results}>
+        {noTokens ? <NoTokensNotice /> : <CompanyReport indicator={indicator} results={results}>
           {sortedEngines.map(engine => (
             <EngineCard
               key={engine.id}
@@ -31,7 +32,7 @@ export default function CompanyReportPage() {
               disabled={disabled.has(engine.id)}
             />
           ))}
-        </CompanyReport>
+        </CompanyReport>}
       </main>
     </Layout>
   )

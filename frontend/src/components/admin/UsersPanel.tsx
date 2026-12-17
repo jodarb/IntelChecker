@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { KeyRound, KeySquare, Power, Trash2, UserPlus } from 'lucide-react'
+import { Coins, KeyRound, KeySquare, Power, Search, Trash2, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiJson } from '@/lib/api'
 import { ROLES, useAuth, type Role } from '@/auth/context'
 import { useI18n } from '@/i18n/useI18n'
 import { authErrorText } from '@/i18n/errors'
+import type { Quota } from '@/hooks/useQuota'
+import { QuotaPolicySection, UserQuotaSection } from './QuotaSettings'
 import TokensSection from './TokensSection'
 
 interface UserRow {
@@ -20,6 +22,8 @@ interface UserRow {
   last_login: string | null
   /** active (non-expired) API tokens */
   api_tokens: number
+  /** lookup tokens; null = no limit (admins) or no lookups (readers) */
+  quota: Quota | null
 }
 
 const selectClass =
@@ -29,9 +33,12 @@ function formatTimestamp(ts: string, locale: string): string {
   return new Date(ts.replace(' ', 'T') + 'Z').toLocaleString(locale)
 }
 
+/** Case- and accent-insensitive form used by the search box. */
+const fold = (v: string) => v.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+
 export default function UsersPanel() {
   const i18n = useI18n()
-  const { t, locale } = i18n
+  const { t, tn, locale } = i18n
   const { user: me } = useAuth()
   const [users, setUsers] = useState<UserRow[] | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -42,7 +49,9 @@ export default function UsersPanel() {
   const [newPassword, setNewPassword] = useState('')
   const [newRole, setNewRole] = useState<Role>('analyst')
   const [newCanShare, setNewCanShare] = useState(true)
+  const [search, setSearch] = useState('')
   const [tokensOpen, setTokensOpen] = useState<number | null>(null)
+  const [quotaOpen, setQuotaOpen] = useState<number | null>(null)
 
   const load = useCallback(() => {
     apiJson<UserRow[]>('/users')
@@ -76,7 +85,7 @@ export default function UsersPanel() {
         ...(newRole === 'analyst' ? { can_share: newCanShare } : {}) }),
       t('users.created', { username }),
     )
-    if (ok) { setNewName(''); setNewPassword(''); setNewCanShare(true) }
+    if (ok) { setNewName(''); setNewPassword(''); setNewCanShare(true); setSearch('') }
   }
 
   const patch = (u: UserRow, body: Partial<{ role: Role; active: boolean; password: string; can_share: boolean }>, ok: string) =>
@@ -92,6 +101,9 @@ export default function UsersPanel() {
     if (!window.confirm(t('users.deleteConfirm', { username: u.username }))) return
     run(() => apiJson(`/users/${u.id}`, 'DELETE'), t('users.deleted', { username: u.username }))
   }
+
+  const query = fold(search.trim())
+  const shown = (users ?? []).filter(u => fold(u.username).includes(query))
 
   return (
     <div className="flex flex-col gap-6">
@@ -132,6 +144,8 @@ export default function UsersPanel() {
         </ul>
       </section>
 
+      <QuotaPolicySection onSaved={load} />
+
       {message && (
         <p role={message.kind === 'error' ? 'alert' : 'status'}
           className={`text-sm ${message.kind === 'ok' ? 'text-green-400' : 'text-red-400'}`}>
@@ -149,13 +163,26 @@ export default function UsersPanel() {
 
       {users && (
         <section className="flex flex-col gap-2">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="relative flex-1 max-w-sm">
+              <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" value={search} onChange={e => setSearch(e.target.value)} autoComplete="off"
+                placeholder={t('users.search')} aria-label={t('users.search')} className="h-9 pl-9" />
+            </div>
+            <span role="status" className="ml-auto text-xs text-muted-foreground tabular-nums">
+              {query ? t('users.countFiltered', { shown: shown.length, total: users.length }) : tn('users.count', users.length)}
+            </span>
+          </div>
           <div className="hidden md:grid grid-cols-[1fr_9rem_10rem_auto] gap-3 px-3 text-xs text-muted-foreground uppercase tracking-wide font-medium">
             <span>{t('users.colUser')}</span>
             <span>{t('users.colRole')}</span>
             <span>{t('users.colLastLogin')}</span>
-            <span className="w-[10.5rem]" />
+            <span className="w-[14.75rem]" />
           </div>
-          {users.map(u => {
+          {shown.length === 0 && (
+            <p className="px-3 py-2 text-sm text-muted-foreground">{t('users.noMatch', { query: search.trim() })}</p>
+          )}
+          {shown.map(u => {
             const isMe = u.id === me?.id
             return (
               <div key={u.id} className="rounded-lg border border-border bg-muted/20 px-3 py-2 flex flex-col">
@@ -193,6 +220,20 @@ export default function UsersPanel() {
                   {u.last_login ? formatTimestamp(u.last_login, locale) : t('users.never')}
                 </span>
                 <div className="flex items-center gap-1 justify-end">
+                  {u.quota ? (
+                    <Button variant="ghost" size="sm" onClick={() => setQuotaOpen(o => (o === u.id ? null : u.id))}
+                      aria-expanded={quotaOpen === u.id} aria-label={`${t('quota.title')} — ${tn('quota.available', u.quota.available)}`}
+                      title={`${t('quota.title')} — ${tn('quota.available', u.quota.available)}`}
+                      className={`h-9 min-w-16 gap-1 px-2 ${quotaOpen === u.id ? 'bg-muted/60' : ''} ${u.quota.available ? '' : 'text-amber-600 dark:text-amber-400'}`}>
+                      <Coins className="h-4 w-4" />
+                      <span className="text-xs tabular-nums">{u.quota.available}</span>
+                    </Button>
+                  ) : (
+                    <span className="inline-flex h-9 min-w-16 items-center justify-center gap-1 text-xs text-muted-foreground"
+                      title={`${t('quota.title')} — ${t(u.role === 'admin' ? 'quota.unlimited' : 'quota.notApplicable')}`}>
+                      <Coins className="h-4 w-4" aria-hidden />{u.role === 'admin' ? '∞' : '—'}
+                    </span>
+                  )}
                   <Button variant="ghost" size="sm" onClick={() => setTokensOpen(o => (o === u.id ? null : u.id))}
                     aria-expanded={tokensOpen === u.id}
                     title={t('tokens.title')} className={`h-9 gap-1 px-2 ${tokensOpen === u.id ? 'bg-muted/60' : ''}`}>
@@ -215,6 +256,9 @@ export default function UsersPanel() {
                   </Button>
                 </div>
               </div>
+              {quotaOpen === u.id && u.quota && (
+                <UserQuotaSection userId={u.id} username={u.username} quota={u.quota} onChange={load} />
+              )}
               {tokensOpen === u.id && <TokensSection userId={u.id} username={u.username} onChange={load} />}
               </div>
             )

@@ -10,6 +10,8 @@ import { riskColor, knowledgeColor } from '@/lib/scoreColors'
 import { QUADRANT_META, quadrantLabel } from '@/quadrants'
 import type { Quadrant } from '@/verdictEngine'
 import { useEngineToggles } from '@/hooks/useEngineToggles'
+import type { StatusMap } from '@/hooks/useEngines'
+import { useQuota } from '@/hooks/useQuota'
 import { useMispUpload } from '@/hooks/useMispUpload'
 import { mispEventUrl } from '@/lib/mispEvent'
 import { cn } from '@/lib/utils'
@@ -34,7 +36,7 @@ interface LookupAnswer {
 interface Row {
   indicator: string
   type: ArtifactType
-  status: 'pending' | 'running' | 'done' | 'error' | 'cancelled'
+  status: 'pending' | 'running' | 'done' | 'error' | 'cancelled' | 'noTokens'
   answer?: LookupAnswer
   error?: string
 }
@@ -43,6 +45,7 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
   const { t, tn } = useI18n()
   const { disabled } = useEngineToggles()
   const canUpload = useMispUpload()
+  const { quota, refresh: refreshQuota } = useQuota()
   const [text, setText] = useState('')
   const [fileError, setFileError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -93,11 +96,15 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
     ctrlRef.current = ctrl
     const update = (i: number, patch: Partial<Row>) =>
       setRows(prev => prev && prev.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-    const exclude = [...disabled]
+    // The browser remembers switched-off sources even after an admin deletes them, and
+    // POST /lookup refuses unknown ids: send only those that exist right now.
+    const status = await apiJson<StatusMap>('/engines/status').catch(() => null)
+    const exclude = [...disabled].filter(id => !status || id in status)
 
     let next = 0
+    let noTokens = false   // the first refusal stops the queue
     const worker = async () => {
-      while (!ctrl.signal.aborted && next < queue.length) {
+      while (!ctrl.signal.aborted && !noTokens && next < queue.length) {
         const i = next++
         update(i, { status: 'running' })
         try {
@@ -107,13 +114,21 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
           if (!ctrl.signal.aborted) update(i, { status: 'done', answer })
         } catch (err) {
           if (ctrl.signal.aborted) break
+          if (err instanceof ApiError && err.code === 'NoTokensLeft') {
+            noTokens = true
+            update(i, { status: 'noTokens' })
+            break
+          }
           update(i, { status: 'error', error: err instanceof ApiError ? err.message : t('common.backendDown') })
+        } finally {
+          refreshQuota()
         }
       }
     }
     await Promise.all(Array.from({ length: CONCURRENCY }, worker))
-    if (ctrl.signal.aborted) {
-      setRows(prev => prev && prev.map(r => (r.status === 'pending' || r.status === 'running' ? { ...r, status: 'cancelled' } : r)))
+    if (ctrl.signal.aborted || noTokens) {
+      const status = ctrl.signal.aborted ? 'cancelled' : 'noTokens'
+      setRows(prev => prev && prev.map(r => (r.status === 'pending' || r.status === 'running' ? { ...r, status } : r)))
     }
     setRunning(false)
   }
@@ -217,6 +232,9 @@ export default function BulkLookupModal({ open, onClose }: { open: boolean; onCl
             )}
 
             <p className="text-[0.7rem] text-muted-foreground">{t('bulk.quota')}</p>
+            {quota && toRun.length > 0 && (toRun.length > quota.available
+              ? <p className="text-xs text-amber-600 dark:text-amber-400">{t('bulk.notEnough', { available: quota.available, n: toRun.length })}</p>
+              : <p className="text-xs text-muted-foreground">{tn('bulk.cost', toRun.length, { available: quota.available })}</p>)}
             <Button onClick={start} disabled={toRun.length === 0} className="w-full gap-2">
               <Play className="h-4 w-4" />{tn('bulk.analyze', toRun.length)}
             </Button>
@@ -288,6 +306,7 @@ function ResultRow({ row }: { row: Row }) {
   if (row.status === 'pending') verdict = <span className="text-muted-foreground">{t('bulk.pending')}</span>
   else if (row.status === 'running') verdict = <span className="inline-flex items-center gap-1 text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />{t('bulk.running')}</span>
   else if (row.status === 'cancelled') verdict = <span className="text-muted-foreground">{t('bulk.cancelled')}</span>
+  else if (row.status === 'noTokens') verdict = <span className="text-amber-600 dark:text-amber-400">{t('bulk.noTokens')}</span>
   else if (row.status === 'error') verdict = <span className="inline-flex items-center gap-1 text-red-400" title={row.error}><AlertCircle className="h-3 w-3" />{t('bulk.failed')}</span>
   else if (a && a.queried === 0) verdict = <span className="text-muted-foreground">{t('bulk.noSources')}</span>
   else if (a?.quadrant) verdict = (

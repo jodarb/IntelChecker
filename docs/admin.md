@@ -26,6 +26,7 @@ Readers don't see the home page search: they land on History. Every new History 
 
 **Users** page (header → **Users**, or `/users` — only visible to admins):
 
+- **Search** — the box above the list filters the users by name as you type, ignoring case and accents.
 - **Create user** — username, temporary password (≥ 8 characters) and role. The user must choose their own password on first sign-in.
 - **Role** — change it from the drop-down; it applies on the user's next request.
 - **Can share IOCs** — analysts only, on by default: whether that user can create events in a MISP. Without it they don't see the Share tab or the *Upload to MISP* buttons, and their API tokens can't upload either. It applies on the user's next request; History still shows them what was uploaded.
@@ -35,12 +36,28 @@ Readers don't see the home page search: they land on History. Every new History 
 - Safeguards: there is always at least one active admin, and you can't change your own role, disable or delete yourself.
 
 - **API tokens** (key-card button, with the number of active tokens) — create a token for scripts and integrations (name + expiry), list the user's tokens with their last use, and revoke them. The full token is shown **once**. A token acts as its user with the user's current role and stops working if the user is disabled or deleted; resetting the password doesn't revoke it. Usage: [api.md](api.md).
+- **Lookup tokens** (coin button, with the tokens the user has left; `∞` for admins) — that user's balance, settings of their own and extra tokens. See [Lookup tokens](#lookup-tokens).
 
 Any user can change their own password from **My account** (their name in the header); doing so signs out their other sessions.
 
 **Sessions** last `SESSION_TTL_HOURS` (default 12) and live in an HttpOnly, SameSite=Strict cookie. When serving over HTTPS set `SESSION_COOKIE_SECURE=true`. After 5 failed sign-ins in 15 minutes an account rejects further attempts until the window passes. Users, password hashes (scrypt) and sessions are stored in `backend/data/users.db`.
 
 **Locked out?** If no admin can sign in, stop the stack, delete `backend/data/users.db` (history, weights and connectors are untouched; users, sessions and API tokens are lost) and start it again: the first-admin bootstrap runs again.
+
+### Lookup tokens
+
+Lookup tokens limit how many lookups each analyst can run. They are not API tokens, which are credentials.
+
+- **What costs a token** — one lookup of any type, whatever the number of sources: from the results page (reloading it runs the lookup again, so it costs another one), `POST /lookup`, or a direct `POST /analyze/{engine}`. **Bulk** costs one per artifact. UI and API share the same account. Suggesting actors or companies while searching, changing the sector or country in a company report, History and Share are free.
+- **Who has them** — analysts. **Admins have no limit**, and readers don't run lookups.
+- **General settings** (Users page, **Lookup tokens** box) — how many tokens, how often they renew, whether unused ones are kept and for how long after their period ends, and how many are earned per event shared to a MISP. The initial values are 20 a day, not kept, and 1 per shared event.
+- **One user** (coin button in their row) — **Save for this user** gives them their own amount, period and carry-over, e.g. 100 every 72 hours; **Use the general settings** goes back. The tokens per shared event are the same for everyone.
+- **Extra tokens** (same place) — **Add** gives that user tokens at any time. These, and the ones earned by sharing, never expire.
+- **Order** — the ones kept from past periods are spent first, then those of the current period, then the extra ones.
+- **Renewal** — periods start at 00:00 UTC of the day the user got that period length: a daily quota renews at midnight UTC.
+- **Changes apply at once**, without giving or taking tokens for past periods. What was already spent in the current period still counts: a user who spent 15 of 20 and goes up to 100 has 85 left. Turning carry-over off drops the kept ones.
+
+A user without tokens sees when they renew instead of the results; nothing is queried or saved to History. API clients get a `429 NoTokensLeft`. The balances are stored in `backend/data/users.db`, and the changes in `config.log`.
 
 ### Connectors (API keys, MISP and OpenCTI)
 
@@ -75,8 +92,8 @@ The backend writes four logs to **`backend/data/logs/`** (inside the data volume
 | File | Contents |
 |---|---|
 | `app.log` | General log: startup, warnings, errors and tracebacks (`LOG_LEVEL`, default `INFO`). Also printed by `docker compose logs backend`. |
-| `auth.log` | Security audit trail, one `event key=value` line per event with the client IP: `login.success`, `login.failure` (with the real `reason`: `unknown_user`, `bad_password`, `disabled` — the user only sees "Invalid username or password"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (unknown, expired or revoked API token), `access.denied` (the role lacks the permission), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal`, `misp.event.create` / `misp.event.publish` (who, instance, event id and number of artifacts) and `user.bootstrap`. Passwords and tokens are never written (only a token's public prefix). |
-| `config.log` | Admin configuration changes, same format as `auth.log` (who, IP): `connector.key.set` / `connector.key.delete` (variable name only), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI and Share destinations: name, URL, each changed field as `old->new`; a new key only as `key=changed`), `weights.update` and `weights.reset` (each changed value, e.g. `engines.virustotal.risk=8->3 thresholds.risk=5->6`). Key values are never written. |
+| `auth.log` | Security audit trail, one `event key=value` line per event with the client IP: `login.success`, `login.failure` (with the real `reason`: `unknown_user`, `bad_password`, `disabled` — the user only sees "Invalid username or password"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (unknown, expired or revoked API token), `access.denied` (the role lacks the permission), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal`, `misp.event.create` / `misp.event.publish` (who, instance, event id, number of artifacts and lookup tokens earned) and `user.bootstrap`. Passwords and tokens are never written (only a token's public prefix). |
+| `config.log` | Admin configuration changes, same format as `auth.log` (who, IP): `connector.key.set` / `connector.key.delete` (variable name only), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI and Share destinations: name, URL, each changed field as `old->new`; a new key only as `key=changed`), `weights.update` and `weights.reset` (each changed value, e.g. `engines.virustotal.risk=8->3 thresholds.risk=5->6`), and the lookup tokens: `quota.policy.update`, `quota.user.update` and `quota.user.grant`. Key values are never written. |
 | `access.log` | One line per request in Apache's *Combined Log Format* — client, user, time, request line, status, bytes, referer, user agent — plus the response time in microseconds (Apache `%D`). Paths are the backend's, without the `/api` prefix. Query strings are kept (e.g. `/history?indicator=…`); lookup indicators travel in the request body and are not logged. |
 
 The client address is the `X-Real-IP` header set by the nginx proxy. Requests sent straight to the backend port (`BACKEND_PORT`) can set that header themselves, so don't expose that port beyond the host if the IP in the logs must be trusted. Other settings in `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (also print access lines on stdout).
@@ -363,7 +380,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | MalwareBazaar | no sample | — | sample on file |
 | AbuseIPDB | 0 reports | 1–9 reports | ≥10 reports or whitelisted |
 | ThreatFox | no match | — | ≥1 IOC |
-| URLhaus | no match | 1 related URL | ≥2 URLs, or the URL with payloads |
+| URLhaus | no match | 1 related URL, or the URL without payloads | ≥2 URLs, or the URL with payloads |
 | ANY.RUN | no record | threat level 0 | threat level ≥1 |
 | Shodan | not found / ASN with 0 hosts | 1–2 ports, no vulns or tags | ≥3 ports, vulns or tags; ASN with hosts |
 | Hybrid Analysis | no results | only "no verdict" | any verdict |

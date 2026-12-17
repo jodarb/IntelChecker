@@ -9,10 +9,12 @@ import { useVerdictWeights } from '@/hooks/useVerdictWeights'
 import { useEngineToggles } from '@/hooks/useEngineToggles'
 import { useEngines } from '@/hooks/useEngines'
 import { BACKEND_DOWN } from '@/i18n/errors'
-import { apiFetch } from '@/lib/api'
+import { useQuota } from '@/hooks/useQuota'
+import { ApiError, apiFetch, apiJson } from '@/lib/api'
 
-// A live lookup, shared by the artifact results page and the company report: one
-// POST /analyze/{engine} per source in parallel, the verdict, the card order and
+// A live lookup, shared by the artifact results page and the company report: POST
+// /lookup/start, which spends the user's lookup token, one POST /analyze/{engine} per
+// source in parallel, the verdict, the card order and
 // the history entry once every source has answered.
 
 const BACKEND = '/api'
@@ -26,12 +28,17 @@ const loadingMap = (engines: EngineConfig[]): ResultMap =>
 // type + engine set), so when the analyst moves to another indicator mid-lookup the
 // old requests are aborted and any late answer is discarded instead of overwriting
 // the new cards.
-function useAllEngineQueries(engines: EngineConfig[], indicator: string, type: string, ready: boolean): ResultMap {
+function useAllEngineQueries(engines: EngineConfig[], indicator: string, type: string, ready: boolean): { results: ResultMap; noTokens: boolean } {
   const runKey = `${indicator}|${type}|${engines.map(e => e.id).join(',')}`
   const [stored, setStored] = useState<{ key: string; results: ResultMap }>({ key: '', results: {} })
+  const { refresh } = useQuota()
+  const lookupKey = `${indicator}|${type}`
+  // Kept so that a second run of the effect for the same indicator doesn't spend another token.
+  const startedRef = useRef<{ key: string; id: Promise<string> } | null>(null)
+  const [refused, setRefused] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!indicator || !ready) return
+    if (!indicator || !ready || engines.length === 0) return
     const ctrl = new AbortController()
     const put = (id: string, r: QueryResult) =>
       setStored(prev => ({
@@ -39,11 +46,18 @@ function useAllEngineQueries(engines: EngineConfig[], indicator: string, type: s
         results: { ...(prev.key === runKey ? prev.results : {}), [id]: r },
       }))
 
-    engines.forEach(engine => {
+    if (startedRef.current?.key !== lookupKey) {
+      startedRef.current = {
+        key: lookupKey,
+        id: apiJson<{ lookup_id: string }>('/lookup/start', 'POST', { indicator, type }).then(r => r.lookup_id),
+      }
+    }
+    const started = startedRef.current
+    const query = (lookupId: string) => engines.forEach(engine => {
       apiFetch(`${BACKEND}/analyze/${engine.id}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ indicator, type }),
+        body: JSON.stringify({ indicator, type, lookup_id: lookupId }),
         signal: ctrl.signal,
       })
         .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json() })
@@ -53,14 +67,28 @@ function useAllEngineQueries(engines: EngineConfig[], indicator: string, type: s
           put(engine.id, { loading: false, data: null, error: BACKEND_DOWN })
         })
     })
+    started.id
+      .then(id => {
+        if (ctrl.signal.aborted) return
+        setRefused(null)
+        query(id)
+      })
+      .catch(err => {
+        if (startedRef.current === started) startedRef.current = null   // nothing was spent
+        if (ctrl.signal.aborted) return
+        if (err instanceof ApiError && err.code === 'NoTokensLeft') setRefused(lookupKey)
+        else engines.forEach(e => put(e.id, { loading: false, data: null, error: BACKEND_DOWN }))
+      })
+      .finally(refresh)
     return () => ctrl.abort()
-  }, [indicator, type, ready, engines, runKey])
+  }, [indicator, type, ready, engines, runKey, lookupKey, refresh])
 
   // Engines that haven't answered for *this* lookup yet show as loading.
-  return useMemo(
+  const results = useMemo(
     () => ({ ...loadingMap(engines), ...(stored.key === runKey ? stored.results : {}) }),
     [engines, stored, runKey],
   )
+  return { results, noTokens: refused === lookupKey }
 }
 
 // Once every active engine has settled, log the query to the history — once per
@@ -121,6 +149,8 @@ export interface Lookup {
   unconfigured: number
   /** The history entry, once every source answered and it was saved */
   historyId: number | null
+  /** Refused: the user has no lookup tokens left, so no source was queried */
+  noTokens: boolean
 }
 
 export function useLookup(indicator: string, type: IndicatorType, engineFilter?: (e: EngineConfig) => boolean): Lookup {
@@ -135,7 +165,7 @@ export function useLookup(indicator: string, type: IndicatorType, engineFilter?:
     () => engines.filter(e => !disabled.has(e.id) && status?.[e.id]?.connected !== false),
     [engines, disabled, status],
   )
-  const results = useAllEngineQueries(activeEngines, indicator, type, !enginesLoading)
+  const { results, noTokens } = useAllEngineQueries(activeEngines, indicator, type, !enginesLoading)
   const config = useVerdictWeights()
 
   const verdict = useMemo(
@@ -166,7 +196,7 @@ export function useLookup(indicator: string, type: IndicatorType, engineFilter?:
   const historyId = useSaveToHistory(indicator, type, config, activeEngines, results, verdict)
 
   return {
-    engines, activeEngines, sortedEngines, results, verdict, config, disabled, historyId,
+    engines, activeEngines, sortedEngines, results, verdict, config, disabled, historyId, noTokens,
     unconfigured: engines.filter(e => status?.[e.id]?.connected === false).length,
   }
 }

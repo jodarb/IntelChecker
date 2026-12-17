@@ -33,6 +33,8 @@ Tip: create a dedicated **Analyst** user per integration (e.g. `svc-soar`) and g
 
 Browsers can also use the session cookie from `POST /auth/login`, which is what the UI does; tokens are the way for anything non-interactive.
 
+**Lookup tokens.** Not to be confused with the API token: each lookup costs its user one *lookup token*, from the same account as the UI. `GET /quota` returns the balance. Without any left, the answer is `429 NoTokensLeft`, with `renews_at` in `detail` and a `Retry-After` header. Admins have no limit. A dedicated integration user usually needs an amount of its own: see [admin.md](admin.md#lookup-tokens).
+
 ---
 
 ## 2. `POST /lookup` — full lookup with verdict
@@ -50,7 +52,7 @@ Request body:
 | `save` | bool | `true` | Store in History. `false` = just answer. |
 | `include_raw` | bool | `false` | Add each source's raw response (`sources.<id>.data`). Can be large. |
 
-Sources without their API key are never queried (same as the UI). The call returns when the slowest source answers or times out (~15–20 s at most).
+Sources without their API key are never queried (same as the UI). The call returns when the slowest source answers or times out (usually under 30 s; set a client timeout of about 60 s).
 
 ```bash
 TOKEN=ick_...
@@ -99,8 +101,10 @@ Response:
 | `GET /company/landscape?sector=&country=&presence=` | analyst | The most likely threat actors for a sector and / or country, as the company report's *Threat landscape* computes them (at least one of `sector` / `country`). `sector` is one of the 12 ransomware.live categories (`Healthcare`, `Financial Services`, `Technology`, `Transportation`, `Energy & Utilities`, `Government & Defense`, `Education`, `Retail & E-Commerce`, `Hospitality`, `Agriculture and Food Production`, `Manufacturing`, `Professional Services`); `country` and `presence` (comma-separated, other countries where the company has entities, up to 8 used) are ISO 3166 alpha-2 codes. Returns `ransomware` (groups ranked by victims in the sector / country over the last `window_days`, each with `tier` `high`/`medium`/`low`, `score` and the counts behind it), `apt` (MISP galaxy, MITRE ATT&CK and OpenCTI actors targeting the sector / countries, with their `evidence`), `ransomware_total`, `apt_total`, `consulted` and per-source `errors`. Not saved to history. |
 | `GET /cve/kev?ids=` | reader | Which of the comma-separated CVE ids are in today's CISA KEV catalog (one download for the whole list): name, vendor, product, `date_added`, `due_date`, known ransomware use. Used by the threat actor's CVE table, live and in history. |
 | `GET /actor/resolve?q=` | analyst | Threat actor candidates for a name or alias, approximate (`Gentleman` → The Gentlemen): MITRE ATT&CK and ransomware.live groups matched a letter or two off, plus Malpedia and Recorded Future search, merged by shared names. Each: `name` (the one to look it up by — the name most sources list), `aliases`, `sources`, `description`, `mitre_id`, `ransomware`, `victims`, `categories`, `minor` (RF-only individuals / forum handles) |
-| `GET /engines/status` | any | Every source: `connected` (has its key), supported `types`, label and `kind` (`misp` / `opencti`) for MISP and OpenCTI instances. |
-| `POST /analyze/{engine}` `{indicator, type}` | analyst | One source's raw response, no verdict, not saved. |
+| `GET /engines/status` | any | Every source: `connected` (has its key), supported types (`supports`), label and `kind` (`misp` / `opencti`) for MISP and OpenCTI instances. |
+| `GET /quota` | any | The caller's lookup tokens: `available` (= `current` of this period + `carried` + `extra`), `amount`, `period_hours`, `carry_hours`, `custom`, `share_reward`, `renews_at`, `carried_expire_at`. `null` for admins (no limit) and readers. |
+| `POST /lookup/start` `{indicator, type}` | analyst | Spends one lookup token and returns a `lookup_id`, valid for 15 minutes to query any source about that indicator with `/analyze`. |
+| `POST /analyze/{engine}` `{indicator, type, lookup_id?}` | analyst | One source's raw response, no verdict, not saved. Costs one lookup token per call unless it carries the `lookup_id` of `POST /lookup/start`; `409 LookupExpired` if that id has expired or is for another indicator. |
 | `GET /history[?indicator=…]` | reader | Latest 200 lookups (all of them for one indicator): scores, quadrant, `username`, `via` (`ui` / `api`). |
 | `GET /history?q=text` | reader | Latest 200 lookups whose indicator contains the text. |
 | `GET /history?ids=1,2,3` | reader | Those entries, same fields. |
@@ -109,11 +113,14 @@ Response:
 | `GET /misp/targets` | analyst¹ | Share destinations (`share_<N>`, the `instance` of the calls below), with the `distribution` of their events, the default `threat_level`, the `fixed_tags` every event gets, the optional `tags` to choose from, `ids_required` and `allow_publish`. |
 | `POST /misp/check` `{instance, values}` | analyst¹ | Every event of the destination that holds each value, whoever created it: `{value: [{event_id, info, url}]}`, newest first. The values are sent to that MISP. |
 | `POST /misp/uploaded` `{instance, values}` | analyst¹ | Which values were already uploaded to the destination from IntelChecker: `{value: [{id, event_id, info, url, timestamp, username}]}` (`id` = the upload's), newest first. MISP isn't asked, so other events it holds are not reported. |
-| `POST /misp/events` | analyst¹ | Creates an event, always unpublished: `{instance, uuid, info, date, threat_level (1–4), analysis (0–2), tags, attributes: [{type, value, category, to_ids, comment, history_id}]}`. You choose the `uuid`: resending the same one after a timeout never duplicates the event. `tags` must be among the destination's; its `fixed_tags` are added whether you send them or not. The distribution is the destination's: leave it out (a different `distribution` is a 422). With `ids_required`, every attribute goes with `to_ids` (except `AS` and `vulnerability`), whatever you send. Types: `ip-dst`, `ip-src`, `domain`, `hostname`, `url`, `md5`, `sha1`, `sha256`, `sha512`, `AS`, `vulnerability`. Returns the upload (`id`, `event_id`, `event_url`…) plus `rejected` attributes and `missing_tags`. |
+| `POST /misp/events` | analyst¹ | Creates an event, always unpublished: `{instance, uuid, info, date, threat_level (1–4), analysis (0–2), tags, attributes: [{type, value, category, to_ids, comment, history_id}]}`. You choose the `uuid`: resending the same one after a timeout never duplicates the event. `tags` must be among the destination's; its `fixed_tags` are added whether you send them or not. The distribution is the destination's: leave it out (a different `distribution` is a 422). With `ids_required`, every attribute goes with `to_ids` (except `AS` and `vulnerability`), whatever you send. Types: `ip-dst`, `ip-src`, `domain`, `hostname`, `url`, `md5`, `sha1`, `sha256`, `sha512`, `AS`, `vulnerability`. Returns the upload (`id`, `event_id`, `event_url`…) plus `rejected` attributes, `missing_tags` and `tokens_earned` (lookup tokens, only the first time the event is created). |
 | `POST /misp/events/{id}/publish` | analyst¹ | Publishes an uploaded event (`id` = the upload's), if the destination allows it. |
 | `GET /misp/events[?indicator=…]` | reader | Latest events uploaded from here, or those holding an indicator. |
 | `GET /weights` | any | Current weights and thresholds. |
 | `GET /auth/me` | any | The user behind the token/session and their permissions. |
+| `GET` / `PUT /quota/policy` `{amount, period_hours, carry_hours, share_reward}` | admin | General lookup token settings; `carry_hours` 0 = unused tokens aren't kept. |
+| `PUT /users/{id}/quota` `{amount, period_hours, carry_hours}` · `DELETE /users/{id}/quota` | admin | Settings of one analyst / back to the general ones. Returns their balance. |
+| `POST /users/{id}/quota/grant` `{amount}` | admin | Adds extra lookup tokens, which don't expire. Returns the balance. |
 | `GET /connectors` | admin | API keys (status, source `ui`/`env`, last 4 chars — never the key), MISP and OpenCTI instances, files in `backend/certs/`. |
 | `PUT` / `DELETE /connectors/keys/{ENV_NAME}` `{value}` | admin | Save / remove a source's key (e.g. `VIRUSTOTAL_API_KEY`). |
 | `GET /connectors/keys/{ENV_NAME}/reveal` · `GET /connectors/misp/{id}/reveal` · `GET /connectors/opencti/{id}/reveal` | admin, browser session | The full key in force `{value, source}`. Rejected with an API token (`403 SessionRequired`); `Cache-Control: no-store`; logged. |
@@ -127,7 +134,7 @@ Response:
 
 ¹ Only analysts with **Can share IOCs** (Users page); 403 `Forbidden` otherwise.
 
-Errors are JSON: `{"detail": {"code": "…", "message": "…"}}` — `401 InvalidToken`/`NotAuthenticated`, `403 Forbidden` (role), `422 InvalidType`/`UnknownEngine`/`InvalidIndicator`.
+Errors are JSON: `{"detail": {"code": "…", "message": "…"}}` — `401 InvalidToken`/`NotAuthenticated`, `403 Forbidden` (role), `429 NoTokensLeft`, `422 InvalidType`/`UnknownEngine`/`InvalidIndicator`.
 
 ---
 

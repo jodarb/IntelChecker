@@ -20,14 +20,15 @@ import companyReport from './companyReport'
 import logs from './logs'
 import bulk from './bulk'
 import mispEvent from './mispEvent'
+import quota from './quota'
 
 export const messages = {
   en: {
     ...common.en, ...layout.en, ...home.en, ...results.en, ...summary.en,
-    ...verdict.en, ...history.en, ...admin.en, ...cards.en, ...auth.en, ...connectors.en, ...connectorHelp.en, ...company.en, ...actor.en, ...activity.en, ...actorReport.en, ...companyReport.en, ...logs.en, ...bulk.en, ...mispEvent.en
+    ...verdict.en, ...history.en, ...admin.en, ...cards.en, ...auth.en, ...connectors.en, ...connectorHelp.en, ...company.en, ...actor.en, ...activity.en, ...actorReport.en, ...companyReport.en, ...logs.en, ...bulk.en, ...mispEvent.en, ...quota.en
   },
   es: {
     ...common.es, ...layout.es, ...home.es, ...results.es, ...summary.es,
-    ...verdict.es, ...history.es, ...admin.es, ...cards.es, ...auth.es, ...connectors.es, ...connectorHelp.es, ...company.es, ...actor.es, ...activity.es, ...actorReport.es, ...companyReport.es, ...logs.es, ...bulk.es, ...mispEvent.es
+    ...verdict.es, ...history.es, ...admin.es, ...cards.es, ...auth.es, ...connectors.es, ...connectorHelp.es, ...company.es, ...actor.es, ...activity.es, ...actorReport.es, ...companyReport.es, ...logs.es, ...bulk.es, ...mispEvent.es, ...quota.es
   },
 }

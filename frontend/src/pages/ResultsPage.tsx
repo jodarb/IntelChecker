@@ -10,6 +10,7 @@ import { companyReportUrl } from '@/lib/company'
 import { useI18n } from '@/i18n/useI18n'
 import { MispUploadButton, MispUploadedNote } from '@/components/MispUpload'
 import BackButton from '@/components/BackButton'
+import { NoTokensNotice } from '@/components/QuotaInfo'
 
 /** Artifact results (IP, domain, URL, hash, ASN, actor, CVE). Companies have their own report. */
 export default function ResultsPage() {
@@ -24,7 +25,7 @@ export default function ResultsPage() {
 
 function ArtifactResults({ indicator, type }: { indicator: string; type: IndicatorType }) {
   const { t } = useI18n()
-  const { activeEngines, sortedEngines, results, verdict, config, disabled, unconfigured, historyId } = useLookup(indicator, type)
+  const { activeEngines, sortedEngines, results, verdict, config, disabled, unconfigured, historyId, noTokens } = useLookup(indicator, type)
 
   const isActor = type === 'threat-actor'
   return (
@@ -49,7 +50,7 @@ function ArtifactResults({ indicator, type }: { indicator: string; type: Indicat
 
         <MispUploadedNote type={type} indicator={indicator} />
 
-        {isActor ? (
+        {noTokens ? <NoTokensNotice /> : isActor ? (
           <ActorReport indicator={indicator} engines={activeEngines} results={results} verdict={verdict}
             thresholds={config?.thresholds ?? null}>
             {sortedEngines.map(engine => (

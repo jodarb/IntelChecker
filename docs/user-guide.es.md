@@ -12,6 +12,8 @@ Inicia sesión con la cuenta que te ha dado tu admin (la primera vez se te pedir
 
 Tres pestañas bajo la cabecera cambian entre las herramientas de búsqueda: **Artefactos** (indicadores), **Actores** (actores de amenaza) y **Empresas**. Todas las fuentes que admiten el tipo se consultan **en paralelo**, y cada tarjeta aparece en cuanto responde su fuente.
 
+**Tokens de consulta.** Cada consulta de un analista gasta un token, y una consulta masiva uno por artefacto; las consultas por API salen de la misma cuenta. La cabecera muestra cuántos te quedan y **Mi cuenta**, cuándo se renuevan. Recargar una página de resultados, o volver a ella, lanza la consulta otra vez y gasta otro token: usa el **Historial** para releer gratis una consulta pasada. Cada evento que compartas en una MISP puede darte tokens. Los admins no tienen límite. Detalles: [admin.es.md](admin.es.md#tokens-de-consulta).
+
 ### Artefactos
 
 Escribe un indicador en la página de inicio, elige su tipo (IP, Dominio, URL, Hash de fichero, ASN, Vulnerabilidad (CVE)) y pulsa **Analizar**.
@@ -133,7 +135,7 @@ Umbrales por defecto: knowledge ≥ 4, risk ≥ 5 (ambos editables en Admin). La
 
 ### Vista de matriz y desglose
 
-- **Ver matriz** representa Knowledge (X) × Risk (Y) y reproduce el veredicto fuente a fuente desde (0, 0), en el mismo orden que las tarjetas. Pasa el ratón por un paso para resaltarlo.
+- **Ver matriz** representa Knowledge (X) × Risk (Y) y reproduce el veredicto fuente a fuente desde (0, 0), por peso Risk y después por peso Knowledge. Pasa el ratón por un paso para resaltarlo.
 - **¿Cómo se calcula?** muestra la contribución de cada fuente (peso, profundidad, subpuntuación) y las fórmulas con los números de la consulta.
 
 ### Tarjetas por fuente
@@ -158,11 +160,11 @@ La tarjeta de **Frecuencia de búsqueda** cuenta cuántas *otras* veces se consu
 |---|:-:|:-:|:-:|
 | ⬜ Gris — sin otra actividad | 0 | 0 | 0 |
 | 🟩 Verde — solo actividad antigua | — | — | 1–3 |
-| 🟨 Amarillo | 1 | 1–4 | 4–8 |
-| 🟧 Naranja | 2–4 | 5–7 | 9–15 |
+| 🟨 Amarillo | 1–2 | 1–4 | 4–8 |
+| 🟧 Naranja | 3–4 | 5–7 | 9–15 |
 | 🟥 Rojo | 5+ | 8+ | 16+ |
 
-**Ver todo** abre el Historial filtrado por ese indicador.
+Pulsa la tarjeta para abrir el Historial filtrado por ese indicador.
 
 ### Compartir artefactos (MISP)
 

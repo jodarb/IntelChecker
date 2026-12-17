@@ -3,6 +3,7 @@ import { Search, History, SlidersHorizontal, BookOpen, LogOut, UserRound, Triang
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import HeaderControls from '@/components/HeaderControls'
+import { QuotaChip } from '@/components/QuotaInfo'
 import { useAuth } from '@/auth/context'
 import { companyLogo } from '@/lib/companyLogo'
 import { rich } from '@/i18n/rich'
@@ -149,6 +150,7 @@ export default function Layout({ children, tab }: LayoutProps) {
                   </span>
                 </Link>
               </Button>
+              <QuotaChip />
               <Button variant="ghost" size="icon" onClick={() => logout()} aria-label={t('auth.signOut')} title={t('auth.signOut')}>
                 <LogOut className="h-4 w-4" />
               </Button>
@@ -177,6 +179,7 @@ export default function Layout({ children, tab }: LayoutProps) {
                     <span className="truncate">{user.username}</span>
                     <span className="text-[0.65rem] text-muted-foreground uppercase tracking-wide">{t(`role.${user.role}`)}</span>
                   </Link>
+                  <QuotaChip />
                   <Button variant="ghost" size="icon" onClick={() => logout()} aria-label={t('auth.signOut')} title={t('auth.signOut')}>
                     <LogOut className="h-4 w-4" />
                   </Button>

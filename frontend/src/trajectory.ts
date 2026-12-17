@@ -21,8 +21,8 @@ export interface TrajectoryStep {
  * (unrounded). Built only from the verdict's
  * contributions, so it works the same for live results and archived history.
  *
- * Engines are added in the same order as the result cards: risk weight first,
- * then knowledge weight (stable for ties).
+ * Engines are added by risk weight, then knowledge weight (stable for ties); the
+ * result cards are ordered by result instead (resultOrder.ts).
  */
 export function computeTrajectory(contributions: VerdictContributions): TrajectoryStep[] {
   const byId = new Map<string, {

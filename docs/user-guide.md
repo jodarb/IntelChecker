@@ -12,6 +12,8 @@ Sign in with the account your admin gave you (the first time you'll be asked to 
 
 Three tabs under the header switch between the search tools: **Artifacts** (indicators), **Actors** (threat actors) and **Companies**. Every source that supports the type is queried **in parallel**, and each card appears as soon as its own source answers.
 
+**Lookup tokens.** Each lookup an analyst runs costs one token, and a bulk lookup one per artifact; API lookups come out of the same account. The header shows how many you have left, and **My account** when they renew. Reloading a results page, or going back to it, runs the lookup again and costs another token: use **History** to reread a past lookup for free. Each event you share to a MISP can earn tokens. Admins have no limit. Details: [admin.md](admin.md#lookup-tokens).
+
 ### Artifacts
 
 Type an indicator on the home page, pick its type (IP, Domain, URL, File Hash, ASN, Vulnerability (CVE)) and press **Analyze**.
@@ -133,7 +135,7 @@ Default thresholds: knowledge ≥ 4, risk ≥ 5 (both editable in Admin). The pe
 
 ### Matrix view and breakdown
 
-- **View matrix** plots Knowledge (X) × Risk (Y) and replays the verdict source by source from (0, 0), in the same order as the cards. Hover a step to highlight it.
+- **View matrix** plots Knowledge (X) × Risk (Y) and replays the verdict source by source from (0, 0), by risk weight, then knowledge weight. Hover a step to highlight it.
 - **How is this calculated?** shows every source's contribution (weight, depth, subscore) and the formulas filled in with the lookup's numbers.
 
 ### Per-source cards
@@ -158,11 +160,11 @@ The **Search Frequency** card counts how many *other* times the same indicator w
 |---|:-:|:-:|:-:|
 | ⬜ Grey — no other activity | 0 | 0 | 0 |
 | 🟩 Green — stale only | — | — | 1–3 |
-| 🟨 Yellow | 1 | 1–4 | 4–8 |
-| 🟧 Orange | 2–4 | 5–7 | 9–15 |
+| 🟨 Yellow | 1–2 | 1–4 | 4–8 |
+| 🟧 Orange | 3–4 | 5–7 | 9–15 |
 | 🟥 Red | 5+ | 8+ | 16+ |
 
-**View all** opens History filtered to that indicator.
+Click the card to open History filtered to that indicator.
 
 ### Sharing artifacts (MISP)
 

@@ -84,7 +84,7 @@ For CVEs the quadrants are worded as exploitation risk. Companies are not scored
 | 🎭 **Threat actors** | Its own search tab, tolerant of misspellings (`Gentleman` → *The Gentlemen*). One profile merged from every actor source: aliases, activity (active / recent / dormant), targeted sectors and countries, and exportable tables of TTPs, arsenal, CVEs, IOCs, reports and victims, every value with its source |
 | 🏭 **Companies** | Its own search tab and report: sector, countries and subsidiaries from Wikidata, GLEIF and national company registers; ransomware leak-site claims, infostealer infections, public breaches and incident news; and the threat actors most likely to target it |
 | 🔌 **API** | `POST /lookup` with per-user tokens: every source plus the same verdict in one call, logged in History, ready for SOAR / scripts |
-| 🔐 **Access control** | Sign-in required; Admin · Analyst · Reader roles; server-side sessions; keys managed and tested from the **Connectors** page |
+| 🔐 **Access control** | Sign-in required; Admin · Analyst · Reader roles; server-side sessions; lookup tokens per analyst, with their own amount and renewal; keys managed and tested from the **Connectors** page |
 | 🕓 **History** | Every lookup is stored with a frozen snapshot of every source's answer; recurring indicators are flagged |
 | 🌐 **EN / ES** | Full interface and in-app docs in English and Spanish |
 

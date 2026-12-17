@@ -1,14 +1,16 @@
 // In-app documentation (pages/DocsPage.tsx). Strings use the inline markup from
 // i18n/rich.tsx: **bold**, `code`, *italic*, [label](/route or #anchor).
-// `{tk}` / `{tr}` are replaced with the live knowledge / risk thresholds.
-// Mirrors docs/user-guide.md and docs/admin.md — keep in sync.
+// `{tk}` / `{tr}` are replaced with the live knowledge / risk thresholds, `{api}` with
+// the API's base URL.
+// Mirrors docs/user-guide.md, docs/admin.md and docs/api.md — keep in sync.
 export const docsEn = {
   title: 'Documentation',
-  intro: 'How IntelChecker queries sources, how it turns their answers into a Knowledge Score, a Risk Score and a quadrant, and how admins tune it. Tables marked **live** show this deployment\'s current values.',
+  intro: 'How IntelChecker queries sources, how it turns their answers into a Knowledge Score, a Risk Score and a quadrant, how admins tune it, and how to use it from scripts through the API. Tables marked **live** show this deployment\'s current values.',
   live: 'live',
   toc: {
     analysts: 'For analysts',
     admins: 'For admins',
+    api: 'API',
     lookup: 'Running a lookup',
     results: 'Reading the results',
     outcomes: 'Source outcomes',
@@ -24,6 +26,11 @@ export const docsEn = {
     subscores: 'Risk subscore rules',
     depth: 'Depth of record rules',
     config: 'Configuration',
+    apiStart: 'Getting started',
+    apiLookup: 'Lookup with verdict',
+    apiResponse: 'The response',
+    apiEndpoints: 'Other endpoints',
+    apiErrors: 'Errors',
   },
   partAnalysts: {
     title: 'For analysts',
@@ -32,6 +39,10 @@ export const docsEn = {
   partAdmins: {
     title: 'For admins',
     intro: 'How to tune the verdict, what every value does, and where configuration lives.',
+  },
+  partApi: {
+    title: 'API',
+    intro: 'Run lookups from scripts and integrations, with the same sources and verdict.',
   },
 
   lookup: {
@@ -55,6 +66,7 @@ export const docsEn = {
       'Lookups are always live — nothing is cached. Every completed lookup is saved to [History](/history) together with the user who ran it.',
       '**Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically, and defanged values (`hxxp://`, `example[.]com`) are accepted. Lines that aren\'t recognised, duplicates and `#` comments are skipped. Up to 200 per batch are analyzed, three at a time, with the enabled sources. Each artifact\'s Risk, Knowledge and quadrant appear as it finishes, linked to its History entry and exportable to CSV. Mind the sources\' quotas.',
       'The [Share](/share) tab creates one event in a MISP with the name, tags and artifacts you choose: lookups ticked from History, ones typed by hand, or those sent with **Upload to MISP** from the results page, History or a finished **Bulk** batch. You review the type, category, IDS flag and comment of each one first. The event is always created unpublished; **Publish** appears afterwards only if an admin allowed it. Your own uploads never count in the verdict.',
+      'Each lookup an analyst runs costs one **lookup token**, from the UI or the API; a **Bulk** lookup costs one per artifact. The header shows how many are left and [My account](/account) when they renew. Reloading a results page runs the lookup again and costs another one; rereading it in [History](/history) is free. Sharing an event to a MISP can earn tokens. Admins have no limit.',
       'Running lookups needs the **Analyst** or **Admin** role. **Readers** can only browse History; they don\'t see the home page search. An admin can also stop an analyst from using **Share** ([Users](/users)).',
       'The **EN / ES** selector in the header switches the interface language; the choice is remembered on this browser.',
     ],
@@ -162,7 +174,7 @@ export const docsEn = {
   matrix: {
     title: 'Matrix view & “How is this calculated?”',
     list: [
-      '**View matrix** plots Knowledge (X) × Risk (Y) with the quadrant regions and threshold lines, and replays the verdict source by source from (0, 0) in the same order as the result cards. Knowledge only climbs; risk is the running weighted average and can go up or down. Hover a step to highlight it.',
+      '**View matrix** plots Knowledge (X) × Risk (Y) with the quadrant regions and threshold lines, and replays the verdict source by source from (0, 0) by risk weight, then knowledge weight (the result cards are ordered by result instead). Knowledge only climbs; risk is the running weighted average and can go up or down. Hover a step to highlight it.',
       '**How is this calculated?** shows the exact contribution of every source to both scores (weight, depth, subscore) and the formulas filled in with this lookup\'s numbers.',
       'Both are rebuilt from the saved contributions, so they work the same for archived History entries.',
     ],
@@ -174,7 +186,7 @@ export const docsEn = {
     p2: 'The **Search Frequency** card counts how many *other* times the same indicator was looked up (the current lookup never counts itself). Its colour is whichever window reads most severe:',
     head: ['Level', '24 h', '72 h', '30 d'],
     levels: ['Grey — no other activity', 'Green — stale only', 'Yellow', 'Orange', 'Red'],
-    p3: 'Any hit within 72 h is at least yellow. **View all** opens History filtered to that indicator.',
+    p3: 'Any hit within 72 h is at least yellow. Click the card to open History filtered to that indicator.',
   },
 
   privacy: {
@@ -202,7 +214,7 @@ export const docsEn = {
       ['Risk ≥', 'From this Risk Score up, it\'s “high risk” (now {tr}). Also the level a single source must reach to block “Known · Benign”.', 'Fewer alerts, fewer false positives.', 'Everything is high risk.'],
     ],
     list: [
-      '**Risk weight does nothing for context-only sources** (Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV): they never return a subscore. Their value is in Knowledge.',
+      '**Risk weight does nothing for context-only sources** (Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live): they never return a subscore. Their value is in Knowledge.',
       'Keep knowledge weights **low for sources that answer for almost anything** (IPinfo, RIPEstat) or only say yes/no (Tor exit list, Safe Browsing), so they can\'t inflate knowledge.',
       '**Watch out for one dominant risk weight**: it also amplifies that source\'s *low* subscores and dilutes strong signals from others.',
       'Thresholds only change the **label**, never the two numbers.',
@@ -213,12 +225,12 @@ export const docsEn = {
       ['Discard changes', 'Drops unsaved edits.'],
       ['Reset to defaults', 'After confirmation, deletes all admin changes and restores the built-in values. Cannot be undone.'],
     ],
-    note: 'Changes apply to **new lookups**; an open results page keeps the values it loaded (reload it). History entries keep the weights in force when they were run. The home page order also follows the new weights; on the results page, weights only break ties between sources with the same risk subscore. The Admin page has a second tab, **Logs**: the backend’s application, authentication, configuration and access logs, newest first, filtered by day, text, level, event or HTTP status, with auto-refresh and export. Only **Admin** users see the Admin page and the [Users](/users) and [Connectors](/connectors) pages next to it in the header. **Connectors** holds the API key of every source and the MISP and OpenCTI instances in one table per section, filterable by status (All / Configured / Not configured / Keyless), with **Test all** and two action columns per row (key and Test): set, replace or remove a key, add / edit / delete MISP and OpenCTI instances (name, URL, key or token, TLS verification, mTLS certificate from `backend/certs/`) and **Test** any connector — keyless sources included — with one real lookup of a harmless indicator: a progress bar while it runs, then the test artifact sent, the response time, the outcome and the source’s raw response under its row. Keys apply to the next lookup without a restart and are listed by their last four characters; the eye on **Current key** in the editor reveals the full key (admins only, logged). **Users** lists every account, creates users and changes their role (Admin · Analyst · Reader), resets passwords, disables or deletes accounts. Passwords set by an admin are temporary: the user must choose their own on next sign-in. There is always at least one active admin, and admins can\'t demote, disable or delete themselves.',
+    note: 'Changes apply to **new lookups**; an open results page keeps the values it loaded (reload it). History entries keep the weights in force when they were run. The home page order also follows the new weights; on the results page, weights only break ties between sources with the same risk subscore. The Admin page has a second tab, **Logs**: the backend’s application, authentication, configuration and access logs, newest first, filtered by day, text, level, event or HTTP status, with auto-refresh and export. Only **Admin** users see the Admin page and the [Users](/users) and [Connectors](/connectors) pages next to it in the header. **Connectors** holds the API key of every source and the MISP and OpenCTI instances in one table per section, filterable by status (All / Configured / Not configured / Keyless), with **Test all** and two action columns per row (key and Test): set, replace or remove a key, add / edit / delete MISP and OpenCTI instances (name, URL, key or token, TLS verification, mTLS certificate from `backend/certs/`) and **Test** any connector — keyless sources included — with one real lookup of a harmless indicator: a progress bar while it runs, then the test artifact sent, the response time, the outcome and the source’s raw response under its row. Keys apply to the next lookup without a restart and are listed by their last four characters; the eye on **Current key** in the editor reveals the full key (admins only, logged). **Users** lists every account (with a search by name), creates users and changes their role (Admin · Analyst · Reader), resets passwords, disables or deletes accounts, and sets the **lookup tokens**: the general amount, renewal and carry-over, those of one user, and extra tokens. Passwords set by an admin are temporary: the user must choose their own on next sign-in. There is always at least one active admin, and admins can\'t demote, disable or delete themselves.',
   },
 
   weights: {
     title: 'Current weights',
-    p1: '**Live** — this deployment\'s weights and the indicator types each source supports. Grey rows are sources that are not configured (no API key).',
+    p1: '**Live** — this deployment\'s weights and the indicator types each source supports. Grey rows are sources that are not configured (no API key). Sources used only for companies are not listed: companies are not scored.',
     notConfigured: '(not configured)',
     overrideTitle: 'Per-type knowledge override',
     sourceCol: 'Source',
@@ -276,7 +288,7 @@ export const docsEn = {
       ['MalwareBazaar', 'no sample', '—', 'sample on file'],
       ['AbuseIPDB', '0 reports', '1–9 reports', '≥10 reports or whitelisted'],
       ['ThreatFox', 'no match', '—', '≥1 IOC'],
-      ['URLhaus', 'no match', '1 related URL', '≥2 URLs, or the URL with payloads'],
+      ['URLhaus', 'no match', '1 related URL, or the URL without payloads', '≥2 URLs, or the URL with payloads'],
       ['ANY.RUN', 'no record', 'threat level 0', 'threat level ≥1'],
       ['Shodan', 'not found / ASN with 0 hosts', '1–2 ports, no vulns or tags', '≥3 ports, vulns or tags; ASN with hosts'],
       ['Hybrid Analysis', 'no results', 'only “no verdict”', 'any verdict'],
@@ -319,15 +331,101 @@ export const docsEn = {
       ['OpenCTI instances', '[Connectors](/connectors) page', 'Same as MISP (name, URL, API token, TLS, mTLS), with `OPENCTI_<N>_*` in `backend/.env` until the first OpenCTI change on Connectors. Use the token of a dedicated read-only OpenCTI user; OpenCTI 6.0 or newer. Each instance answers IP, domain, URL, hash, threat actor and CVE.'],
       ['Weights & thresholds', '`backend/data/weights.json`', 'Written by Admin; survives restarts and rebuilds (Docker volume). Values above 10 from older versions are clamped to 10 on load. Reset to defaults deletes it.'],
       ['History', '`backend/data/history.db`', 'SQLite, same volume. Created automatically on first run.'],
+      ['Lookup tokens', '[Users](/users) page', 'How many tokens analysts get, how often they renew, how long unused ones are kept and how many each shared event earns. A user can have their own settings, and extra tokens at any time. Stored in `backend/data/users.db`.'],
       ['Users & sessions', '`backend/data/users.db`', 'SQLite, same volume. Managed from the [Users](/users) page. Passwords are stored as scrypt hashes.'],
       ['Initial admin', '`ADMIN_USERNAME` / `ADMIN_PASSWORD`', 'In `backend/.env`, used only on the first start, when there are no users yet. Default `admin` / `admin`: a warning is shown until that password is changed — change it before going to production.'],
       ['Sessions', '`SESSION_TTL_HOURS` / `SESSION_COOKIE_SECURE`', 'Session length (default 12 h). Set the cookie flag to `true` when the app is served over HTTPS.'],
-      ['API', '`POST /api/lookup`', 'Every source plus the same verdict as this page in one call, saved to History tagged **API**. Authenticate with an API token created on the [Users](/users) page (`Authorization: Bearer …`), which acts with its user\'s role. Full guide: `docs/api.md`.'],
+      ['API', '`POST /api/lookup`', 'Every source plus the same verdict as this page in one call, saved to History tagged **API**. Authenticate with an API token created on the [Users](/users) page (`Authorization: Bearer …`), which acts with its user\'s role. See [API](#apiStart).'],
+      ['Logs', '`backend/data/logs/`', '`app.log`, `auth.log`, `config.log` and `access.log`, rotated every midnight and kept 90 days (`LOG_RETENTION_DAYS` in `backend/.env`). Read them on Admin → [Logs](/admin?section=logs).'],
       ['Ports', '`.env` (repo root)', '`FRONTEND_PORT` / `BACKEND_PORT`. Different file from `backend/.env`.'],
       ['MITRE ATT&CK data', 'downloaded by the backend', 'The ~50 MB dataset is fetched from GitHub and cached 24 h. It powers actor lookups and the actor/alias detection in the Summary; without internet those fall back to the built-in family table.'],
       ['Interface language', 'header → EN / ES', 'Stored per browser. Source data (raw JSON, tags, report titles) is shown as the source returned it.'],
     ],
-    note: 'Lookups are never cached. Everything stored lives in `backend/data/`: history, users, weights, connectors (`connectors.json`, with the API keys in clear: protect the volume and its backups) and the last copy of each downloaded list (`feeds/`). Every page and API call requires signing in; what each user can do depends on their role.',
+    note: 'Lookups are never cached. Everything stored lives in `backend/data/`: history, users, weights, connectors (`connectors.json`, with the API keys in clear: protect the volume and its backups), the logs (`logs/`), the BORME index (`borme.db`) and the last copy of some downloaded lists (`feeds/`). Every page and API call requires signing in; what each user can do depends on their role.',
+  },
+
+  api: {
+    start: {
+      title: 'Getting started with the API',
+      p1: 'Scripts, SOAR playbooks and SIEM enrichments can run the same lookups as this page. Base URL of this deployment: `{api}`.',
+      list: [
+        '**Get a token.** An admin creates it on the [Users](/users) page, with the key button of the user it will act as. It has a name and an expiry (30 / 90 / 365 days or never) and is **shown only once**: copy it then.',
+        '**Send it** in every request: `Authorization: Bearer ick_…`.',
+        '**What it can do** is what its user can do, with their current role. It stops working if it is revoked, expires, or its user is disabled or deleted. Resetting the password doesn\'t revoke it.',
+        '**One user per integration** (e.g. `svc-soar`, role Analyst) keeps its lookups apart in [History](/history) and lets you cut its access on its own.',
+        '**Lookup tokens** are something else: each lookup costs an analyst one, from the same account as the UI. Admins have no limit, and an integration can be given its own amount on [Users](/users).',
+      ],
+      head: ['Role of the token\'s user', 'Run lookups', 'Read History', 'Administration'],
+      roles: ['Admin', 'Analyst', 'Reader'],
+    },
+    lookup: {
+      title: 'Lookup with verdict',
+      p1: '`POST /lookup` queries every configured source for the type, computes the same verdict as the results page and saves the lookup to [History](/history), marked **API**. It takes **one indicator per call**. Sources switched off in a browser don\'t apply here: use `exclude`.',
+      head: ['Field', 'Default', 'Meaning'],
+      rows: [
+        ['`indicator`', 'required', 'The value to look up. Surrounding spaces are removed, but defanged values (`hxxp://`, `example[.]com`) are **not** converted.'],
+        ['`type`', 'required', '`ip`, `domain`, `url`, `hash`, `asn`, `threat-actor`, `cve` or `company`. It is not detected automatically.'],
+        ['`engines`', 'all', 'List of sources to query, by the ids of `GET /engines/status`.'],
+        ['`exclude`', '`[]`', 'List of sources to skip. An id that doesn\'t exist is an error.'],
+        ['`save`', '`true`', '`false` = don\'t save it to History.'],
+        ['`include_raw`', '`false`', '`true` = add each source\'s original response in `sources.<id>.data`. It can be large.'],
+      ],
+      note: 'It answers when the slowest source finishes, so set a timeout of about 60 s in your client.',
+    },
+    response: {
+      title: 'Reading the response',
+      head: ['Field', 'Meaning'],
+      rows: [
+        ['`risk` · `knowledge`', '0–10. `risk` is `null` when no source issued a verdict: it is not a 0.'],
+        ['`quadrant`', '`confirmed_malicious`, `isolated_signal`, `known_benign`, `known_low_signals`, `known_no_verdict` or `unknown` (see [Quadrants](#quadrants)); `null` if no source answered.'],
+        ['`responded` · `queried`', 'Sources that answered, out of those queried.'],
+        ['`sources.<id>`', '`outcome` (`hit`, `clean`, `context`, `no_data` or `excluded`, see [Source outcomes](#outcomes)), `subscore`, `depth` and `error`. A source that fails doesn\'t make the call fail: the reason is in its `error`.'],
+        ['`contributions`', 'What each source added to each score.'],
+        ['`history_id`', 'The entry in History: open it at `/history/<id>`. `null` with `save: false`.'],
+      ],
+      company: 'Companies are not scored: `risk`, `knowledge`, `quadrant` and each source\'s `outcome` are `null`. Use `include_raw` to get their data.',
+      python: 'Example in Python:',
+    },
+    endpoints: {
+      title: 'Other endpoints',
+      p1: 'Paths are relative to `{api}`. The interactive reference of every endpoint is at `/docs` on the backend\'s own port (`BACKEND_PORT`).',
+      head: ['Endpoint', 'Role', 'What it does'],
+      rows: [
+        ['`GET /engines/status`', 'any', 'Every source: its id, whether it is configured (`connected`) and the types it supports (`supports`).'],
+        ['`GET /quota`', 'any', 'Your lookup tokens: how many are left (`available`) and when they renew (`renews_at`). `null` for admins and readers.'],
+        ['`GET /weights`', 'any', 'Weights and thresholds in force.'],
+        ['`GET /auth/me`', 'any', 'The token\'s user, role and permissions.'],
+        ['`POST /analyze/{engine}`', 'Analyst', 'Original response of a single source, from `{indicator, type}`. No verdict, not saved. Costs one lookup token per call.'],
+        ['`POST /lookup/start`', 'Analyst', 'Spends one lookup token and returns a `lookup_id`. Sent to `/analyze/{engine}`, it queries every source for that same indicator at no further cost for 15 minutes.'],
+        ['`GET /actor/resolve?q=`', 'Analyst', 'Threat actors matching a name or alias, even misspelled. Free.'],
+        ['`GET /company/resolve?q=`', 'Analyst', 'Companies matching a name or domain, each with the exact `indicator` to look up. Free.'],
+        ['`GET /company/landscape?sector=&country=`', 'Analyst', 'Most likely threat actors for a sector, a country or both. Free.'],
+        ['`GET /history`', 'Reader', 'Latest 200 lookups. `?q=` searches by text, `?indicator=` returns all of those of one indicator and `?ids=1,2` specific entries.'],
+        ['`GET /history/{id}`', 'Reader', 'One entry with every source\'s original response.'],
+        ['`GET /history/frequency?indicator=`', 'Reader', 'Times it was looked up in the last 24 h, 72 h and 30 days.'],
+        ['`GET /cve/kev?ids=`', 'Reader', 'Which of those CVEs, separated by commas, are in the CISA KEV catalog.'],
+        ['`GET /misp/targets`', 'Share', 'MISP servers events can be sent to, with their tags and rules.'],
+        ['`POST /misp/check` · `POST /misp/uploaded`', 'Share', 'Which values are already in that MISP / were already uploaded from IntelChecker, from `{instance, values}`.'],
+        ['`POST /misp/events`', 'Share', 'Creates an event, always unpublished. You choose its `uuid`: resending the same one never duplicates it.'],
+        ['`POST /misp/events/{id}/publish`', 'Share', 'Publishes an event created from here, if the destination allows it.'],
+        ['`GET /misp/events`', 'Reader', 'Events uploaded from here; `?indicator=` for those holding one value.'],
+        ['`/users` · `/connectors` · `/quota/policy` · `/logs` · `PUT /weights`', 'Admin', 'Administration, the same as on their pages. Stored keys can\'t be read with an API token.'],
+      ],
+      note: '**Any** = any token. **Reader** and **Analyst** also include the roles above them. **Share** = admins, and analysts with *Can share IOCs* on.',
+    },
+    errors: {
+      title: 'API errors',
+      p1: 'Errors come as `{"detail": {"code": "…", "message": "…"}}`. If a field is missing or has the wrong format (422), `detail` is a list with each problem.',
+      head: ['Status', 'Code', 'What to do'],
+      rows: [
+        ['401', '`InvalidToken` · `NotAuthenticated`', 'The token is wrong, expired or revoked, or the header is missing.'],
+        ['403', '`Forbidden`', 'The user\'s role or permissions don\'t allow it.'],
+        ['403', '`SessionRequired`', 'It can only be done from the browser, not with a token.'],
+        ['409', '`LookupExpired`', 'The `lookup_id` expired or belongs to another indicator: start it again.'],
+        ['422', '`InvalidType` · `InvalidIndicator` · `UnknownEngine`', 'Check the type, that the indicator isn\'t empty, and the source ids.'],
+        ['429', '`NoTokensLeft`', 'No lookup tokens left. The `Retry-After` header says how many seconds until they renew, if they do.'],
+      ],
+    },
   },
 }
 

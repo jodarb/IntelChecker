@@ -7,6 +7,7 @@ import type { MispExport } from '@/components/MispUpload'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useFetchJson } from '@/hooks/useFetchJson'
+import { useQuota } from '@/hooks/useQuota'
 import { useVerdictWeights } from '@/hooks/useVerdictWeights'
 import { useI18n } from '@/i18n/useI18n'
 import { rich } from '@/i18n/rich'
@@ -39,6 +40,8 @@ interface Target {
 interface Created extends MispExport {
   rejected: { type: string; value: string; reason: string | null }[]
   missing_tags: string[]
+  /** Lookup tokens, for who has a limit */
+  tokens_earned: number
 }
 
 /** An event created from IntelChecker that already holds an artifact */
@@ -130,6 +133,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
 }) {
   const i18n = useI18n()
   const { t, tn } = i18n
+  const { refresh: refreshQuota } = useQuota()
   const [targetId, setTargetId] = useState(targets[0].id)
   const commentOf = (e: HistoryArtifact) => {
     const text = t('mispEvent.comment', {
@@ -189,6 +193,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
           type: r.mispType, value: r.value, category: r.category, to_ids: flagged(r, target), comment: r.comment, history_id: r.historyId,
         })),
       }))
+      refreshQuota()
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined
       // A TypeError or a proxy error: the request may have reached MISP all the same.
@@ -595,6 +600,7 @@ function Result({ created, target, onAnother }: { created: Created; target: Targ
       </span>
       <span className="text-muted-foreground">
         {tn('mispEvent.createdCount', created.attributes)} {t(published ? 'mispEvent.published' : 'mispEvent.unpublished')}.
+        {created.tokens_earned > 0 && <> {tn('quota.earned', created.tokens_earned)}</>}
       </span>
       {created.rejected.length > 0 && (
         <div className="text-amber-600 dark:text-amber-400">

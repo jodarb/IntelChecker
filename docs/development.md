@@ -44,7 +44,7 @@ The Vite dev server proxies `/api/*` to `http://localhost:8000` (see `frontend/v
 | `backend/data/history.db` | SQLite query history, created on first run. |
 | `backend/data/feeds/` | Last good download of the ransomware.live lists, the Tor exit list, the MISP galaxy threat actors and the SEC ticker list (gzip), so a restart doesn't wait out their 30-minute download limits (`CachedFeed(persist=…)` in `app/core/feeds.py`). Safe to delete. |
 | `backend/data/logs/` | `app.log`, `auth.log`, `config.log`, `access.log`, rotated daily (`app/core/logs.py`; read back by `app/core/logreader.py` for Admin → Logs; see [admin.md § Logs](admin.md#logs)). |
-| `backend/data/users.db` | Users, roles and sessions (see [admin.md § 0](admin.md#0-users-and-roles)). Created on first run with the initial admin. |
+| `backend/data/users.db` | Users, roles, sessions and lookup tokens (see [admin.md § 0](admin.md#0-users-and-roles)). Created on first run with the initial admin. |
 | `backend/certs/` | MISP / OpenCTI mutual-TLS client certificates (see [sources.md](sources.md#misp-any-number-of-instances)). |
 
 `backend/data/` and `backend/certs/` are Docker volumes, so they survive restarts, rebuilds and updates.
@@ -61,6 +61,7 @@ IntelChecker/
 │   │   │                        #          /analyze/{engine}, /engines/status, /history, /weights, /mitre/aliases, /cve/kev, /company/landscape
 │   │   ├── core/
 │   │   │   ├── auth.py          # Users, roles, sessions, API tokens, permission dependencies
+│   │   │   ├── quota.py         # Lookup tokens: policies, balances, spending, started lookups
 │   │   │   ├── config.py        # .env loader; MISP_<N>_* / OPENCTI_<N>_* instances from .env
 │   │   │   ├── connectors.py    # API keys + MISP / OpenCTI instances store (Connectors page)
 │   │   │   ├── registry.py      # Engine capabilities (types supported, required key), dynamic instances
@@ -90,6 +91,7 @@ IntelChecker/
 │   │   ├── landscape_check.py   # Likely-actor ranking, company profile, presence countries (offline)
 │   │   ├── registries_check.py  # SEC EDGAR, Companies House, Annuaire: entity choice, codes → sectors (offline)
 │   │   ├── ct_osv_borme_check.py  # ThreatFox matching, BORME, Certificate Transparency, OSV (offline)
+│   │   ├── quota_check.py       # Lookup tokens: renewal, carry-over, UI and API spending (offline)
 │   │   ├── misp_push_check.py   # Share: destinations, retries, permissions, own uploads (offline)
 │   │   └── fixtures/
 │   ├── certs/                   # mTLS client certs — gitignored, mounted
@@ -118,6 +120,7 @@ IntelChecker/
 │   │   ├── actorActivity.ts     # Threat actor Activity (active / recent / dormant)
 │   │   ├── summaryRegistry.ts   # Summary field extractors (GeoIP/ASN/ISP/Tor/ports, CVSS/KEV/EPSS)
 │   │   ├── registry.tsx         # Static engine registry (same order, labels and types as the backend)
+│   │   ├── QuotaProvider.tsx    # The user's lookup tokens (`useQuota()` in hooks/useQuota.ts)
 │   │   └── EnginesContext.tsx   # EnginesProvider: merges static engines with backend-discovered MISP / OpenCTI instances
 │   │                            # (the context and `useEngines()` live in hooks/useEngines.ts, for React fast refresh)
 │   ├── Dockerfile               # Multi-stage build → nginx
@@ -159,12 +162,12 @@ Analyst input
        └─────────────────────────────┘
 ```
 
-The frontend fires one `POST /analyze/{engine}` per source in parallel, so each card renders as soon as its own response arrives. The verdict is computed in the browser (`verdictEngine.ts`) from the weights served by `GET /weights`; history entries store the scores and contributions at save time and are never recomputed.
+The frontend first calls `POST /lookup/start`, which spends one lookup token and returns the `lookup_id` that goes in the rest, then fires one `POST /analyze/{engine}` per source in parallel, so each card renders as soon as its own response arrives. The verdict is computed in the browser (`verdictEngine.ts`) from the weights served by `GET /weights`; history entries store the scores and contributions at save time and are never recomputed.
 
 ## Conventions
 
 - Every user-facing string goes through `useI18n()`; dictionaries are in `frontend/src/i18n/messages/<area>.ts` with `es` typed against `en`, so a missing translation fails the build. The Docs page text is in `frontend/src/i18n/docs/{en,es}.ts`.
-- Changes to the verdict logic must be reflected in [user-guide.md](user-guide.md), [admin.md](admin.md) and the in-app Docs page (both languages).
+- Changes to the verdict logic must be reflected in [user-guide.md](user-guide.md), [admin.md](admin.md) and the in-app Docs page (both languages). Changes to the API: [api.md](api.md) and the API section of that page.
 - The verdict engine exists twice: `frontend/src/verdictEngine.ts` (results page) and its Python mirror `backend/app/core/verdict.py` (`POST /lookup`). Change both, then run the parity test, which feeds thousands of random results to both engines and requires identical output (needs Node ≥ 23):
 
   ```bash

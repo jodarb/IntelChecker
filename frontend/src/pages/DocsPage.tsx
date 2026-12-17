@@ -1,18 +1,19 @@
 import { useMemo } from 'react'
-import { BookOpen, PowerOff, ShieldCheck, Users } from 'lucide-react'
+import { BookOpen, Code2, PowerOff, ShieldCheck, Users } from 'lucide-react'
 import Layout from '@/components/Layout'
 import { useEngines } from '@/hooks/useEngines'
 import { useVerdictWeights } from '@/hooks/useVerdictWeights'
 import { QUADRANT_META, OUTCOME_META, outcomeLabel, quadrantLabel } from '@/quadrants'
-import { INDICATOR_TYPES as TYPES } from '@/registry'
+import { INDICATOR_TYPES as TYPES, type IndicatorType } from '@/registry'
 import { DEFAULT_SCORING, type EngineOutcome, type Quadrant } from '@/verdictEngine'
 import { useI18n } from '@/i18n/useI18n'
 import { rich } from '@/i18n/rich'
 import { docsEn, type DocsContent } from '@/i18n/docs/en'
 import { docsEs } from '@/i18n/docs/es'
+import { CURL_EXAMPLE, PYTHON_EXAMPLE, RESPONSE_EXAMPLE } from '@/i18n/docs/apiExamples'
 import BackButton from '@/components/BackButton'
 
-// In-app documentation for analysts and admins. The text lives in i18n/docs/{en,es}.ts;
+// In-app documentation for analysts, admins and API users. The text lives in i18n/docs/{en,es}.ts;
 // the weights, thresholds and coverage tables are read live from the backend.
 
 const DOCS: Record<'en' | 'es', DocsContent> = { en: docsEn, es: docsEs }
@@ -23,6 +24,10 @@ const QUADRANTS: Quadrant[] = ['confirmed_malicious', 'isolated_signal', 'known_
 type TocKey = keyof DocsContent['toc']
 const ANALYST_SECTIONS: TocKey[] = ['lookup', 'results', 'outcomes', 'knowledge', 'risk', 'quadrants', 'summary', 'matrix', 'history', 'privacy']
 const ADMIN_SECTIONS: TocKey[] = ['adminPage', 'weights', 'subscores', 'depth', 'config']
+const API_SECTIONS: TocKey[] = ['apiStart', 'apiLookup', 'apiResponse', 'apiEndpoints', 'apiErrors']
+
+// Companies are not scored: no column for them, nor rows for the sources used only for them.
+const SCORED_TYPES: IndicatorType[] = TYPES.filter(type => type !== 'company')
 
 // ── Building blocks ──────────────────────────────────────────────────────────
 
@@ -131,10 +136,12 @@ export default function DocsPage() {
   const fa = config?.scoring?.knowledge_full_at ?? DEFAULT_SCORING.knowledge_full_at
   const th = (s: string) => s.replaceAll('{tk}', String(tk)).replaceAll('{tr}', String(tr)).replaceAll('{fa}', String(fa))
 
+  const api = (s: string) => s.replaceAll('{api}', `${window.location.origin}/api`)
+
   const weightRows = useMemo(() => {
     if (!config) return []
     return engines
-      .filter(e => config.engines[e.id])
+      .filter(e => config.engines[e.id] && e.supports.some(type => SCORED_TYPES.includes(type)))
       .map(e => ({ engine: e, w: config.engines[e.id] }))
       .sort((a, b) => (b.w.risk - a.w.risk) || (b.w.knowledge - a.w.knowledge) || a.engine.label.localeCompare(b.engine.label))
   }, [engines, config])
@@ -142,6 +149,7 @@ export default function DocsPage() {
   const toc = [
     { group: d.toc.analysts, items: ANALYST_SECTIONS },
     { group: d.toc.admins, items: ADMIN_SECTIONS },
+    { group: d.toc.api, items: API_SECTIONS },
   ]
 
   return (
@@ -149,7 +157,7 @@ export default function DocsPage() {
       <main className="flex-1 px-4 sm:px-6 py-6 w-full max-w-6xl mx-auto flex gap-8">
         {/* Table of contents */}
         <nav className="hidden lg:block w-52 shrink-0">
-          <div className="sticky top-6 flex flex-col gap-4 text-sm">
+          <div className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto flex flex-col gap-4 text-sm">
             {toc.map(g => (
               <div key={g.group} className="flex flex-col gap-1">
                 <span className="text-xs uppercase tracking-wide font-medium text-muted-foreground mb-1">{g.group}</span>
@@ -194,7 +202,7 @@ export default function DocsPage() {
                 [<span className="inline-flex px-2 py-0.5 rounded-full border text-xs font-medium text-yellow-400 bg-yellow-500/10 border-yellow-500/30 whitespace-nowrap">{t('badge.noResults')}</span>, d.results.badges.noResults],
                 [<span className="inline-flex px-2 py-0.5 rounded-full border text-xs font-medium text-yellow-400 bg-yellow-500/10 border-yellow-500/30 whitespace-nowrap">{t('badge.noScore')}</span>, d.results.badges.noScore],
                 [<span className="inline-flex px-2 py-0.5 rounded-full border text-xs font-semibold text-red-400 bg-red-500/10 border-red-500/30">{t('badge.error')}</span>, d.results.badges.error],
-                [<span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-border text-xs font-medium text-muted-foreground bg-muted/30 whitespace-nowrap"><PowerOff className="h-3 w-3" />{t('disconnected.missingKey')}</span>, d.results.badges.off],
+                [<span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-border text-xs font-medium text-muted-foreground bg-muted/30 whitespace-nowrap"><PowerOff className="h-3 w-3" />{t('disconnected.disabled')}</span>, d.results.badges.off],
               ]}
             />
             <P>{d.results.order}</P>
@@ -266,8 +274,8 @@ export default function DocsPage() {
               rows={[
                 [d.history.levels[0], '0', '0', '0'],
                 [d.history.levels[1], '—', '—', '1–3'],
-                [d.history.levels[2], '1', '1–4', '4–8'],
-                [d.history.levels[3], '2–4', '5–7', '9–15'],
+                [d.history.levels[2], '1–2', '1–4', '4–8'],
+                [d.history.levels[3], '3–4', '5–7', '9–15'],
                 [d.history.levels[4], '5+', '8+', '16+'],
               ]}
             />
@@ -296,8 +304,8 @@ export default function DocsPage() {
               <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
             ) : (
               <Table
-                head={[d.weights.sourceCol, 'R', 'K', ...TYPES.map(type => t(`typeShort.${type}`))]}
-                center={[1, 2, 3, 4, 5, 6, 7, 8]}
+                head={[d.weights.sourceCol, 'R', 'K', ...SCORED_TYPES.map(type => t(`typeShort.${type}`))]}
+                center={[1, 2, ...SCORED_TYPES.map((_, i) => i + 3)]}
                 rows={weightRows.map(({ engine, w }) => {
                   const connected = status?.[engine.id]?.connected ?? true
                   return [
@@ -307,7 +315,7 @@ export default function DocsPage() {
                     </span>,
                     String(w.risk),
                     String(w.knowledge),
-                    ...TYPES.map(type => engine.supports.includes(type)
+                    ...SCORED_TYPES.map(type => engine.supports.includes(type)
                       ? (w.knowledge_by_type?.[type] != null
                         ? <span className="text-primary font-medium" title={d.weights.overrideTitle}>K {w.knowledge_by_type[type]}</span>
                         : '✓')
@@ -330,6 +338,49 @@ export default function DocsPage() {
           <Section id="config" title={d.config.title}>
             <Table head={d.config.head} rows={d.config.rows} />
             <Note>{d.config.note}</Note>
+          </Section>
+
+          {/* ═════════════════════════════ API ═════════════════════════════ */}
+          <Part icon={<Code2 className="h-5 w-5" />} title={d.partApi.title} intro={d.partApi.intro} />
+
+          <Section id="apiStart" title={d.api.start.title}>
+            <P>{api(d.api.start.p1)}</P>
+            <List items={d.api.start.list} />
+            <Table
+              head={d.api.start.head}
+              center={[1, 2, 3]}
+              rows={[
+                [d.api.start.roles[0], '✓', '✓', '✓'],
+                [d.api.start.roles[1], '✓', '✓', '—'],
+                [d.api.start.roles[2], '—', '✓', '—'],
+              ]}
+            />
+          </Section>
+
+          <Section id="apiLookup" title={d.api.lookup.title}>
+            <P>{d.api.lookup.p1}</P>
+            <Formula>{api(CURL_EXAMPLE)}</Formula>
+            <Table head={d.api.lookup.head} rows={d.api.lookup.rows} />
+            <Note>{d.api.lookup.note}</Note>
+          </Section>
+
+          <Section id="apiResponse" title={d.api.response.title}>
+            <Formula>{RESPONSE_EXAMPLE}</Formula>
+            <Table head={d.api.response.head} rows={d.api.response.rows} />
+            <P>{d.api.response.company}</P>
+            <P>{d.api.response.python}</P>
+            <Formula>{api(PYTHON_EXAMPLE)}</Formula>
+          </Section>
+
+          <Section id="apiEndpoints" title={d.api.endpoints.title}>
+            <P>{api(d.api.endpoints.p1)}</P>
+            <Table head={d.api.endpoints.head} rows={d.api.endpoints.rows} />
+            <P>{d.api.endpoints.note}</P>
+          </Section>
+
+          <Section id="apiErrors" title={d.api.errors.title}>
+            <P>{d.api.errors.p1}</P>
+            <Table head={d.api.errors.head} rows={d.api.errors.rows} />
           </Section>
         </article>
       </main>

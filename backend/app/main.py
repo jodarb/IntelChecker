@@ -10,6 +10,7 @@ from app.core import logs
 logs.setup()  # before the other imports, so module-level log calls already land in the files
 
 from app.core import auth
+from app.core import quota
 from app.core import logreader
 from app.core import db as history_db
 from app.core import weights as weights_store
@@ -38,6 +39,7 @@ async def lifespan(app: FastAPI):
     logs.route_uvicorn()
     history_db.init_db()
     auth.init_db()
+    quota.init_db()
     tasks = [asyncio.create_task(torexitlist.start_background_refresh()),
              asyncio.create_task(borme.refresh_forever())]
     yield
@@ -118,6 +120,12 @@ def _service(engine_id: str):
 class AnalyzeRequest(BaseModel):
     indicator: str
     type: str
+    lookup_id: str | None = None   # from POST /lookup/start; without it the call is a lookup of its own
+
+
+class StartLookupRequest(BaseModel):
+    indicator: str
+    type: str
 
 
 class LoginRequest(BaseModel):
@@ -142,6 +150,22 @@ class UserUpdateRequest(BaseModel):
     active: bool | None = None
     password: str | None = None
     can_share: bool | None = None
+
+
+class QuotaRequest(BaseModel):
+    """Lookup tokens (app/core/quota.py): `amount` every `period_hours`; unused ones are
+    kept `carry_hours` after their period (0 = not kept)."""
+    amount: int
+    period_hours: int
+    carry_hours: int = 0
+
+
+class QuotaPolicyRequest(QuotaRequest):
+    share_reward: int   # tokens earned per event shared to a MISP
+
+
+class QuotaGrantRequest(BaseModel):
+    amount: int
 
 
 class TokenCreateRequest(BaseModel):
@@ -226,7 +250,9 @@ def change_password(req: PasswordChangeRequest, user: dict = Depends(auth.browse
 
 @app.get("/users", dependencies=[IsAdmin])
 def list_users():
-    return auth.list_users()
+    users = auth.list_users()
+    balances = quota.balances(users)
+    return [{**u, "quota": balances.get(u["id"])} for u in users]   # None = not metered
 
 
 @app.post("/users", status_code=201)
@@ -256,6 +282,61 @@ def delete_user(user_id: int, admin: dict = IsAdmin):
     auth.delete_user(user_id, admin["id"])
     audit("user.delete", by=admin["username"], user=target["username"] if target else user_id)
     return Response(status_code=204)
+
+
+# ── Lookup tokens ─────────────────────────────────────────────────────────────
+# How many lookups each user can run (app/core/quota.py). Not the API tokens below.
+
+@app.get("/quota")
+def my_quota(user: dict = SignedIn):
+    """The caller's lookup tokens; null when they aren't metered (admins, readers)."""
+    return quota.balance(user)
+
+
+@app.get("/quota/policy", dependencies=[IsAdmin])
+def get_quota_policy():
+    return quota.get_policy()
+
+
+@app.put("/quota/policy")
+def set_quota_policy(req: QuotaPolicyRequest, admin: dict = IsAdmin):
+    before = quota.get_policy()
+    saved = quota.set_policy(req.model_dump())
+    config_change("quota.policy.update", by=admin["username"], **logs.diff(before, saved))
+    return saved
+
+
+def _quota_text(q: dict) -> str:
+    return f"{q['amount']}/{q['period_hours']}h carry {q['carry_hours']}h{'' if q['custom'] else ' (general)'}"
+
+
+def _set_user_quota(user_id: int, values: dict | None, admin: dict) -> dict:
+    target = auth.get_user(user_id)
+    before = quota.balance(target) if target else None
+    after = quota.set_user_policy(user_id, values)
+    config_change("quota.user.update", by=admin["username"], user=target["username"],
+                  quota=f"{_quota_text(before)}->{_quota_text(after)}")
+    return after
+
+
+@app.put("/users/{user_id}/quota")
+def set_user_quota(user_id: int, req: QuotaRequest, admin: dict = IsAdmin):
+    return _set_user_quota(user_id, req.model_dump(), admin)
+
+
+@app.delete("/users/{user_id}/quota")
+def reset_user_quota(user_id: int, admin: dict = IsAdmin):
+    """Back to the general policy. Extra and carried tokens are kept."""
+    return _set_user_quota(user_id, None, admin)
+
+
+@app.post("/users/{user_id}/quota/grant")
+def grant_user_tokens(user_id: int, req: QuotaGrantRequest, admin: dict = IsAdmin):
+    after = quota.grant(user_id, req.amount)
+    target = auth.get_user(user_id)
+    config_change("quota.user.grant", by=admin["username"], user=target["username"] if target else user_id,
+                  added=req.amount, available=after["available"])
+    return after
 
 
 # ── API tokens (admin) ────────────────────────────────────────────────────────
@@ -562,13 +643,33 @@ def engines_status():
     return result
 
 
-@app.post("/analyze/{engine}", dependencies=[CanAnalyze])
-async def analyze(engine: str, req: AnalyzeRequest):
+@app.post("/lookup/start")
+def start_lookup(req: StartLookupRequest, user: dict = CanAnalyze):
+    """First call of a lookup from the UI: spends its lookup token and returns the id that
+    makes the /analyze requests that follow, one per source, part of it."""
+    _check_indicator(req.indicator, req.type)
+    return {"lookup_id": quota.start_lookup(user, req.indicator, req.type)}
+
+
+def _check_indicator(indicator: str, type_: str) -> None:
+    if not indicator.strip():
+        raise auth.api_error(422, "InvalidIndicator", "The indicator is empty.")
+    if type_ not in INDICATOR_TYPES:
+        raise auth.api_error(422, "InvalidType", f"Type must be one of: {', '.join(INDICATOR_TYPES)}.")
+
+
+@app.post("/analyze/{engine}")
+async def analyze(engine: str, req: AnalyzeRequest, user: dict = CanAnalyze):
     service = _service(engine)
     if service is None:
         raise HTTPException(
             status_code=404, detail=f"Unknown engine: {engine}"
         )
+    meta = current_engines().get(engine)
+    if req.lookup_id is not None:
+        quota.check_lookup(user, req.lookup_id, req.indicator, req.type)
+    elif meta and is_connected(meta) and req.type in meta["supports"]:   # otherwise nothing is queried
+        quota.spend(user)
     return await service.dispatch(req.indicator, req.type)
 
 
@@ -579,10 +680,7 @@ async def lookup(req: LookupRequest, user: dict = CanAnalyze):
     engine as the UI — app/core/verdict.py) and stores it in the history under the
     caller's username, like a lookup run from the results page."""
     indicator = req.indicator.strip()
-    if not indicator:
-        raise auth.api_error(422, "InvalidIndicator", "The indicator is empty.")
-    if req.type not in INDICATOR_TYPES:
-        raise auth.api_error(422, "InvalidType", f"Type must be one of: {', '.join(INDICATOR_TYPES)}.")
+    _check_indicator(indicator, req.type)
     all_engines = current_engines()
     unknown = sorted({e for e in (req.engines or []) + req.exclude if e not in all_engines})
     if unknown:
@@ -595,6 +693,9 @@ async def lookup(req: LookupRequest, user: dict = CanAnalyze):
         if req.type in meta["supports"] and is_connected(meta)
         and (req.engines is None or eid in req.engines) and eid not in req.exclude
     ]
+
+    if selected:
+        quota.spend(user)   # one lookup token, however many sources (bulk: one call per artifact)
 
     async def run(eid: str) -> dict:
         try:
@@ -816,11 +917,17 @@ def misp_uploaded(req: MispCheckRequest):
 
 @app.post("/misp/events", status_code=201)
 async def create_misp_event(req: MispEventRequest, user: dict = CanShare):
-    """Creates the event, always unpublished."""
+    """Creates the event, always unpublished. Sharing it earns lookup tokens, once per event."""
     result = await misp_push.create_event(req.model_dump(), user["username"])
+    earned = 0
+    if not result.pop("repeated"):
+        try:
+            earned = quota.reward_share(user)
+        except Exception:   # the event is in MISP already: that is what the user must be told
+            log.exception("Could not add the tokens %s earned by sharing an event", user["username"])
     audit("misp.event.create", user=user["username"], instance=result["instance_id"], event_id=result["event_id"],
-          uuid=result["event_uuid"], attributes=result["attributes"], via=user["auth"])
-    return result
+          uuid=result["event_uuid"], attributes=result["attributes"], tokens_earned=earned or None, via=user["auth"])
+    return {**result, "tokens_earned": earned}
 
 
 @app.get("/misp/events", dependencies=[CanReadHistory])

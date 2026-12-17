@@ -343,7 +343,7 @@ async def create_event(req: dict, username: str) -> dict:
     except sqlite3.IntegrityError:
         raise api_error(409, "MispUploadInProgress", "This event is already being uploaded.")
     if state == "created":   # a repeated request: the first one went through
-        return {**history_db.get_misp_export(export_id), "rejected": [], "missing_tags": []}
+        return {**history_db.get_misp_export(export_id), "rejected": [], "missing_tags": [], "repeated": True}
 
     try:
         body = await _find_event(inst, event) if state == "unknown" else None
@@ -373,7 +373,8 @@ async def create_event(req: dict, username: str) -> dict:
     missing = [t for t in event["Tag"] if t["name"].casefold() not in have]
     if any(t["local"] for t in missing) and await _hides_local_tags(inst):
         missing = [t for t in missing if not t["local"]]
-    return {**history_db.get_misp_export(export_id), "rejected": rejected, "missing_tags": [t["name"] for t in missing]}
+    return {**history_db.get_misp_export(export_id), "rejected": rejected, "missing_tags": [t["name"] for t in missing],
+            "repeated": False}
 
 
 # ── Publish ───────────────────────────────────────────────────────────────────

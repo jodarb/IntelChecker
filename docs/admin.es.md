@@ -26,6 +26,7 @@ Los Lectores no ven el buscador de la página de inicio: entran directamente en 
 
 Página **Usuarios** (cabecera → **Usuarios**, o `/users` — solo visible para admins):
 
+- **Buscar** — el cuadro sobre la lista filtra los usuarios por nombre mientras escribes, sin distinguir mayúsculas ni acentos.
 - **Crear usuario** — nombre de usuario, contraseña temporal (≥ 8 caracteres) y rol. El usuario debe elegir su propia contraseña en su primer acceso.
 - **Rol** — se cambia en el desplegable; se aplica en la siguiente petición del usuario.
 - **Puede compartir IOCs** — solo en analistas, activado por defecto: si ese usuario puede crear eventos en una MISP. Sin él no ve la pestaña Share ni los botones *Subir a MISP*, y sus tokens de API tampoco pueden subir. Se aplica en la siguiente petición del usuario; el Historial le sigue mostrando lo que se ha subido.
@@ -35,12 +36,28 @@ Página **Usuarios** (cabecera → **Usuarios**, o `/users` — solo visible par
 - Salvaguardas: siempre queda al menos un admin activo, y no puedes cambiar tu propio rol, desactivarte ni eliminarte.
 
 - **Tokens de API** (botón de tarjeta, con el número de tokens activos) — crea un token para scripts e integraciones (nombre + caducidad), lista los tokens del usuario con su último uso y los revoca. El token completo se muestra **una sola vez**. Un token actúa como su usuario con el rol que tenga en cada momento y deja de funcionar si el usuario se desactiva o se elimina; restablecer la contraseña no lo revoca. Uso: [api.md](api.md).
+- **Tokens de consulta** (botón de monedas, con los que le quedan al usuario; `∞` en los admins) — el saldo de ese usuario, sus ajustes propios y los tokens extra. Ver [Tokens de consulta](#tokens-de-consulta).
 
 Cualquier usuario puede cambiar su contraseña desde **Mi cuenta** (su nombre en la cabecera); al hacerlo se cierran sus demás sesiones.
 
 Las **sesiones** duran `SESSION_TTL_HOURS` (12 por defecto) y viven en una cookie HttpOnly y SameSite=Strict. Si se sirve por HTTPS, pon `SESSION_COOKIE_SECURE=true`. Tras 5 inicios de sesión fallidos en 15 minutos, la cuenta rechaza más intentos hasta que pasa esa ventana. Los usuarios, los hashes de contraseña (scrypt) y las sesiones se guardan en `backend/data/users.db`.
 
 **¿Sin acceso?** Si ningún admin puede iniciar sesión, para el stack, borra `backend/data/users.db` (el historial, los pesos y los conectores no se tocan; se pierden los usuarios, las sesiones y los tokens de API) y vuelve a arrancarlo: se vuelve a crear el primer admin.
+
+### Tokens de consulta
+
+Los tokens de consulta limitan cuántas consultas puede lanzar cada analista. No son los tokens de API, que son credenciales.
+
+- **Qué gasta un token** — una consulta de cualquier tipo, sea cual sea el número de fuentes: desde la página de resultados (recargarla vuelve a lanzar la consulta, así que gasta otro), `POST /lookup` o un `POST /analyze/{engine}` directo. **Bulk** gasta uno por artefacto. La web y la API salen de la misma cuenta. Son gratis las sugerencias de actores y empresas al buscar, cambiar el sector o el país en un informe de empresa, el Historial y Share.
+- **Quién los tiene** — los analistas. **Los admins no tienen límite** y los lectores no lanzan consultas.
+- **Ajustes generales** (página Usuarios, cuadro **Tokens de consulta**) — cuántos tokens hay, cada cuánto se renuevan, si los no usados se acumulan y cuánto tiempo se conservan tras acabar su periodo, y cuántos se ganan por evento compartido en una MISP. Los valores iniciales son 20 al día, sin acumular, y 1 por evento compartido.
+- **Un usuario concreto** (botón de monedas de su fila) — **Guardar para este usuario** le da su propia cantidad, periodo y acumulación, p. ej. 100 cada 72 horas; **Usar los ajustes generales** vuelve a los comunes. Los tokens por evento compartido son los mismos para todos.
+- **Tokens extra** (en el mismo sitio) — **Añadir** le da tokens a ese usuario en cualquier momento. Estos, y los ganados al compartir, no caducan.
+- **Orden** — primero se gastan los conservados de periodos anteriores, luego los del periodo actual y al final los extra.
+- **Renovación** — los periodos empiezan a las 00:00 UTC del día en que el usuario recibió esa duración: una cuota diaria se renueva a medianoche UTC.
+- **Los cambios se aplican al momento**, sin dar ni quitar tokens de periodos pasados. Lo ya gastado en el periodo actual sigue contando: quien haya gastado 15 de 20 y pase a 100 tiene 85. Al desactivar la acumulación se pierden los conservados.
+
+Un usuario sin tokens ve cuándo se renuevan en lugar de los resultados; no se consulta nada ni se guarda en el Historial. Los clientes de la API reciben un `429 NoTokensLeft`. Los saldos se guardan en `backend/data/users.db` y los cambios, en `config.log`.
 
 ### Conectores (API keys, MISP y OpenCTI)
 
@@ -75,8 +92,8 @@ El backend escribe cuatro logs en **`backend/data/logs/`** (dentro del volumen d
 | Fichero | Contenido |
 |---|---|
 | `app.log` | Log general: arranque, avisos, errores y trazas (`LOG_LEVEL`, `INFO` por defecto). También sale en `docker compose logs backend`. |
-| `auth.log` | Registro de auditoría de seguridad, una línea `evento clave=valor` por evento con la IP del cliente: `login.success`, `login.failure` (con el motivo real en `reason`: `unknown_user`, `bad_password`, `disabled` — el usuario solo ve "Usuario o contraseña incorrectos"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (token de API desconocido, caducado o revocado), `access.denied` (el rol no tiene el permiso), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal`, `misp.event.create` / `misp.event.publish` (quién, instancia, id del evento y número de artefactos) y `user.bootstrap`. Nunca se escriben contraseñas ni tokens (solo el prefijo público de un token). |
-| `config.log` | Cambios de configuración de los admins, mismo formato que `auth.log` (quién, IP): `connector.key.set` / `connector.key.delete` (solo el nombre de la variable), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI y destinos de Share: nombre, URL, cada campo cambiado como `antes->después`; una clave nueva solo como `key=changed`), `weights.update` y `weights.reset` (cada valor cambiado, p. ej. `engines.virustotal.risk=8->3 thresholds.risk=5->6`). Nunca se escribe el valor de una clave. |
+| `auth.log` | Registro de auditoría de seguridad, una línea `evento clave=valor` por evento con la IP del cliente: `login.success`, `login.failure` (con el motivo real en `reason`: `unknown_user`, `bad_password`, `disabled` — el usuario solo ve "Usuario o contraseña incorrectos"), `login.throttled`, `logout`, `password.change` / `password.change_failure`, `token.rejected` (token de API desconocido, caducado o revocado), `access.denied` (el rol no tiene el permiso), `user.create` / `user.update` / `user.delete`, `token.create` / `token.revoke`, `secret.reveal`, `misp.event.create` / `misp.event.publish` (quién, instancia, id del evento, número de artefactos y tokens de consulta ganados) y `user.bootstrap`. Nunca se escriben contraseñas ni tokens (solo el prefijo público de un token). |
+| `config.log` | Cambios de configuración de los admins, mismo formato que `auth.log` (quién, IP): `connector.key.set` / `connector.key.delete` (solo el nombre de la variable), `connector.instance.create` / `.update` / `.delete` (MISP, OpenCTI y destinos de Share: nombre, URL, cada campo cambiado como `antes->después`; una clave nueva solo como `key=changed`), `weights.update` y `weights.reset` (cada valor cambiado, p. ej. `engines.virustotal.risk=8->3 thresholds.risk=5->6`), y los tokens de consulta: `quota.policy.update`, `quota.user.update` y `quota.user.grant`. Nunca se escribe el valor de una clave. |
 | `access.log` | Una línea por petición en el *Combined Log Format* de Apache — cliente, usuario, hora, línea de petición, estado, bytes, referer, user agent — más el tiempo de respuesta en microsegundos (`%D` de Apache). Las rutas son las del backend, sin el prefijo `/api`. Se conserva la query string (p. ej. `/history?indicator=…`); los indicadores de las consultas van en el cuerpo de la petición y no se registran. |
 
 La dirección del cliente es la cabecera `X-Real-IP` que pone el proxy nginx. Las peticiones enviadas directamente al puerto del backend (`BACKEND_PORT`) pueden poner esa cabecera ellas mismas, así que no expongas ese puerto fuera del host si necesitas fiarte de la IP de los logs. Otros ajustes en `backend/.env`: `LOG_DIR`, `LOG_ACCESS_STDOUT` (imprimir también las líneas de acceso por stdout).
@@ -363,7 +380,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | MalwareBazaar | sin muestra | — | muestra registrada |
 | AbuseIPDB | 0 reportes | 1–9 reportes | ≥10 reportes o en lista blanca |
 | ThreatFox | sin coincidencia | — | ≥1 IOC |
-| URLhaus | sin coincidencia | 1 URL relacionada | ≥2 URLs, o la URL con payloads |
+| URLhaus | sin coincidencia | 1 URL relacionada, o la URL sin payloads | ≥2 URLs, o la URL con payloads |
 | ANY.RUN | sin registro | nivel de amenaza 0 | nivel de amenaza ≥1 |
 | Shodan | no encontrado / ASN con 0 hosts | 1–2 puertos, sin vulns ni etiquetas | ≥3 puertos, vulns o etiquetas; ASN con hosts |
 | Hybrid Analysis | sin resultados | solo «sin veredicto» | cualquier veredicto |
