@@ -58,6 +58,19 @@
   border-color: hsl(var(--border));
 }
 
+/* The hand on whatever can be clicked (Tailwind 4 leaves buttons with the arrow), not while
+   disabled. In the base layer, so a cursor-* class still wins. */
+@layer base {
+  button:enabled,
+  select:enabled,
+  summary,
+  input:is([type="checkbox"], [type="radio"], [type="range"]):enabled,
+  label:has(input:is([type="checkbox"], [type="radio"]):enabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 body {
   margin: 0;
   background-color: hsl(var(--background));
