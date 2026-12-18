@@ -146,6 +146,31 @@ class SettingsTest(Base):
         self.assertEqual(lists(), (["TLP:Amber"], ["phishing"]))
         self.fails("InvalidMispTags", lambda: connectors.update_instance("share", self.inst, {"fixed_tags": [""]}))
 
+    def test_tag_groups(self):
+        tlp = [{"tag": "tlp:green", "local": False}, {"tag": "tlp:amber", "local": True}, "tlp:red"]
+        connectors.update_instance("share", self.inst, {
+            "fixed_tags": ["tlp:red"],
+            "tag_groups": [{"name": "TLP", "required": True, "tags": tlp},
+                           {"name": "Kind", "tags": ["phishing", "TLP:green", "malware"]}]})
+        target = misp_push.targets()[0]
+        # fixed wins over a group, the first group over a later one, a group over the optional tags
+        self.assertEqual((target["fixed_tags"], target["tags"]), (["tlp:red"], []))
+        self.assertEqual(target["tag_groups"], [{"name": "TLP", "required": True, "tags": ["tlp:green", "tlp:amber"]},
+                                                {"name": "Kind", "required": False, "tags": ["phishing", "malware"]}])
+        self.assertTrue(connectors.list_instances("share")[0]["tag_groups"][0]["tags"][1]["local"])
+
+    def test_invalid_tag_groups(self):
+        for groups in ("x", [3], [{"name": "", "tags": ["a", "b"]}], [{"name": "A", "tags": ["a"]}],
+                       [{"name": "A", "required": 1, "tags": ["a", "b"]}],
+                       [{"name": "A", "tags": ["a", "b"]}, {"name": "a", "tags": ["c", "d"]}],
+                       [{"name": "A", "tags": ["a", "b"]}, {"name": "B", "tags": ["b", "c"]}],
+                       [{"name": str(i), "tags": ["a", "b"]} for i in range(21)]):
+            self.fails("InvalidTagGroup", lambda: connectors.update_instance("share", self.inst, {"tag_groups": groups}))
+        self.fails("InvalidMispTags", lambda: connectors.update_instance("share", self.inst, {"tag_groups": [{"name": "A"}]}))
+        connectors.update_instance("share", self.inst, {"tag_groups": [{"name": "A", "tags": ["a", "b"]}]})
+        # making one of its two tags fixed leaves the group with a single choice
+        self.fails("InvalidTagGroup", lambda: connectors.update_instance("share", self.inst, {"fixed_tags": ["a"]}))
+
     def test_permissions_of_the_key(self):
         result = asyncio.run(misp_push.check_permissions(self.inst))
         self.assertEqual((result["org"], result["can_add"], result["can_publish"], result["can_tag"]), ("ORG", True, False, True))
@@ -179,6 +204,18 @@ class CreateTest(Base):
         self.assertEqual(self.misp.calls, [])
         self.create(tags=["TLP:Amber"])
         self.assertEqual(self.misp.events[UUID]["Tag"], [{"name": "tlp:amber", "local": False}])
+
+    def test_one_tag_per_group(self):
+        connectors.update_instance("share", self.inst, {"fixed_tags": ["fixed"], "tag_groups": [
+            {"name": "TLP", "required": True, "tags": ["tlp:green", {"tag": "tlp:amber", "local": True}]},
+            {"name": "Kind", "tags": ["phishing", "malware"]}]})
+        self.fails("MispTagGroupRequired", lambda: self.create(tags=[]))
+        self.fails("MispTagGroupRequired", lambda: self.create(tags=["phishing"]))
+        self.fails("MispTagGroupConflict", lambda: self.create(tags=["tlp:green", "TLP:Amber"]))
+        self.assertEqual(self.misp.calls, [])
+        self.create(tags=["TLP:AMBER"])
+        self.assertEqual(self.misp.events[UUID]["Tag"], [{"name": "fixed", "local": False}, {"name": "tlp:amber", "local": True}])
+        self.create(uuid="7d1f1c0e-0000-4000-8000-000000000007", tags=["malware", "tlp:green"])
 
     def test_distribution_comes_from_the_destination(self):
         connectors.update_instance("share", self.inst, {"distribution": 1})

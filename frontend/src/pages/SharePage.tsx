@@ -32,9 +32,17 @@ interface Target {
   threat_level: number
   fixed_tags: string[]
   tags: string[]
+  /** At most one tag of each (exactly one if required) */
+  tag_groups: TagGroup[]
   /** Set by the admin: every artifact that can carry the IDS flag does */
   ids_required: boolean
   allow_publish: boolean
+}
+
+interface TagGroup {
+  name: string
+  required: boolean
+  tags: string[]
 }
 
 interface Created extends MispExport {
@@ -157,7 +165,9 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
   const [created, setCreated] = useState<Created | null>(null)
 
   const target = targets.find(x => x.id === targetId) ?? targets[0]
-  const tags = pickedTags.filter(tag => target.tags.includes(tag))   // each destination has its own
+  // each destination has its own
+  const tags = pickedTags.filter(tag => target.tags.includes(tag) || target.tag_groups.some(g => g.tags.includes(tag)))
+  const missingGroups = target.tag_groups.filter(g => g.required && !g.tags.some(tag => tags.includes(tag)))
   const unsupported = entries.filter(e => !toArtifact(e.type, e.indicator)).length
   const uploaded = useCheck<PastEvent>('/misp/uploaded', target, rows)
   const existing = useCheck<MispEvent>('/misp/check', target, rows, 500)
@@ -242,7 +252,7 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
           </label>
           <div className={`${fieldLabel} md:col-span-3`}>
             <span aria-hidden="true">{t('mispEvent.tags')}</span>
-            <TagPicker fixed={target.fixed_tags} options={target.tags} value={tags} onChange={setPickedTags} />
+            <TagPicker fixed={target.fixed_tags} options={target.tags} groups={target.tag_groups} value={tags} onChange={setPickedTags} />
           </div>
         </section>
 
@@ -309,9 +319,12 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
       </fieldset>
 
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {missingGroups.length > 0 && rows.length > 0 && (
+        <p className="text-sm text-amber-600 dark:text-amber-400">{t('mispEvent.tagGroupMissing', { groups: missingGroups.map(g => g.name).join(', ') })}</p>
+      )}
       {uncertain && <p className="text-sm text-amber-600 dark:text-amber-400">{rich(t('mispEvent.uncertain'))}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={sending || rows.length === 0 || tooMany || !info.trim()} className="gap-2">
+        <Button type="submit" disabled={sending || rows.length === 0 || tooMany || !info.trim() || missingGroups.length > 0} className="gap-2">
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
           {sending ? t('mispEvent.submitting') : uncertain ? t('mispEvent.retry') : t('mispEvent.submit', { name: target.name })}
         </Button>
@@ -326,32 +339,62 @@ function EventForm({ targets, entries, riskThreshold, onAnother }: {
 }
 
 /** The tags an admin set up for the destination, the only ones an event can carry: the
- *  fixed ones, shown but not removable, and the ones to choose from. */
-function TagPicker({ fixed, options, value, onChange }: {
+ *  fixed ones, shown but not removable, the ones to choose from, and the groups of which
+ *  only one can be chosen (picking another replaces it). */
+function TagPicker({ fixed, options, groups, value, onChange }: {
   fixed: string[]
   options: string[]
+  groups: TagGroup[]
   value: string[]
   onChange: (tags: string[]) => void
 }) {
   const { t } = useI18n()
-  if (fixed.length + options.length === 0) return <p className="text-xs text-muted-foreground">{rich(t('mispEvent.noTags'))}</p>
+  if (fixed.length + options.length + groups.length === 0) return <p className="text-xs text-muted-foreground">{rich(t('mispEvent.noTags'))}</p>
+  const chip = (on: boolean) => `inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs break-all transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+    on ? 'border-primary bg-primary/15 text-foreground font-medium' : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`
   return (
-    <div role="group" aria-label={t('mispEvent.tags')} className="flex flex-wrap gap-1.5">
-      {fixed.map(tag => (
-        <span key={tag} title={t('mispEvent.tagFixed')}
-          className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary bg-primary/15 px-2.5 py-1 text-xs font-medium text-foreground break-all">
-          <Lock className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />{tag}
-          <span className="sr-only">({t('mispEvent.tagFixed')})</span>
-        </span>
-      ))}
-      {options.map(tag => {
-        const on = value.includes(tag)
+    <div className="flex flex-col gap-2">
+      {fixed.length + options.length > 0 && (
+        <div role="group" aria-label={t('mispEvent.tags')} className="flex flex-wrap gap-1.5">
+          {fixed.map(tag => (
+            <span key={tag} title={t('mispEvent.tagFixed')}
+              className="inline-flex items-center gap-1 rounded-full border border-dashed border-primary bg-primary/15 px-2.5 py-1 text-xs font-medium text-foreground break-all">
+              <Lock className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />{tag}
+              <span className="sr-only">({t('mispEvent.tagFixed')})</span>
+            </span>
+          ))}
+          {options.map(tag => {
+            const on = value.includes(tag)
+            return (
+              <button key={tag} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter(v => v !== tag) : [...value, tag])}
+                className={chip(on)}>
+                {on && <Check className="h-3 w-3 shrink-0 text-primary" />}{tag}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {groups.map(g => {
+        const missing = g.required && !g.tags.some(tag => value.includes(tag))
         return (
-          <button key={tag} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter(v => v !== tag) : [...value, tag])}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs break-all transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-              on ? 'border-primary bg-primary/15 text-foreground font-medium' : 'border-border text-muted-foreground hover:bg-muted/60 hover:text-foreground'}`}>
-            {on && <Check className="h-3 w-3 shrink-0 text-primary" />}{tag}
-          </button>
+          <div key={g.name} role="radiogroup" aria-label={g.name} aria-required={g.required} className="flex flex-wrap items-center gap-1.5">
+            <span className={`mr-1 text-xs ${missing ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground'}`}>
+              <span className="font-medium text-foreground">{g.name}</span> · {t(g.required ? 'mispEvent.tagGroupRequired' : 'mispEvent.tagGroupOne')}
+            </span>
+            {g.tags.map(tag => {
+              const on = value.includes(tag)
+              const others = value.filter(v => !g.tags.includes(v))
+              return (
+                <button key={tag} type="button" role="radio" aria-checked={on}
+                  // a required group can't be left empty once chosen; an optional one can
+                  onClick={() => onChange(on ? (g.required ? value : others) : [...others, tag])}
+                  className={chip(on)}>
+                  <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full border ${on ? 'border-primary bg-primary' : 'border-muted-foreground'}`} />
+                  {tag}
+                </button>
+              )
+            })}
+          </div>
         )
       })}
     </div>

@@ -77,7 +77,9 @@ def targets() -> list[dict]:
     """Where an analyst can upload to, with the defaults and the tags for a new event (only
     their names: local or global is the admin's business)."""
     return [{**{f: i[f] for f in ("id", "name", "distribution", "threat_level", "ids_required", "allow_publish")},
-             **{f: [t["tag"] for t in i[f]] for f in ("fixed_tags", "tags")}}
+             **{f: [t["tag"] for t in i[f]] for f in ("fixed_tags", "tags")},
+             "tag_groups": [{"name": g["name"], "required": g["required"], "tags": [t["tag"] for t in g["tags"]]}
+                            for g in i["tag_groups"]]}
             for i in connectors.instances("share") if i["url"] and i["key"]]
 
 
@@ -256,12 +258,23 @@ def _clean_event(req: dict, inst: dict) -> dict:
     if not 0 <= req["analysis"] <= 2:
         _fail("analysis must be 0–2.")
     tags = list(inst["fixed_tags"])
-    allowed = {t["tag"].casefold(): t for t in tags + inst["tags"]}   # with the admin's spelling
+    grouped = [t for g in inst["tag_groups"] for t in g["tags"]]
+    allowed = {t["tag"].casefold(): t for t in tags + inst["tags"] + grouped}   # with the admin's spelling
+    group_of = {t["tag"].casefold(): g["name"] for g in inst["tag_groups"] for t in g["tags"]}
+    chosen: dict[str, str] = {}   # group → its tag
     for tag in connectors.validate_tags(req["tags"]):
         if tag.casefold() not in allowed:
             raise api_error(422, "MispTagNotAllowed", f"The tag {tag} is not among the destination's tags.")
+        if (group := group_of.get(tag.casefold())) is not None:
+            if group in chosen:
+                raise api_error(422, "MispTagGroupConflict",
+                                f"Only one tag of the group {group} can be chosen ({chosen[group]}, {tag}).")
+            chosen[group] = tag
         if allowed[tag.casefold()] not in tags:
             tags.append(allowed[tag.casefold()])
+    for g in inst["tag_groups"]:
+        if g["required"] and g["name"] not in chosen:
+            raise api_error(422, "MispTagGroupRequired", f"Choose one tag of the group {g['name']}.")
     if not 1 <= len(req["attributes"]) <= MAX_ATTRIBUTES:
         _fail(f"An event needs 1–{MAX_ATTRIBUTES} artifacts.")
 

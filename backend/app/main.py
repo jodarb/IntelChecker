@@ -400,6 +400,8 @@ class ShareRequest(MispRequest):
     # [{"tag": name, "local": bool}]; a bare name is a global tag
     fixed_tags: list[dict | str] | None = None  # on every event
     tags: list[dict | str] | None = None        # the analyst can choose these
+    # [{"name", "required", "tags": [{tag, local}]}]: at most one tag of each (exactly one if required)
+    tag_groups: list[dict] | None = None
     ids_required: bool | None = None            # every attribute goes with to_ids
     allow_publish: bool | None = None
 
@@ -496,6 +498,9 @@ def _log_value(instance: dict, field: str):
         return ", ".join(f"{r['tag']} ({r['score']})" for r in value or []) or "-"
     if field in ("fixed_tags", "tags"):
         return ", ".join(f"{t['tag']} ({'local' if t['local'] else 'global'})" for t in value or []) or "-"
+    if field == "tag_groups":
+        return "; ".join(f"{g['name']}{' [required]' if g['required'] else ''}: "
+                         + _log_value({"tags": g["tags"]}, "tags") for g in value or []) or "-"
     return value
 
 
@@ -505,7 +510,7 @@ def _create_instance(kind: str, req: MispRequest, admin: dict) -> dict:
                   name=created.get("name"), url=created.get("url"), verify_ssl=created.get("verify_ssl"),
                   client_cert=created.get("client_cert") or None,
                   risk_tags=_log_value(created, "risk_tags") if created.get("risk_tags") else None,
-                  **{f: _log_value(created, f) for f in ("distribution", "threat_level", "fixed_tags", "tags", "ids_required",
+                  **{f: _log_value(created, f) for f in ("distribution", "threat_level", "fixed_tags", "tags", "tag_groups", "ids_required",
                                                  "allow_publish")
                      if f in created})
     return created
@@ -517,8 +522,8 @@ def _update_instance(kind: str, instance_id: str, req: MispRequest, admin: dict)
     updated = connectors.update_instance(kind, instance_id, fields)
     # name always (old->new when renamed), then each changed field; the key only as "changed".
     changes = {"name": updated.get("name")}
-    # Making a tag fixed takes it out of the optional ones, sent or not.
-    touched = [*fields, "tags"] if "fixed_tags" in fields and "tags" not in fields else fields
+    # Making a tag fixed or grouped takes it out of the groups / optional ones, sent or not.
+    touched = list(dict.fromkeys([*fields, *(("tag_groups", "tags") if {"fixed_tags", "tag_groups"} & set(fields) else ())]))
     changes.update({f: f"{_log_value(before, f)}->{_log_value(updated, f)}" for f in touched
                     if f != "key" and _log_value(before, f) != _log_value(updated, f)})
     if fields.get("key") is not None:

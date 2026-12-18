@@ -96,14 +96,18 @@ _MAX_SECRET = 1024
 _MAX_RISK_TAGS = 200
 _MAX_TAG_LENGTH = 255
 _MAX_SHARE_TAGS = 200
+_MAX_TAG_GROUPS = 20
 
 # Defaults of a share destination (a MISP that receives events, services/misp_push.py):
 # what a new event starts with, the tags every event carries (fixed_tags), the ones that
-# can be chosen for it (tags; never one of the fixed ones), whether every attribute is
-# flagged for detection (ids_required) or the user decides, and whether it can be
-# published from here. Tags are [{"tag": name, "local": bool}]: MISP keeps a local tag to
-# itself when it synchronises the event, a global one travels with it.
-_SHARE_DEFAULTS = {"distribution": 0, "threat_level": 4, "fixed_tags": [], "tags": [],
+# can be chosen for it (tags; never one of the fixed ones), the groups of tags of which at
+# most one can be chosen (tag_groups: [{"name", "required", "tags"}]; with required,
+# exactly one), whether every attribute is flagged for detection (ids_required) or the
+# user decides, and whether it can be published from here. A tag is in one place only:
+# fixed, then the first group that has it, then the optional ones. Tags are
+# [{"tag": name, "local": bool}]: MISP keeps a local tag to itself when it synchronises
+# the event, a global one travels with it.
+_SHARE_DEFAULTS = {"distribution": 0, "threat_level": 4, "fixed_tags": [], "tags": [], "tag_groups": [],
                    "ids_required": False, "allow_publish": False}
 _SHARE_TAG_FIELDS = ("fixed_tags", "tags")
 
@@ -295,7 +299,9 @@ def instances(kind: str) -> list[dict]:
             "weight": m.get("weight", k["weight"]),
             "knowledge_weight": m.get("knowledge_weight", k["knowledge_weight"]),
             **({"risk_tags": m.get("risk_tags") or []} if kind == "misp" else {}),
-            **({f: _share_tags(m.get(f)) if f in _SHARE_TAG_FIELDS else m.get(f, default)
+            **({f: _share_tags(m.get(f)) if f in _SHARE_TAG_FIELDS
+                else [{**g, "tags": _share_tags(g["tags"])} for g in m.get(f) or []] if f == "tag_groups"
+                else m.get(f, default)
                 for f, default in _SHARE_DEFAULTS.items()} if kind == "share" else {}),
         } for m in _stored(kind)),
         key=lambda m: int(k["id_re"].match(m["id"]).group(1)),
@@ -393,6 +399,30 @@ def _validate_share_tags(value) -> list[dict]:
     return [{"tag": name, "local": local[name.casefold()]} for name in names]
 
 
+def _validate_tag_groups(value) -> list[dict]:
+    """Groups of tags of which at most one goes on an event: [{name, required, tags}]."""
+    def fail(message: str):
+        raise api_error(422, "InvalidTagGroup", message)
+
+    if not isinstance(value, list) or len(value) > _MAX_TAG_GROUPS:
+        fail(f"tag_groups must be a list of at most {_MAX_TAG_GROUPS} groups.")
+    out, names = [], set()
+    for g in value:
+        if not isinstance(g, dict):
+            fail("Each group must be {name, required, tags}.")
+        name = g.get("name")
+        name = name.strip() if isinstance(name, str) else ""
+        if not 1 <= len(name) <= 64 or not name.isprintable():
+            fail("The name of a group must be 1–64 printable characters.")
+        if name.casefold() in names:
+            fail(f"There are two groups named {name}.")
+        names.add(name.casefold())
+        if not isinstance(g.get("required", False), bool):
+            fail("required must be true or false.")
+        out.append({"name": name, "required": g.get("required", False), "tags": _validate_share_tags(g.get("tags"))})
+    return out
+
+
 def _validate_share(fields: dict, current: dict | None) -> dict:
     """The fields only a share destination has."""
     def fail(message: str):
@@ -408,10 +438,22 @@ def _validate_share(fields: dict, current: dict | None) -> dict:
     for field in _SHARE_TAG_FIELDS:
         if field in fields:
             out[field] = _validate_share_tags(fields[field])
-    if "fixed_tags" in out or "tags" in out:   # a tag in both lists is fixed
+    if "tag_groups" in fields:
+        out["tag_groups"] = _validate_tag_groups(fields["tag_groups"])
+    if any(f in out for f in ("fixed_tags", "tags", "tag_groups")):
+        # A tag in one place only: fixed, then the first group that has it, then optional.
         merged = {**(current or {}), **out}
-        fixed = {t["tag"].casefold() for t in _share_tags(merged.get("fixed_tags"))}
-        out["tags"] = [t for t in _share_tags(merged.get("tags")) if t["tag"].casefold() not in fixed]
+        taken = {t["tag"].casefold() for t in _share_tags(merged.get("fixed_tags"))}
+        groups = []
+        for g in merged.get("tag_groups") or []:
+            tags = [t for t in _share_tags(g["tags"]) if t["tag"].casefold() not in taken]
+            if len(tags) < 2:
+                raise api_error(422, "InvalidTagGroup",
+                                f"The group {g['name']} needs at least two tags that aren't fixed or in another group.")
+            taken.update(t["tag"].casefold() for t in tags)
+            groups.append({**g, "tags": tags})
+        out["tag_groups"] = groups
+        out["tags"] = [t for t in _share_tags(merged.get("tags")) if t["tag"].casefold() not in taken]
     for field in ("ids_required", "allow_publish"):
         if field in fields:
             if not isinstance(fields[field], bool):
