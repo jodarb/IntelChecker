@@ -7,6 +7,7 @@ export const LABELS: Record<string, string> = {
   mitreattack: 'MITRE ATT&CK',
   recordedfuture: 'Recorded Future',
   malpedia: 'Malpedia',
+  picus: 'Picus',
   ransomwarelive: 'ransomware.live',
   opencti_1: 'OpenCTI',
 }

@@ -196,6 +196,14 @@ interface MitreActorResponse {
   techniques?: MitreTechnique[]
   software?: Named[]
 }
+interface PicusActorResponse {
+  found?: unknown
+  exact?: unknown
+  actor?: { name?: unknown; aliases?: unknown } | null
+  families?: unknown
+  cves?: unknown
+}
+
 interface MalpediaActorResponse {
   found?: unknown
   exact?: unknown
@@ -403,6 +411,10 @@ function identify(engineId: string, source: string, data: unknown, query: string
   if (engineId.startsWith('opencti_')) {
     const d = data as OpenCtiActorResponse | null
     return d?.kind === 'actor' && d?.found === true ? mk(d?.entity?.value, arr(d?.actor?.aliases), d?.exact) : null
+  }
+  if (engineId === 'picus') {
+    const d = data as PicusActorResponse | null
+    return d?.found === true ? mk(d?.actor?.name, arr(d?.actor?.aliases), d?.exact) : null
   }
   if (engineId === 'ransomwarelive') {
     const d = data as RansomwareLiveResponse | null
@@ -653,6 +665,13 @@ export function computeActorProfile(
         const title = text(rep?.name)
         if (title) incidents.push({ date: str(rep?.published) ?? undefined, title, kind: 'report', source: src, link: text(rep?.link) ?? undefined })
       }
+    } else if (id === 'picus') {
+      const d = data as PicusActorResponse
+      aliases.add(d.actor?.name, src)
+      arr(d.actor?.aliases).forEach(a => aliases.add(a, src))
+      // Malware its threats say the actor uses ("Zebrocy … used by APT28"): attributed.
+      arr<Named>(d.families).forEach(f => addFamily(arsenalOwn, f?.name, src))
+      arr(d.cves).forEach(c => vuln(c, src))
     } else if (id === 'ransomwarelive') {
       const d = data as RansomwareLiveResponse
       const groups = arr<RansomwareLiveGroup>(d.groups)

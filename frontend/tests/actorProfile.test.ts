@@ -125,6 +125,28 @@ describe('computeActorProfile · identity', () => {
     assert.equal(p.name, 'Storm-9999')
   })
 
+  it('Picus: joins the actor by a shared alias and adds its aliases, without naming it', () => {
+    const picus = ok({
+      found: true, exact: false, actor: { name: 'APT28', aliases: ['Fancy Bear', 'Forest Blizzard', 'BlueDelta'] }, threats_total: 15,
+      families: [{ name: 'Zebrocy', count: 46 }, { name: 'X-AGENT', count: 2 }], cves: ['CVE-2017-0262'],
+    })
+    const p = computeActorProfile(engines('mitreattack', 'picus'), {
+      mitreattack: mitre('APT28', ['Fancy Bear', 'Sofacy']),
+      picus,
+    }, 'Fancy Bear')
+    assert.equal(p.status, 'confirmed')
+    assert.equal(p.name, 'APT28')
+    assert.deepEqual(p.identities.map(i => i.engineId).sort(), ['mitreattack', 'picus'])
+    const blue = p.aliasTable.find(a => a.value === 'BlueDelta')
+    assert.deepEqual(blue?.sources, ['Picus'])
+    assert.deepEqual(p.aliasTable.find(a => a.value === 'Fancy Bear')?.sources.sort(), ['MITRE ATT&CK', 'Picus'])
+    assert.ok(values(p.arsenal).includes('Zebrocy'))
+    assert.deepEqual(p.vulns.find(c => c.value === 'CVE-2017-0262')?.sources, ['Picus'])
+    // Not a curated catalogue: alone, it doesn't confirm the actor.
+    const alone = computeActorProfile(engines('picus'), { picus }, 'Fancy Bear')
+    assert.equal(alone.status, 'single')
+  })
+
   it('a curated catalogue matching exactly is enough to confirm', () => {
     const p = computeActorProfile(engines('malpedia'), { malpedia: malpedia('APT5') }, 'APT5')
     assert.equal(p.status, 'confirmed')

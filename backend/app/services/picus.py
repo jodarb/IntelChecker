@@ -281,6 +281,82 @@ def match_actor(needle: str, actors: list[dict]) -> tuple[dict | None, bool]:
     return None, False
 
 
+# Intelligence on the actor read from its threats: the library has no fields for it, but
+# Picus names what each action reproduces ("Zebrocy Downloader used by APT28 Threat Group in
+# Dear Joohn Campaign .DOCX Email Attack Variant-4") and endpoint scenarios carry the MITRE
+# techniques by tactic (names only, no ids) and the actor's description.
+_USED_BY = re.compile(r"^(.+?)\s+used\s+by\s", re.I)
+_TOOL = re.compile(r"\busing\s+(?:the\s+)?([\w.-]+?)(?:\.exe)?\s+Tool\b", re.I)
+_CAMPAIGN = re.compile(r"\bin\s+(?:the\s+)?(.+?)\s+Campaign\b|\b(Operation\s+[A-Z][\w-]+)")
+_KIND_WORDS = {"downloader", "dropper", "loader", "malware", "trojan", "backdoor", "rat", "infostealer", "stealer",
+               "rootkit", "uefi", "macos", "windows", "linux", "android", "payload", "variant", "implant", "banking"}
+_GENERIC = re.compile(r"exploit|vulnerabilit|\bCVE-|document|macro|^(the|a|an|custom|generic)$", re.I)
+_TEMPLATE_DESC = re.compile(r"^\s*This threat\b", re.I)
+
+
+def _family(action: str) -> str | None:
+    m = _USED_BY.match(action)
+    if not m:
+        return None
+    words = m.group(1).split()
+    while words and words[-1].lower() in _KIND_WORDS:
+        words.pop()
+    name = " ".join(words).strip()
+    return name if name and not _GENERIC.search(name) else None
+
+
+def _ranked(counts: dict[str, int]) -> list[dict]:
+    return [{"name": k, "count": v} for k, v in sorted(counts.items(), key=lambda x: (-x[1], x[0].lower()))]
+
+
+def actor_intel(threats: list[dict], names: list[str]) -> dict:
+    """Families, tools, campaigns, techniques, CVEs, OS and description of the actor."""
+    own = {_norm(n) for n in names}
+    # The description of the actor itself: one that names it (others describe a malware).
+    named = re.compile("|".join(r"\b" + re.escape(n) + r"\b" for n in names if len(n) >= 4) or r"(?!)", re.I)
+    families: dict[str, int] = {}
+    tools: dict[str, int] = {}
+    campaigns: dict[str, int] = {}
+    techniques: dict[str, set] = {}
+    cves: set[str] = set()
+    systems: set[str] = set()
+    description = ""
+    seen_family: dict[str, str] = {}
+    for t in threats:
+        actions = _actions(t)
+        text = " ".join([t.get("name") or "", t.get("description") or "", *actions])
+        cves |= {c.upper() for c in _CVE_RE.findall(text)}
+        systems |= {x for x in t.get("affected_os") or [] if isinstance(x, str)}
+        desc = (t.get("description") or "").strip()
+        if desc and not _TEMPLATE_DESC.match(desc) and named.search(desc) and len(desc) > len(description):
+            description = desc
+        for m in t.get("mitre_attack") or []:
+            if isinstance(m, dict) and isinstance(m.get("tactic"), str):
+                techniques.setdefault(m["tactic"].strip(), set()).update(
+                    x.strip() for x in m.get("techniques") or [] if isinstance(x, str) and x.strip())
+        for a in [t.get("name") or "", *actions]:
+            if (fam := _family(a)) and _norm(fam) not in own:
+                key = _norm(fam)
+                label = seen_family.setdefault(key, fam)
+                families[label] = families.get(label, 0) + 1
+            for tool in _TOOL.findall(a):
+                if not _GENERIC.search(tool):
+                    tools[tool] = tools.get(tool, 0) + 1
+            for c1, c2 in _CAMPAIGN.findall(a):
+                c = (c1 or c2).strip()
+                if c and _norm(c) not in own and not _norm(c).startswith(tuple(own)):
+                    campaigns[c] = campaigns.get(c, 0) + 1
+    return {
+        "description": description,
+        "families": _ranked(families),
+        "tools": _ranked(tools),
+        "campaigns": _ranked(campaigns),
+        "techniques": [{"tactic": k, "techniques": sorted(v)} for k, v in sorted(techniques.items()) if v],
+        "cves": sorted(cves),
+        "os": sorted(systems),
+    }
+
+
 async def _lookup_actor(actor: str) -> dict:
     needle = actor.strip()
     if not needle:
@@ -291,16 +367,14 @@ async def _lookup_actor(actor: str) -> dict:
         if not match:
             return {"found": False, "query": needle}
         threats, total = await _paged(client, base, refresh_token, {"threat_actors": match["name"]}, _MAX_ACTOR_THREATS)
-    compact = _sort([_compact(t) for t in threats])
     return {
         "found": True,
         "exact": exact,
         "query": needle,
         "actor": match,
+        # How many threats of the library the intelligence below was read from.
         "threats_total": total,
-        "severities": _severities(compact),
-        "cves": sorted({c for t in compact for c in t["cves"]}),
-        "threats": compact,
+        **actor_intel(threats, [match["name"], *match["aliases"]]),
     }
 
 

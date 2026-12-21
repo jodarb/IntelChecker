@@ -31,10 +31,19 @@ def threat(i: int, name: str, actor: str | None = None, desc: str = "", action: 
 
 
 # 150 threats: two pages of the library.
-LIBRARY = [threat(i, f"Filler {i}") for i in range(1, 148)] + [
-    threat(200, "APT29 Campaign", "APT29", sev="Medium"),
+_scenario = threat(203, "APT29 Threat Group Campaign", "APT29", action="Take Screen Capture using Nircmdc Tool",
+                   desc="APT29, also known as Cozy Bear, is a Russian state-sponsored group.")
+_scenario["mitre_attack"] = [{"tactic": "Collection", "techniques": ["Screen Capture"]},
+                             {"tactic": "Discovery", "techniques": ["Process Discovery", "Account Discovery"]}]
+LIBRARY = [threat(i, f"Filler {i}") for i in range(1, 146)] + [
+    threat(200, "APT29 Email Threat", "APT29", sev="Medium",
+           desc="KANDYKORN steals data from the victim's computer, a longer text that names no actor at all.",
+           action="WINELOADER Backdoor used by APT29 Threat Group in Operation Diplomat .ZIP Email Attack Variant-1"),
+    _scenario,
     threat(201, "Log4j Web Attack Campaign", desc="Exploits CVE-2021-44228 in Apache Log4j."),
     threat(202, "PAN-OS Campaign", "APT29", action="PAN-OS GlobalProtect cve-2024-3400 Command Injection"),
+    threat(204, "APT29 Download Threat", "APT29",
+           action="Wineloader Malware used by APT29 Threat Group .EXE Download Attack Variant-2"),
 ]
 
 
@@ -90,12 +99,22 @@ class PicusTest(unittest.TestCase):
         d = self.run_("cozy bear", "threat-actor")
         self.assertEqual((d["found"], d["exact"], d["actor"]["name"]), (True, False, "APT29"))
         self.assertEqual(d["actor"]["aliases"], ["Cozy Bear", "The Dukes"])
-        self.assertEqual(d["threats_total"], 2)
-        # High before Medium; CVEs found in action names, upper-cased.
-        self.assertEqual([t["name"] for t in d["threats"]], ["PAN-OS Campaign", "APT29 Campaign"])
-        self.assertEqual(d["cves"], ["CVE-2024-3400"])
-        self.assertEqual(d["severities"], {"High": 1, "Medium": 1})
+        self.assertEqual(d["threats_total"], 4)
+        self.assertNotIn("threats", d)
         self.assertTrue(all(c.startswith("/v1/") for c in self.fake.calls))
+
+    def test_actor_intelligence(self):
+        d = self.run_("APT29", "threat-actor")
+        # Families from "<name> <kind> used by …", merged ignoring case; the first spelling wins.
+        self.assertEqual(d["families"], [{"name": "WINELOADER", "count": 2}])
+        self.assertEqual(d["tools"], [{"name": "Nircmdc", "count": 1}])
+        self.assertEqual(d["campaigns"], [{"name": "Operation Diplomat", "count": 1}])
+        self.assertEqual(d["cves"], ["CVE-2024-3400"])
+        self.assertEqual(d["techniques"], [{"tactic": "Collection", "techniques": ["Screen Capture"]},
+                                           {"tactic": "Discovery", "techniques": ["Account Discovery", "Process Discovery"]}])
+        # The description that names the actor, not the longer one about a malware.
+        self.assertTrue(d["description"].startswith("APT29, also known as Cozy Bear"))
+        self.assertEqual(d["os"], ["Windows"])
 
     def test_actor_unknown(self):
         self.assertEqual(self.run_("Nobody", "threat-actor"), {"found": False, "query": "Nobody"})

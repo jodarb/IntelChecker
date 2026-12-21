@@ -17,6 +17,8 @@ interface PicusThreat {
   cve_actions?: string[]
 }
 
+interface Ranked { name: string; count: number }
+
 interface PicusResponse {
   found?: boolean
   exact?: boolean
@@ -27,6 +29,13 @@ interface PicusResponse {
   severities?: Record<string, number>
   cves?: string[]
   threats?: PicusThreat[]
+  // Threat actors: intelligence read from the library's threats.
+  description?: string
+  families?: Ranked[]
+  tools?: Ranked[]
+  campaigns?: Ranked[]
+  techniques?: { tactic: string; techniques: string[] }[]
+  os?: string[]
   library_size?: number
   library_updated?: string | null
   error?: { code: string; message: string }
@@ -78,6 +87,48 @@ function ThreatRow({ th, showCveActions }: { th: PicusThreat; showCveActions: bo
   )
 }
 
+const names = (items: Ranked[] | undefined) => (items ?? []).map(x => x.name)
+
+/** Threat actor: what Picus knows of it (aliases, malware, campaigns, techniques…). */
+function ActorIntel({ data }: { data: PicusResponse }) {
+  const { t } = useI18n()
+  const techniques = data.techniques ?? []
+  const cves = data.cves ?? []
+  const nothing = !data.description && !names(data.families).length && !names(data.campaigns).length && !techniques.length && !cves.length
+  return (
+    <>
+      {data.exact === false && data.actor?.name && <Note>{t('picus.alias', { name: data.actor.name })}</Note>}
+      {data.description && <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-line">{data.description}</p>}
+      <FieldGrid>
+        <Field label={t('picus.actor')} value={data.actor?.name} />
+        <Field label={t('picus.os')} value={(data.os ?? []).join(', ') || undefined} />
+      </FieldGrid>
+      <Field label={t('picus.aliases')} value={<Chips items={data.actor?.aliases ?? []} max={20} />} />
+      {names(data.families).length > 0 && (
+        <Field label={t('picus.families', { n: names(data.families).length })} value={<Chips items={names(data.families)} max={30} />} />
+      )}
+      {names(data.tools).length > 0 && <Field label={t('picus.tools', { n: names(data.tools).length })} value={<Chips items={names(data.tools)} />} />}
+      {names(data.campaigns).length > 0 && (
+        <Field label={t('picus.campaigns', { n: names(data.campaigns).length })} value={<Chips items={names(data.campaigns)} />} />
+      )}
+      {cves.length > 0 && <Field label={t('picus.cves', { n: cves.length })} value={<Chips items={cves} max={20} />} />}
+      {techniques.length > 0 && (
+        <Field label={t('picus.techniques', { n: techniques.reduce((n, x) => n + x.techniques.length, 0) })} value={
+          <span className="flex flex-col gap-1 font-normal">
+            {techniques.map(x => (
+              <span key={x.tactic} className="text-xs">
+                <span className="text-muted-foreground">{x.tactic}:</span> {x.techniques.join(', ')}
+              </span>
+            ))}
+          </span>
+        } />
+      )}
+      {nothing && <Note>{t('picus.noIntel')}</Note>}
+      <p className="text-xs text-muted-foreground">{t('picus.fromThreats', { n: data.threats_total ?? 0 })}</p>
+    </>
+  )
+}
+
 export default function PicusCard({ loading, error, data, score = null, weight = null }: Props) {
   const { t, locale } = useI18n()
   const isCve = typeof data?.cve === 'string'
@@ -88,30 +139,16 @@ export default function PicusCard({ loading, error, data, score = null, weight =
     .map(([s, n]) => `${n} ${s}`).join(' · ')
 
   return (
-    <SourceCard title="Picus" loading={loading} error={error} data={data} score={score} weight={weight} hasResult={hasThreats}>
+    <SourceCard title="Picus" loading={loading} error={error} data={data} score={score} weight={weight} hasResult={isCve ? hasThreats : found}>
       {!found && <Note>{t(isCve ? 'picus.notFound.cve' : 'picus.notFound.actor')}</Note>}
-      {found && (
+      {found && !isCve && <ActorIntel data={data!} />}
+      {found && isCve && (
         <>
-          {hasThreats
-            ? <Note>{t(isCve ? 'picus.about.cve' : 'picus.about.actor')}</Note>
-            : <Note>{t('picus.noThreats')}</Note>}
-          {!isCve && data?.exact === false && data?.actor?.name && <Note>{t('picus.alias', { name: data.actor.name })}</Note>}
-          {!isCve && (
-            <>
-              <FieldGrid>
-                <Field label={t('picus.actor')} value={data?.actor?.name} />
-                <Field label={t('picus.threats', { n: data?.threats_total ?? 0 })} value={severities || '—'} />
-              </FieldGrid>
-              <Field label={t('picus.aliases')} value={<Chips items={data?.actor?.aliases ?? []} max={20} />} />
-              {(data?.cves ?? []).length > 0 && (
-                <Field label={t('picus.cves', { n: data!.cves!.length })} value={<Chips items={data!.cves!} max={20} />} />
-              )}
-            </>
-          )}
-          {isCve && <Field label={t('picus.threats', { n: data?.threats_total ?? 0 })} value={severities || '—'} />}
+          <Note>{t('picus.about.cve')}</Note>
+          <Field label={t('picus.threats', { n: data?.threats_total ?? 0 })} value={severities || '—'} />
           {threats.length > 0 && (
             <ul className="flex flex-col gap-1.5">
-              {threats.map((th, i) => <ThreatRow key={th.id ?? i} th={th} showCveActions={isCve} />)}
+              {threats.map((th, i) => <ThreatRow key={th.id ?? i} th={th} showCveActions />)}
             </ul>
           )}
         </>
