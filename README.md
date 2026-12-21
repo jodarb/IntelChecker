@@ -98,8 +98,8 @@ Many sources work with no API key at all, and most others have a free tier.
 | **Malware & IOC feeds** | ThreatFox · URLhaus · MalwareBazaar · YARAify · SSLBL · OpenPhish · PhishTank · TweetFeed |
 | **Sandboxes** | ANY.RUN · Hybrid Analysis · urlscan.io |
 | **Infrastructure context** | Shodan · IPinfo · RIPEstat · Tor exit nodes · RDAP · Tranco · Certificate Transparency · CIRCL Passive DNS · CIRCL hashlookup |
-| **Threat actors** | MITRE ATT&CK · Malpedia · Recorded Future · OTX · OpenCTI · ransomware.live |
-| **Vulnerabilities** | NVD · CISA KEV · VulnCheck KEV · EPSS · OSV · OTX · OpenCTI |
+| **Threat actors** | MITRE ATT&CK · Malpedia · Recorded Future · OTX · OpenCTI · ransomware.live · Picus |
+| **Vulnerabilities** | NVD · CISA KEV · VulnCheck KEV · EPSS · OSV · OTX · OpenCTI · Picus |
 | **Companies** | Wikidata · GLEIF · ransomware.live · Hudson Rock · Have I Been Pwned · GDELT · SEC EDGAR · Companies House · Annuaire des Entreprises · BORME · Recorded Future |
 | **Your platforms** | MISP (N instances) · OpenCTI (N instances, 6.0+) |
 

@@ -34,6 +34,7 @@ import CisaKevCard from '@/components/results/CisaKevCard'
 import EpssCard from '@/components/results/EpssCard'
 import OpenTipCard from '@/components/results/OpenTipCard'
 import VulnCheckKevCard from '@/components/results/VulnCheckKevCard'
+import PicusCard from '@/components/results/PicusCard'
 import WikidataCard from '@/components/results/WikidataCard'
 import GleifCard from '@/components/results/GleifCard'
 import RansomwareLiveCard from '@/components/results/RansomwareLiveCard'
@@ -336,6 +337,13 @@ export const STATIC_ENGINES: EngineConfig[] = [
     supports: ['domain', 'url'],
     component: CertsCard as React.ComponentType<CardProps>,
     logo: '/logos/certs.svg',
+  },
+  {
+    id: 'picus',
+    label: 'Picus',
+    supports: ['threat-actor', 'cve'],
+    component: PicusCard as React.ComponentType<CardProps>,
+    logo: '/logos/picus.ico',
   },
   // Companies
   {

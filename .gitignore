@@ -35,3 +35,6 @@ Thumbs.db
 
 # OpenCTI schema cache of backend/tests/opencti_schema_check.py
 backend/tests/.opencti-schema/
+
+# Local secrets dropped at the repo root
+tokenpicus.txt

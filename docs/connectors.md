@@ -47,6 +47,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [VulnCheck KEV](https://vulncheck.com/kev) *(known exploited, earlier and wider than CISA)* |  |  |  |  |  |  | ✅ |  |
 | [EPSS · FIRST](https://www.first.org/epss) *(exploitation probability)* |  |  |  |  |  |  | ✅ |  |
 | [OSV](https://osv.dev) *(open source advisories, GitHub's included: affected packages, fixed versions)* |  |  |  |  |  |  | ✅ |  |
+| [Picus](https://www.picussecurity.com) *(Threat Library: simulated threats emulating the actor / exploiting the CVE)* |  |  |  |  |  | ✅ | ✅ |  |
 | [Wikidata](https://www.wikidata.org) *(sector, countries, subsidiaries)* |  |  |  |  |  |  |  | ✅ |
 | [GLEIF](https://www.gleif.org) *(legal entity, LEI, parent / subsidiaries)* |  |  |  |  |  |  |  | ✅ |
 | [SEC EDGAR](https://www.sec.gov/edgar) *(US-listed companies: SIC industry, incorporation, subsidiaries)* |  |  |  |  |  |  |  | ✅ |
@@ -103,6 +104,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [VulnCheck KEV](https://vulncheck.com/kev) | [`VULNCHECK_API_KEY`](https://vulncheck.com/settings/tokens) *(Community)* | Free Community token; tokens unused for 30 days expire. |
 | [EPSS · FIRST](https://www.first.org/epss) | — | Scores updated daily. |
 | [OSV](https://osv.dev) | — | Open source only: proprietary products are not covered. |
+| [Picus](https://www.picussecurity.com) | [`PICUS_REFRESH_TOKEN`](https://apidocs.picussecurity.com/docs/authentication-method) + `PICUS_API_URL` (the region's API host, e.g. `https://api.eu.picussecurity.com`; empty = `https://api.picussecurity.com`) | Customers only. Refresh token from Picus → Settings → Rest API Token, valid up to 6 months. CVEs are only named in free text, so the whole library is indexed once a day. |
 | [Wikidata](https://www.wikidata.org) | — | Crowd-sourced: sector, countries and subsidiaries may be missing or out of date. |
 | [GLEIF](https://www.gleif.org) | — | Entities with an LEI only; found by exact legal name. |
 | [SEC EDGAR](https://www.sec.gov/edgar) | [`SEC_EDGAR_USER_AGENT`](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data) — not a key: your organisation and a contact email, e.g. `Acme SOC soc@acme.com` | US-listed registrants only. The SEC refuses requests without a User-Agent naming the operator. |

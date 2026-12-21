@@ -50,6 +50,8 @@ STATIC_ENGINES: dict[str, dict] = {
     "vulncheckkev":   _engine("VulnCheck KEV", ["cve"], "VULNCHECK_API_KEY"),
     "osv":            _engine("OSV (open source advisories)", ["cve"], None),
     "certs":          _engine("Certificate Transparency", ["domain", "url"], None),
+    # Threat Library of the Picus Security Validation Platform: threats emulating an actor or a CVE.
+    "picus":          _engine("Picus", ["threat-actor", "cve"], "PICUS_REFRESH_TOKEN"),
     # Companies (organisations): profile, leak sites, infostealers, breaches, news.
     "wikidata":       _engine("Wikidata", ["company"], None),
     "gleif":          _engine("GLEIF (LEI)", ["company"], None),

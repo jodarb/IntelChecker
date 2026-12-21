@@ -95,6 +95,7 @@ IntelChecker/
 │   │   ├── quota_check.py       # Lookup tokens: renewal, carry-over, UI and API spending (offline)
 │   │   ├── latest_lookup_check.py  # Earlier lookup offered before running another (offline)
 │   │   ├── misp_push_check.py   # Share: destinations, retries, permissions, own uploads (offline)
+│   │   ├── picus_check.py       # Picus Threat Library: token, actor by alias, CVE index (fake API)
 │   │   └── fixtures/
 │   ├── certs/                   # mTLS client certs — gitignored, mounted
 │   ├── data/                    # history.db, users.db, weights.json, connectors.json, logs/ — gitignored, mounted

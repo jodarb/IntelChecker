@@ -883,6 +883,13 @@ def _gdelt_depth(d: Any) -> float:
     return 0.5 if n <= 2 else 1
 
 
+def _picus_depth(d: Any) -> float:
+    n = _get(d, "threats_total")
+    if not _is_num(n) or n <= 0:
+        return 0
+    return 0.5 if n <= 2 else 1
+
+
 _DEPTH_FNS = {
     "tweetfeed": _tweetfeed_depth,
     "virustotal": _vt_depth,
@@ -920,6 +927,7 @@ _DEPTH_FNS = {
     "opentip": _opentip_depth,
     "vulncheckkev": _vulncheck_kev_depth,
     "osv": _osv_depth,
+    "picus": _picus_depth,
     "wikidata": _wikidata_depth,
     "gleif": _gleif_depth,
     "secedgar": _registry_depth,

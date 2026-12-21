@@ -58,6 +58,8 @@ DEFAULT_ENGINE_WEIGHTS: dict[str, dict] = {
     "vulncheckkev":   {"risk": 10, "knowledge": 4},
     "osv":            {"risk": 0,  "knowledge": 3},
     "certs":          {"risk": 0,  "knowledge": 3},
+    # Context only by default: which of its simulated threats emulate the actor / exploit the CVE.
+    "picus":          {"risk": 0,  "knowledge": 0},
     "wikidata":       {"risk": 0,  "knowledge": 6},
     "gleif":          {"risk": 0,  "knowledge": 4},
     "ransomwarelive": {"risk": 10, "knowledge": 6},

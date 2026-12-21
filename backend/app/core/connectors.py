@@ -74,6 +74,11 @@ CONNECTORS: list[dict] = [
      "signup": "https://opentip.kaspersky.com/token"},
     {"key": "VULNCHECK_API_KEY", "label": "VulnCheck", "engines": ["vulncheckkev"],
      "signup": "https://vulncheck.com/settings/tokens"},
+    {"key": "PICUS_REFRESH_TOKEN", "label": "Picus (refresh token)", "engines": ["picus"],
+     "signup": "https://apidocs.picussecurity.com/docs/authentication-method"},
+    # Not a secret: the API host of the account's region (services/picus.py, DEFAULT_API when empty).
+    {"key": "PICUS_API_URL", "label": "Picus (API URL)", "engines": ["picus"], "optional": True, "plain_text": True,
+     "signup": "https://apidocs.picussecurity.com/docs/authentication-method"},
     # Not a secret: the SEC asks every client to name itself ("Acme SOC soc@acme.com").
     {"key": "SEC_EDGAR_USER_AGENT", "label": "SEC EDGAR (organisation + contact email)", "engines": ["secedgar"], "plain_text": True,
      "signup": "https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data"},

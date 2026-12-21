@@ -252,7 +252,7 @@ export const docsEn = {
       ['Risk ≥', 'From this Risk Score up, it\'s “high risk” (now {tr}). Also the level a single source must reach to block “Known · Benign”.', 'Fewer alerts, fewer false positives.', 'Everything is high risk.'],
     ],
     list: [
-      '**Risk weight does nothing for context-only sources** (Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live): they never return a subscore. Their value is in Knowledge.',
+      '**Risk weight does nothing for context-only sources** (Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live): they never return a subscore. Their value is in Knowledge.',
       'Keep knowledge weights **low for sources that answer for almost anything** (IPinfo, RIPEstat) or only say yes/no (Tor exit list, Safe Browsing), so they can\'t inflate knowledge.',
       '**Watch out for one dominant risk weight**: it also amplifies that source\'s *low* subscores and dilutes strong signals from others.',
       'Thresholds only change the **label**, never the two numbers.',
@@ -309,7 +309,7 @@ export const docsEn = {
       ['EPSS', '30-day exploitation probability: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → clean; no score → no verdict.'],
       ['VulnCheck KEV', "listed (exploitation reported publicly or seen by VulnCheck's canaries) → 9; also used in ransomware → 10; not listed → no verdict."],
       ['Kaspersky OpenTIP', 'Zone: Red → 9, Orange → 7, Yellow → 5, Green → clean; Grey (not categorised), not found or a SHA-512 → no verdict.'],
-      ['Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live', 'context only — never a subscore.'],
+      ['Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live', 'context only — never a subscore.'],
     ],
   },
 
@@ -353,6 +353,7 @@ export const docsEn = {
       ['CISA KEV', 'not listed', '—', 'listed'],
       ['EPSS', 'no score', '—', 'scored'],
       ['OSV', 'no advisory', 'no affected package named', 'affected packages'],
+      ['Picus', 'no actor / no threat for the CVE', '1–2 threats', '≥3 threats'],
       ['VulnCheck KEV', 'not listed', '—', 'listed'],
       ['Kaspersky OpenTIP', 'not found / not applicable', 'Grey (known, not categorised)', 'Red / Orange / Yellow / Green'],
       ['ransomware.live', 'no such group', 'group without victims', 'group with victims'],

@@ -35,7 +35,7 @@ ENGINE_IDS = [
     "abuseipdb", "virustotal", "abusech", "alienvault", "ipinfo", "shodan", "torexitlist", "urlhaus",
     "mitreattack", "ripestat", "urlscan", "malwarebazaar", "phishtank", "recordedfuture", "anyrun",
     "greynoise", "hybridanalysis", "safebrowsing", "tweetfeed", "crowdsec", "hashlookup", "rdap", "tranco",
-    "malpedia", "spamhaus", "openphish", "sslbl", "yaraify", "circlpdns", "nvd", "cisakev", "epss", "opentip", "vulncheckkev", "osv", "certs",
+    "malpedia", "spamhaus", "openphish", "sslbl", "yaraify", "circlpdns", "nvd", "cisakev", "epss", "opentip", "vulncheckkev", "osv", "certs", "picus",
     "wikidata", "gleif", "ransomwarelive", "hudsonrock", "hibp", "gdelt", "landscape",
     "secedgar", "companieshouse", "annuaire", "borme",
     "misp_1", "misp_2", "opencti_1", "opencti_2",
@@ -187,6 +187,8 @@ def payload(r: random.Random, engine: str):
         tiers = ["high", "medium", "low", "", None, "HIGH"]
         items = lambda: m(r.choice([[], "x", [obj(tier=m(r.choice(tiers))) for _ in range(r.choice([1, 2, 3]))], [None, 3, "high"]]))  # noqa: E731
         return obj(found=m(r.choice([True, False, 1, "true"])), ransomware=items(), apt=items())
+    if engine == "picus":
+        return obj(found=m(r.choice([True, False])), threats_total=m(r.choice([0, 1, 2, 3, 14, -1, "3", True, 0.5])))
     if engine == "vulncheckkev":
         return obj(listed=m(r.choice([True, False, 1])), ransomware=m(r.choice(["Known", "Unknown", ""])))
     if engine.startswith("opencti_"):

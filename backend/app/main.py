@@ -26,7 +26,7 @@ from app.services import (
     recordedfuture, anyrun, greynoise, hybridanalysis, safebrowsing, tweetfeed, misp, misp_push, opencti,
     crowdsec, hashlookup, rdap, tranco, malpedia,
     spamhaus, openphish, yaraify, sslbl, circlpdns,
-    nvd, cisakev, epss, opentip, vulncheckkev, osv, certs,
+    nvd, cisakev, epss, opentip, vulncheckkev, osv, certs, picus,
     wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape, secedgar, companieshouse, annuaire, borme,
 )
 from app.services import checktools
@@ -46,7 +46,8 @@ async def lifespan(app: FastAPI):
     auth.init_db()
     quota.init_db()
     tasks = [asyncio.create_task(torexitlist.start_background_refresh()),
-             asyncio.create_task(borme.refresh_forever())]
+             asyncio.create_task(borme.refresh_forever()),
+             asyncio.create_task(picus.refresh_forever())]
     yield
     for task in tasks:
         task.cancel()
@@ -104,6 +105,7 @@ _SERVICES = {
     "vulncheckkev": vulncheckkev,
     "osv": osv,
     "certs": certs,
+    "picus": picus,
     "wikidata": wikidata,
     "gleif": gleif,
     "ransomwarelive": ransomwarelive,

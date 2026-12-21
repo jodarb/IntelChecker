@@ -200,7 +200,7 @@ How much that source's 0–10 risk subscore counts in the Risk Score, **relative
 
 `risk = round((10×1.0 + 7×2.1 + 6×4.0 + 4×7.0) / 27) = round(2.84) = 3`. Setting Recorded Future's risk weight to **0** gives `round(66.7 / 17) = round(3.92) = 4`. The strong TweetFeed signal is diluted less.
 
-**Risk weight has no effect on purely contextual sources** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency and OSV never return a risk subscore, so raising their risk weight changes nothing. Their value lies in the Knowledge Score.
+**Risk weight has no effect on purely contextual sources** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV and Picus never return a risk subscore, so raising their risk weight changes nothing. Their value lies in the Knowledge Score.
 
 ### 2.2 Knowledge weight (per source)
 
@@ -347,6 +347,7 @@ Archived history entries keep the value in force when they were run; entries sav
 | NVD | 6 | 9 | CVE only |
 | EPSS | 8 | 6 | CVE only |
 | OSV | 0 | 3 | CVE only, context only |
+| Picus | 0 | 0 | actor and CVE, context only; counts for Knowledge only if given a weight |
 | CISA KEV | 10 | 3 | CVE only; listed CVEs only |
 | VulnCheck KEV | 10 | 4 | CVE only; listed CVEs only |
 | Kaspersky OpenTIP | 8 | 6 | also issues clean verdicts (Green) |
@@ -396,7 +397,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | EPSS | 30-day exploitation probability: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → clean; no score → no verdict |
 | VulnCheck KEV | listed (exploitation reported publicly or seen by VulnCheck's canaries) → 9; also used in ransomware → 10; not listed → no verdict. |
 | Kaspersky OpenTIP | Zone: Red → 9, Orange → 7, Yellow → 5, Green → clean; Grey (not categorised), not found or a SHA-512 → no verdict. |
-| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live | never return a risk subscore |
+| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live | never return a risk subscore |
 
 ### Depth of record per source (Knowledge Score)
 
@@ -438,6 +439,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | CISA KEV | not listed | — | listed |
 | EPSS | no score | — | scored |
 | OSV | no advisory | no affected package named | affected packages |
+| Picus | no actor / no threat for the CVE | 1–2 threats | ≥3 threats |
 | VulnCheck KEV | not listed | — | listed |
 | Kaspersky OpenTIP | not found / not applicable | Grey (known, not categorised) | Red / Orange / Yellow / Green |
 | ransomware.live | no such group | group without victims | group with victims |

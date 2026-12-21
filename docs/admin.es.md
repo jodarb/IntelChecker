@@ -200,7 +200,7 @@ Cuánto cuenta la subpuntuación de riesgo 0–10 de esa fuente en el Risk Score
 
 `risk = round((10×1,0 + 7×2,1 + 6×4,0 + 4×7,0) / 27) = round(2,84) = 3`. Con el peso Risk de Recorded Future a **0** queda `round(66,7 / 17) = round(3,92) = 4`. La señal fuerte de TweetFeed se diluye menos.
 
-**El peso Risk no hace nada en fuentes solo de contexto** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency y OSV nunca devuelven subpuntuación de riesgo, así que subir su peso Risk no cambia nada. Su valor está en el Knowledge Score.
+**El peso Risk no hace nada en fuentes solo de contexto** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV y Picus nunca devuelven subpuntuación de riesgo, así que subir su peso Risk no cambia nada. Su valor está en el Knowledge Score.
 
 ### 2.2 Peso Knowledge (por fuente)
 
@@ -347,6 +347,7 @@ Las entradas archivadas del Historial conservan el valor vigente cuando se hicie
 | NVD | 6 | 9 | solo CVE |
 | EPSS | 8 | 6 | solo CVE |
 | OSV | 0 | 3 | solo CVE, solo contexto |
+| Picus | 0 | 0 | actor y CVE, solo contexto; solo cuenta en Knowledge si se le da peso |
 | CISA KEV | 10 | 3 | solo CVE; solo CVE listados |
 | VulnCheck KEV | 10 | 4 | solo CVE; solo CVE listados |
 | Kaspersky OpenTIP | 8 | 6 | también emite veredictos limpios (Green) |
@@ -396,7 +397,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | EPSS | probabilidad de explotación a 30 días: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → limpio; sin puntuación → sin veredicto |
 | VulnCheck KEV | listado (explotación reportada públicamente u observada por los canaries de VulnCheck) → 9; además usado en ransomware → 10; no listado → sin veredicto. |
 | Kaspersky OpenTIP | Zona: Red → 9, Orange → 7, Yellow → 5, Green → limpio; Grey (sin categorizar), no encontrado o un SHA-512 → sin veredicto. |
-| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live | nunca devuelven subpuntuación de riesgo |
+| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live | nunca devuelven subpuntuación de riesgo |
 
 ### Profundidad del registro por fuente (Knowledge Score)
 
@@ -438,6 +439,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | CISA KEV | no listado | — | listado |
 | EPSS | sin puntuación | — | puntuado |
 | OSV | sin avisos | sin paquete afectado indicado | paquetes afectados |
+| Picus | ningún actor / ninguna amenaza para la CVE | 1–2 amenazas | ≥3 amenazas |
 | VulnCheck KEV | no listado | — | listado |
 | Kaspersky OpenTIP | no encontrado / no aplica | Grey (conocido, sin categorizar) | Red / Orange / Yellow / Green |
 | ransomware.live | no existe ese grupo | grupo sin víctimas | grupo con víctimas |

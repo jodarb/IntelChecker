@@ -251,7 +251,7 @@ export const docsEs: DocsContent = {
       ['Risk ≥', 'A partir de este Risk Score, es “riesgo alto” (ahora {tr}). También es el nivel que debe alcanzar una sola fuente para impedir “Conocido · Benigno”.', 'Menos alertas, menos falsos positivos.', 'Todo es riesgo alto.'],
     ],
     list: [
-      '**El peso Risk no hace nada en fuentes solo de contexto** (Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live): nunca devuelven subpuntuación. Su valor está en el Knowledge.',
+      '**El peso Risk no hace nada en fuentes solo de contexto** (Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live): nunca devuelven subpuntuación. Su valor está en el Knowledge.',
       'Mantén **bajos los pesos Knowledge de las fuentes que responden a casi todo** (IPinfo, RIPEstat) o que solo dicen sí/no (lista de salida Tor, Safe Browsing), para que no inflen el Knowledge.',
       '**Cuidado con un peso Risk dominante**: también amplifica las subpuntuaciones *bajas* de esa fuente y diluye las señales fuertes de las demás.',
       'Los umbrales solo cambian la **etiqueta**, nunca las dos puntuaciones.',
@@ -308,7 +308,7 @@ export const docsEs: DocsContent = {
       ['EPSS', 'probabilidad de explotación a 30 días: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → limpio; sin puntuación → sin veredicto.'],
       ['VulnCheck KEV', 'listado (explotación reportada públicamente u observada por los canaries de VulnCheck) → 9; además usado en ransomware → 10; no listado → sin veredicto.'],
       ['Kaspersky OpenTIP', 'zona: Red → 9, Orange → 7, Yellow → 5, Green → limpio; Grey (sin categorizar), no encontrado o un SHA-512 → sin veredicto.'],
-      ['Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, ransomware.live', 'solo contexto — nunca dan subpuntuación.'],
+      ['Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live', 'solo contexto — nunca dan subpuntuación.'],
     ],
   },
 
@@ -352,6 +352,7 @@ export const docsEs: DocsContent = {
       ['CISA KEV', 'no listado', '—', 'listado'],
       ['EPSS', 'sin puntuación', '—', 'puntuado'],
       ['OSV', 'sin avisos', 'sin paquete afectado indicado', 'paquetes afectados'],
+      ['Picus', 'ningún actor / ninguna amenaza para la CVE', '1–2 amenazas', '≥3 amenazas'],
       ['VulnCheck KEV', 'no listado', '—', 'listado'],
       ['Kaspersky OpenTIP', 'no encontrado / no aplica', 'Grey (conocido, sin categorizar)', 'Red / Orange / Yellow / Green'],
       ['ransomware.live', 'grupo no encontrado', 'grupo sin víctimas', 'grupo con víctimas'],

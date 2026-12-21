@@ -1052,6 +1052,13 @@ function landscapeDepth(raw: unknown): Depth {
 }
 
 // GDELT: only articles whose title names the company count; 1–2 → basic, 3+ → full.
+// Picus: threats of its library that emulate the actor / exploit the CVE (context only).
+function picusDepth(raw: unknown): Depth {
+  const n = (raw as { threats_total?: unknown } | null | undefined)?.threats_total
+  if (typeof n !== 'number' || n <= 0) return 0
+  return n <= 2 ? 0.5 : 1
+}
+
 function gdeltDepth(raw: unknown): Depth {
   const d = raw as CompanyExposureResponse | null | undefined
   const n = d?.in_title
@@ -1096,6 +1103,7 @@ const DEPTH_FNS: Record<string, (data: unknown) => Depth> = {
   opentip: opentipDepth,
   vulncheckkev: vulncheckKevDepth,
   osv: osvDepth,
+  picus: picusDepth,
   wikidata: wikidataDepth,
   gleif: gleifDepth,
   secedgar: registryDepth,
