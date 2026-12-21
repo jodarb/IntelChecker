@@ -151,7 +151,7 @@ function Runner() {
               <span className="ml-2">{t(starting || running ? 'check.running' : 'check.run')}</span>
             </Button>
           </div>
-          {usable.length > 1 && <GroupPicker groups={usable} choice={choice} onChange={setChoice} />}
+          <GroupPicker groups={usable} choice={choice} onChange={setChoice} />
           {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
         </form>
       )}

@@ -14,7 +14,7 @@ const en = {
   'check.type.auto': 'Detect',
   'check.notDetected': 'Not an IP, domain, URL or hash.',
   'check.groups': 'Groups',
-  'check.allGroupsN_one': 'The {n} group',
+  'check.allGroupsN_one': 'The only group',
   'check.allGroupsN_other': 'All ({n})',
   'check.pickGroups': 'Choose…',
   'check.pickedN_one': '{n} of {total} chosen',
