@@ -16,7 +16,7 @@ import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.services import picus  # noqa: E402
+from app.services import mitreattack, picus  # noqa: E402
 
 _claims = base64.urlsafe_b64encode(json.dumps({"account_id": 7}).encode()).decode().rstrip("=")
 TOKEN = f"x.{_claims}.sig"
@@ -80,12 +80,18 @@ class PicusTest(unittest.TestCase):
             mock.patch.object(picus, "secret", lambda name: values.get(name, "")),
             mock.patch.object(picus, "_client", lambda: httpx.AsyncClient(transport=transport)),
             mock.patch.object(picus, "_FILE", Path(self.tmp.name) / "picus-library.json.gz"),
+            # The ATT&CK dataset (technique ids), never downloaded here.
+            mock.patch.object(picus.mitreattack, "technique_ids", self.fake_ids),
         ]
         for p in self.patches:
             p.start()
         picus._access.update(fp=None, token=None, exp=0.0)
         picus._actors.update(key=None, at=0.0, list=[])
         picus._library.update(key=None, at=0.0, failed_at=0.0, error=None, index=None, threats=None, size=0, task=None)
+
+    @staticmethod
+    async def fake_ids():
+        return {"screencapture": "T1113", "accountdiscovery": "T1087"}
 
     def tearDown(self):
         for p in self.patches:
@@ -115,6 +121,27 @@ class PicusTest(unittest.TestCase):
         # The description that names the actor, not the longer one about a malware.
         self.assertTrue(d["description"].startswith("APT29, also known as Cozy Bear"))
         self.assertEqual(d["os"], ["Windows"])
+        # Names only in Picus: the ids MITRE knows them by (Process Discovery isn't in the fake).
+        self.assertEqual(d["attack_ids"], {"Account Discovery": "T1087", "Screen Capture": "T1113"})
+
+    def test_technique_names(self):
+        bundle = {"objects": [
+            {"type": "attack-pattern", "id": "a1", "name": "Impair Defenses",
+             "external_references": [{"source_name": "mitre-attack", "external_id": "T1562"}]},
+            {"type": "attack-pattern", "id": "a2", "name": "Disable or Modify Tools",
+             "external_references": [{"source_name": "mitre-attack", "external_id": "T1562.001"}]},
+            {"type": "attack-pattern", "id": "a3", "name": "Domain Accounts",
+             "external_references": [{"source_name": "mitre-attack", "external_id": "T1078.002"}]},
+            {"type": "attack-pattern", "id": "a4", "name": "Domain Accounts",
+             "external_references": [{"source_name": "mitre-attack", "external_id": "T1136.002"}]},
+        ]}
+        ids = mitreattack._build_index(bundle)[2]
+        key = mitreattack.technique_key
+        self.assertEqual(ids[key("Impair Defenses")], "T1562")
+        self.assertEqual(ids[key("Disable or Modify Tools")], "T1562.001")
+        self.assertEqual(ids[key("Impair Defenses: Disable or Modify Tools")], "T1562.001")
+        # A sub-technique name shared by two techniques is ambiguous: no id.
+        self.assertNotIn(key("Domain Accounts"), ids)
 
     def test_actor_unknown(self):
         self.assertEqual(self.run_("Nobody", "threat-actor"), {"found": False, "query": "Nobody"})

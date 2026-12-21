@@ -147,6 +147,27 @@ describe('computeActorProfile · identity', () => {
     assert.equal(alone.status, 'single')
   })
 
+  it('Picus: description, tools, campaigns and techniques (merged by ATT&CK id) reach the Summary', () => {
+    const picus = ok({
+      found: true, exact: true, actor: { name: 'APT28', aliases: ['Fancy Bear'] }, threats_total: 15,
+      description: 'APT28, also known as Fancy Bear, is a Russian group.',
+      families: [], tools: [{ name: 'Nircmdc', count: 2 }], campaigns: [{ name: 'Dear Joohn', count: 38 }],
+      techniques: [{ tactic: 'Collection', techniques: ['Screen Capture', 'Unmapped Thing'] }],
+      attack_ids: { 'Screen Capture': 'T1113' }, cves: [],
+    })
+    const p = computeActorProfile(engines('mitreattack', 'picus'), {
+      mitreattack: mitre('APT28', ['Fancy Bear'], { techniques: [{ attack_id: 'T1113', name: 'Screen Capture' }] }),
+      picus,
+    }, 'APT28')
+    assert.ok(p.descriptions.some(d => d.sources.includes('Picus') && d.text.startsWith('APT28, also known')))
+    // MITRE first: the most authoritative description leads.
+    assert.deepEqual(p.descriptions[0].sources, ['MITRE ATT&CK'])
+    assert.ok(values(p.arsenal).includes('Nircmdc'))
+    assert.ok(p.incidents.some(i => i.kind === 'campaign' && i.title === 'Dear Joohn' && i.source === 'Picus'))
+    assert.deepEqual(p.ttps.find(t => t.value === 'T1113')?.sources.sort(), ['MITRE ATT&CK', 'Picus'])
+    assert.ok(values(p.ttps).includes('Unmapped Thing'))
+  })
+
   it('a curated catalogue matching exactly is enough to confirm', () => {
     const p = computeActorProfile(engines('malpedia'), { malpedia: malpedia('APT5') }, 'APT5')
     assert.equal(p.status, 'confirmed')

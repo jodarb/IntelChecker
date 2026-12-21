@@ -16,6 +16,10 @@ _index: dict[str, dict] = {}
 # Summary to recognise actor names hidden in free-text tags and to merge malware
 # family spellings (e.g. "Qbot" / "QakBot" / "Pinkslipbot").
 _aliases: dict[str, list[list[str]]] = {"groups": [], "software": []}
+# Technique name (normalised) -> ATT&CK id, for sources that only give names (Picus):
+# "Screen Capture", "Impair Defenses: Disable or Modify Tools" and, when no other
+# technique shares it, the sub-technique's own name ("Disable or Modify Tools").
+_technique_ids: dict[str, str] = {}
 _fetched_at: float = 0.0
 _lock = asyncio.Lock()
 
@@ -33,7 +37,29 @@ def _external_id(obj: dict) -> str:
     return ""
 
 
-def _build_index(bundle: dict) -> tuple[dict[str, dict], dict[str, list[list[str]]]]:
+def technique_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _technique_names(techniques: dict[str, dict]) -> dict[str, str]:
+    by_id = {t["attack_id"]: t["name"] for t in techniques.values() if t["attack_id"]}
+    out: dict[str, str] = {}
+    subs: dict[str, set[str]] = {}
+    for tid, name in by_id.items():
+        if "." not in tid:
+            out[technique_key(name)] = tid
+            continue
+        parent = by_id.get(tid.split(".")[0])
+        if parent:
+            out[technique_key(f"{parent}: {name}")] = tid
+        subs.setdefault(technique_key(name), set()).add(tid)
+    for key, ids in subs.items():
+        if len(ids) == 1 and key not in out:
+            out[key] = next(iter(ids))
+    return out
+
+
+def _build_index(bundle: dict) -> tuple[dict[str, dict], dict[str, list[list[str]]], dict[str, str]]:
     objects = bundle.get("objects", [])
     software_aliases: list[list[str]] = []
 
@@ -87,11 +113,11 @@ def _build_index(bundle: dict) -> tuple[dict[str, dict], dict[str, list[list[str
     group_aliases = [
         list(dict.fromkeys(n for n in [g["name"], *g["aliases"]] if n)) for g in groups.values()
     ]
-    return name_index, {"groups": group_aliases, "software": software_aliases}
+    return name_index, {"groups": group_aliases, "software": software_aliases}, _technique_names(techniques)
 
 
 async def _refresh() -> dict | None:
-    global _index, _aliases, _fetched_at
+    global _index, _aliases, _technique_ids, _fetched_at
 
     async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as client:
         try:
@@ -107,7 +133,7 @@ async def _refresh() -> dict | None:
             "message": f"MITRE ATT&CK dataset request returned HTTP {r.status_code}.",
         }}
 
-    _index, _aliases = _build_index(r.json())
+    _index, _aliases, _technique_ids = _build_index(r.json())
     _fetched_at = time.time()
     return None
 
@@ -156,6 +182,13 @@ async def alias_lists() -> dict:
     if error:
         return {"groups": [], "software": [], **error}
     return _aliases
+
+
+async def technique_ids() -> dict[str, str]:
+    """Technique name (`technique_key`) -> ATT&CK id; empty if the dataset can't be fetched."""
+    if await _ensure_fresh():
+        return {}
+    return _technique_ids
 
 
 async def dispatch(indicator: str, type: str) -> dict:

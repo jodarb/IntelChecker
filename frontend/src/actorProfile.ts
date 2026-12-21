@@ -200,7 +200,13 @@ interface PicusActorResponse {
   found?: unknown
   exact?: unknown
   actor?: { name?: unknown; aliases?: unknown } | null
+  description?: unknown
   families?: unknown
+  tools?: unknown
+  campaigns?: unknown
+  techniques?: { tactic?: unknown; techniques?: unknown }[]
+  /** Technique name → ATT&CK id (Picus only gives names). */
+  attack_ids?: Record<string, unknown>
   cves?: unknown
 }
 
@@ -669,8 +675,18 @@ export function computeActorProfile(
       const d = data as PicusActorResponse
       aliases.add(d.actor?.name, src)
       arr(d.actor?.aliases).forEach(a => aliases.add(a, src))
-      // Malware its threats say the actor uses ("Zebrocy … used by APT28"): attributed.
+      const desc = text(d.description)
+      if (desc) descriptions.picus = { text: desc, src }
+      // Malware and tools its threats say the actor uses ("Zebrocy … used by APT28",
+      // "… using Nircmdc Tool"): attributed.
       arr<Named>(d.families).forEach(f => addFamily(arsenalOwn, f?.name, src))
+      arr<Named>(d.tools).forEach(f => addFamily(arsenalOwn, f?.name, src))
+      arr<Named>(d.campaigns).forEach(c => { const title = text(c?.name); if (title) incidents.push({ title, kind: 'campaign', source: src }) })
+      // Names only: the id from MITRE's names (backend) merges them with the other sources.
+      const ids = d.attack_ids ?? {}
+      for (const x of arr<{ techniques?: unknown }>(d.techniques)) {
+        arr(x?.techniques).forEach(n => technique(typeof n === 'string' ? ids[n] : null, n, src))
+      }
       arr(d.cves).forEach(c => vuln(c, src))
     } else if (id === 'ransomwarelive') {
       const d = data as RansomwareLiveResponse
@@ -770,7 +786,7 @@ export function computeActorProfile(
 
   // Descriptions, most authoritative first; the same text from two sources is one entry.
   const descList: ActorDescription[] = []
-  for (const k of ['mitre', 'malpedia', 'opencti', 'rlive']) {
+  for (const k of ['mitre', 'malpedia', 'opencti', 'rlive', 'picus']) {
     const d = descriptions[k]
     if (!d) continue
     const key = nameKey(d.text).slice(0, 160)

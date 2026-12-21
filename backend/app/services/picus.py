@@ -40,6 +40,7 @@ import httpx
 
 from app.core.connectors import secret
 from app.core.cve import bad_cve, normalize_cve
+from app.services import mitreattack
 
 DEFAULT_API = "https://api.picussecurity.com"
 _TIMEOUT = 30
@@ -51,6 +52,7 @@ _LIBRARY_TTL = 24 * 3600
 _LIBRARY_RETRY = 15 * 60        # after a failed download
 _LIBRARY_WAIT = 45              # how long a CVE lookup waits for the first download (nginx cuts at 60 s)
 _LIBRARY_CONCURRENCY = 6
+_MITRE_WAIT = 20                # how long an actor lookup waits for the ATT&CK dataset (technique ids)
 _SEVERITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
 _CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
 _FILE = Path(__file__).parent.parent.parent / "data" / "feeds" / "picus-library.json.gz"
@@ -357,6 +359,19 @@ def actor_intel(threats: list[dict], names: list[str]) -> dict:
     }
 
 
+async def _attack_ids(techniques: list[dict]) -> dict[str, str]:
+    """ATT&CK id of each technique name Picus gives (names only), so the Summary merges
+    them with the other sources' techniques. Best effort: {} if the dataset is not ready."""
+    if not techniques:
+        return {}
+    try:
+        index = await asyncio.wait_for(asyncio.shield(mitreattack.technique_ids()), _MITRE_WAIT)
+    except (asyncio.TimeoutError, httpx.HTTPError, ValueError):
+        return {}
+    names = {n for x in techniques for n in x["techniques"]}
+    return {n: tid for n in sorted(names) if (tid := index.get(mitreattack.technique_key(n)))}
+
+
 async def _lookup_actor(actor: str) -> dict:
     needle = actor.strip()
     if not needle:
@@ -367,6 +382,7 @@ async def _lookup_actor(actor: str) -> dict:
         if not match:
             return {"found": False, "query": needle}
         threats, total = await _paged(client, base, refresh_token, {"threat_actors": match["name"]}, _MAX_ACTOR_THREATS)
+    intel = actor_intel(threats, [match["name"], *match["aliases"]])
     return {
         "found": True,
         "exact": exact,
@@ -374,7 +390,9 @@ async def _lookup_actor(actor: str) -> dict:
         "actor": match,
         # How many threats of the library the intelligence below was read from.
         "threats_total": total,
-        **actor_intel(threats, [match["name"], *match["aliases"]]),
+        **intel,
+        # Technique name -> ATT&CK id (those MITRE knows by that name).
+        "attack_ids": await _attack_ids(intel["techniques"]),
     }
 
 
