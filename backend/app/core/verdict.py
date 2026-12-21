@@ -435,6 +435,68 @@ def _vulncheck_kev_subscore(d: Any) -> float | None:
     return 10 if _get(d, "ransomware") == "Known" else 9
 
 
+# ── Public exploit code for a CVE ──
+
+def _exploitdb_subscore(d: Any) -> float | None:
+    if _get(d, "listed") is not True:
+        return None
+    if not any(t != "dos" for t in _arr(_get(d, "types"))):
+        return 5
+    v = _get(d, "verified")
+    return 8 if _is_num(v) and v > 0 else 7
+
+
+def _metasploit_subscore(d: Any) -> float | None:
+    if _get(d, "listed") is not True:
+        return None
+    n = _get(d, "exploit_modules")
+    if not _is_num(n) or n <= 0:
+        return 6
+    rank = _get(d, "best_rank_value")
+    return 9 if _is_num(rank) and rank >= 400 else 8
+
+
+def _pocgithub_subscore(d: Any) -> float | None:
+    n = _get(d, "total")
+    if not _truthy(_get(d, "found")) or not _is_num(n) or n <= 0:
+        return None
+    stars = _get(d, "max_stars")
+    return 7 if n >= 5 or (_is_num(stars) and stars >= 50) else 6
+
+
+def _feodotracker_subscore(d: Any) -> float | None:
+    if _get(d, "listed") is not True:
+        return None
+    days = _get(d, "days_since_online")
+    # The list is frozen since the takedowns: "online" only counts if seen online lately.
+    if _get(d, "online") is True and (not _is_num(days) or days <= 30):
+        return 10
+    if not _is_num(days):
+        return 7
+    if days <= 30:
+        return 9
+    if days <= 365:
+        return 7
+    return 4
+
+
+def _triage_subscore(d: Any) -> float | None:
+    if not _truthy(_get(d, "found")):
+        return None
+    if _get(d, "kind") == "c2":
+        return 9
+    s = _get(d, "max_score")
+    if not _is_num(s):
+        return None
+    if s >= 10:
+        return 10
+    if s >= 8:
+        return 8
+    if s >= 6:
+        return 5
+    return 0
+
+
 # ── Companies: "risk" is exposure (the company as a victim) ──
 
 def _ransomwarelive_subscore(d: Any) -> float | None:
@@ -554,6 +616,11 @@ _VERDICT_NORMALIZERS: dict[str, dict] = {
     "epss": {"cve": _epss_subscore},
     "opentip": _for(_ALL4, _opentip_subscore),
     "vulncheckkev": {"cve": _vulncheck_kev_subscore},
+    "exploitdb": {"cve": _exploitdb_subscore},
+    "metasploit": {"cve": _metasploit_subscore},
+    "pocgithub": {"cve": _pocgithub_subscore},
+    "feodotracker": {"ip": _feodotracker_subscore},
+    "triage": _for(_ALL4, _triage_subscore),
     "ransomwarelive": {"company": _ransomwarelive_subscore},
     "hudsonrock": {"company": _hudsonrock_subscore},
     "hibp": {"company": _hibp_subscore},
@@ -823,6 +890,42 @@ def _osv_depth(d: Any) -> float:
     return 1 if len(_arr(_get(d, "packages"))) > 0 else 0.5
 
 
+def _listed_depth(d: Any) -> float:
+    return 1 if _get(d, "listed") is True else 0
+
+
+def _pocgithub_depth(d: Any) -> float:
+    n = _get(d, "total")
+    if not _is_num(n) or n <= 0:
+        return 0
+    return 1 if n >= 3 else 0.5
+
+
+def _triage_depth(d: Any) -> float:
+    if not _truthy(_get(d, "found")):
+        return 0
+    return 1 if _is_num(_get(d, "max_score")) or len(_arr(_get(d, "configs"))) > 0 else 0.5
+
+
+IPAPI_FLAGS = ("is_vpn", "is_proxy", "is_tor", "is_datacenter", "is_abuser", "is_crawler")
+
+
+def _ipapi_depth(d: Any) -> float:
+    if not isinstance(d, dict) or _truthy(d.get("is_bogon")):
+        return 0
+    if any(d.get(f) is True for f in IPAPI_FLAGS) or _truthy(d.get("vpn")) or _truthy(d.get("egress_service")):
+        return 1
+    return 0.5 if _truthy(d.get("company")) or _truthy(d.get("asn")) else 0
+
+
+def _spur_depth(d: Any) -> float:
+    if not isinstance(d, dict):
+        return 0
+    if len(_arr(d.get("tunnels"))) > 0 or len(_arr(_get(d, "client", "proxies"))) > 0 or len(_arr(d.get("risks"))) > 0:
+        return 1
+    return 0.5 if _truthy(d.get("infrastructure")) or _truthy(d.get("organization")) or _truthy(d.get("as")) else 0
+
+
 def _wikidata_depth(d: Any) -> float:
     if not _truthy(_get(d, "found")):
         return 0
@@ -928,6 +1031,13 @@ _DEPTH_FNS = {
     "vulncheckkev": _vulncheck_kev_depth,
     "osv": _osv_depth,
     "picus": _picus_depth,
+    "exploitdb": _listed_depth,
+    "metasploit": _listed_depth,
+    "pocgithub": _pocgithub_depth,
+    "feodotracker": _listed_depth,
+    "ipapi": _ipapi_depth,
+    "spur": _spur_depth,
+    "triage": _triage_depth,
     "wikidata": _wikidata_depth,
     "gleif": _gleif_depth,
     "secedgar": _registry_depth,

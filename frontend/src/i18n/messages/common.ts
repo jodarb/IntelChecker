@@ -12,6 +12,7 @@ const en = {
   'common.download': 'Download',
   'common.showLess': 'Show less',
   'common.more': '+{n} more',
+  'common.notShown': '{n} more not shown',
   'common.unknown': 'Unknown',
   'common.backendDown': 'Could not reach the backend. Is it running?',
 
@@ -47,6 +48,8 @@ const en = {
   'apiError.ServiceUnavailable': '{source} is temporarily unavailable.',
   'apiError.ResolverBlocked': '{source} refuses queries from public DNS resolvers: set SPAMHAUS_DNS_SERVER to your own resolver or add a free DQS key on Connectors.',
   'apiError.NeedsDomain': '{source} searches by domain: add the company\'s domain, e.g. "Acme (acme.com)" — or pick the company in the search box.',
+  'apiError.QuotaExceeded': 'The {source} plan has no queries left for this period.',
+  'apiError.BadConfig': 'The {source} settings are not valid: check them on the Connectors page.',
 }
 
 const es: Record<keyof typeof en, string> = {
@@ -63,6 +66,7 @@ const es: Record<keyof typeof en, string> = {
   'common.download': 'Descargar',
   'common.showLess': 'Mostrar menos',
   'common.more': '+{n} más',
+  'common.notShown': '{n} más sin mostrar',
   'common.unknown': 'Desconocido',
   'common.backendDown': 'No se pudo contactar con el backend. ¿Está en marcha?',
 
@@ -96,6 +100,8 @@ const es: Record<keyof typeof en, string> = {
   'apiError.ServiceUnavailable': '{source} no está disponible temporalmente.',
   'apiError.ResolverBlocked': '{source} rechaza consultas desde resolvers DNS públicos: configura SPAMHAUS_DNS_SERVER con tu propio resolver o añade una key DQS gratuita en Connectors.',
   'apiError.NeedsDomain': '{source} busca por dominio: añade el dominio de la empresa, p. ej. "Acme (acme.com)", o elige la empresa en el buscador.',
+  'apiError.QuotaExceeded': 'El plan de {source} no tiene consultas restantes en este periodo.',
+  'apiError.BadConfig': 'La configuración de {source} no es válida: revísala en la página de Conectores.',
 }
 
 export default { en, es }

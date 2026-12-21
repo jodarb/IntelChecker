@@ -36,6 +36,7 @@ ENGINE_IDS = [
     "mitreattack", "ripestat", "urlscan", "malwarebazaar", "phishtank", "recordedfuture", "anyrun",
     "greynoise", "hybridanalysis", "safebrowsing", "tweetfeed", "crowdsec", "hashlookup", "rdap", "tranco",
     "malpedia", "spamhaus", "openphish", "sslbl", "yaraify", "circlpdns", "nvd", "cisakev", "epss", "opentip", "vulncheckkev", "osv", "certs", "picus",
+    "exploitdb", "metasploit", "pocgithub", "feodotracker", "ipapi", "spur", "triage",
     "wikidata", "gleif", "ransomwarelive", "hudsonrock", "hibp", "gdelt", "landscape",
     "secedgar", "companieshouse", "annuaire", "borme",
     "misp_1", "misp_2", "opencti_1", "opencti_2",
@@ -189,6 +190,33 @@ def payload(r: random.Random, engine: str):
         return obj(found=m(r.choice([True, False, 1, "true"])), ransomware=items(), apt=items())
     if engine == "picus":
         return obj(found=m(r.choice([True, False])), threats_total=m(r.choice([0, 1, 2, 3, 14, -1, "3", True, 0.5])))
+    if engine == "exploitdb":
+        return obj(listed=m(r.choice([True, False, 1])), verified=m(r.choice([0, 1, 3, -1, "2", True])),
+                   types=m(r.choice([[], ["dos"], ["dos", "dos"], ["remote"], ["dos", "webapps"], "dos", [1], None])))
+    if engine == "metasploit":
+        return obj(listed=m(r.choice([True, False, 1])), exploit_modules=m(r.choice([0, 1, 2, -1, "1", True])),
+                   best_rank_value=m(r.choice([0, 100, 300, 399, 400, 500, 600, "600", True, None])))
+    if engine == "pocgithub":
+        return obj(found=m(r.choice([True, False, 1, ""])), total=m(r.choice([0, 1, 2, 3, 4, 5, 80, -1, "5", True])),
+                   max_stars=m(r.choice([0, 49, 50, 2000, "60", None])))
+    if engine == "feodotracker":
+        return obj(listed=m(r.choice([True, False, 1])), online=m(r.choice([True, False, 1, "true"])),
+                   days_since_online=m(r.choice([0, 1, 30, 31, 365, 366, 2000, -1, "10", True, None])))
+    if engine == "ipapi":
+        flags = {f: m(r.choice([True, False, 1, None])) for f in
+                 ("is_vpn", "is_proxy", "is_tor", "is_datacenter", "is_abuser", "is_crawler", "is_mobile", "is_bogon")}
+        return obj(**flags, vpn=m(r.choice([{}, {"service": "NordVPN"}, None, "", 0])),
+                   egress_service=m(r.choice([{"provider": "Zscaler"}, None, ""])),
+                   company=m(r.choice([{"name": "X"}, None, "", {}])), asn=m(r.choice([{"asn": 1}, None, 0, "AS1"])))
+    if engine == "spur":
+        return obj(tunnels=m(r.choice([[], [{"type": "VPN"}], "x", None])),
+                   client=m(r.choice([{}, {"proxies": []}, {"proxies": ["NETNUT_PROXY"]}, {"proxies": "x"}, [], None])),
+                   risks=m(r.choice([[], ["TUNNEL"], None])), infrastructure=m(r.choice(["DATACENTER", "", None])),
+                   organization=m(r.choice(["Org", "", None])), **{"as": m(r.choice([{"number": 1}, {}, None, 0]))})
+    if engine == "triage":
+        return obj(found=m(r.choice([True, False, 1, ""])), kind=m(r.choice(["sample", "c2", "", None])),
+                   max_score=m(r.choice([0, 1, 5, 5.5, 6, 7, 8, 9, 10, 11, "10", True, None])),
+                   configs=m(r.choice([[], [{}], "x", None])))
     if engine == "vulncheckkev":
         return obj(listed=m(r.choice([True, False, 1])), ransomware=m(r.choice(["Known", "Unknown", ""])))
     if engine.startswith("opencti_"):

@@ -80,7 +80,7 @@ Página **Conectores** (cabecera → **Conectores**, o `/connectors` — solo vi
 - **Instancias MISP** — **Añadir instancia** (nombre, URL, API key, *Verificar el certificado TLS*, certificado / clave de cliente mTLS opcional, elegidos entre los ficheros de `backend/certs/`, y **Etiquetas de riesgo**: etiquetas de MISP con el riesgo, 1–10, que informa la fuente cuando las lleva el atributo encontrado o su evento; `*` = cualquier texto), **Editar** (deja la clave vacía para conservarla) y **Eliminar**, dentro del editor. Cada instancia es una fuente propia; sus pesos se ajustan en la página Admin (las nuevas empiezan con 0 / 9). Las instancias de `MISP_<N>_*` en `.env` se muestran hasta el primer cambio de MISP aquí, que las copia; a partir de entonces esas variables se ignoran.
 - **Share · subida a MISP** — una sección propia para la MISP que recibe los eventos creados en la [pestaña Share](user-guide.es.md#compartir-artefactos-misp). Es independiente de las instancias MISP: no se consulta como fuente ni tiene pesos, así que un servidor que se use para las dos cosas se añade en ambas secciones. **Añadir destino** pide los mismos datos de conexión (nombre, URL, API key, TLS, mTLS), la **Distribución** de sus eventos (los usuarios no pueden cambiarla), el nivel de amenaza por defecto, las **Etiquetas fijas** (las llevan todos los eventos; los analistas las ven pero no pueden quitarlas), las **Etiquetas opcionales** (entre las que eligen los analistas; ninguna se aplica sola), los **Grupos de selección única** (cada uno con un nombre que ven los analistas y al menos dos etiquetas, de las que solo pueden elegir una — p. ej. `tlp:clear` / `tlp:green` / `tlp:amber` / `tlp:red`; en un grupo marcado como **Obligatorio** hay que elegir una antes de subir; una etiqueta fija o que esté en un grupo anterior se quita del grupo, y una agrupada se quita de las opcionales), cada etiqueta **Global** (por defecto: viaja con el evento cuando MISP lo sincroniza) o **Local** (se queda en esa MISP, salvo con los servidores que tenga como internos; los analistas no ven cuál es cuál), la **Marca IDS** (*Seleccionable*, por defecto: el usuario la elige en cada artefacto; *Obligatoria*: todos los atributos van con `to_ids`, salvo los ASN y CVE, incluidos los de riesgo bajo y los escritos a mano) y **Permitir publicar** (desactivado por defecto). El rol de la clave necesita `perm_add`, además de `perm_tagger` para las etiquetas y `perm_publish` para publicar; **Probar** muestra lo que puede hacer la clave sin crear nada. Puede haber varios destinos. Cada subida queda registrada en `backend/data/history.db` y en `auth.log`.
 - **Instancias OpenCTI** — la misma tabla, formulario y reglas que MISP (nombre, URL, **token de API**, TLS, mTLS; `OPENCTI_<N>_*` en `.env` hasta el primer cambio aquí). Usa el token de un usuario de OpenCTI dedicado y de solo lectura. Cada instancia responde a IP, dominio, URL, hash, actor de amenaza y CVE; las nuevas empiezan con risk 0 / knowledge 9.
-- **Fuentes sin clave** — aparecen en *Fuentes sin clave · siempre activas* para poder probarlas también: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, CISA KEV, EPSS, OSV, Certificate Transparency y las fuentes de empresa Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises, BORME y Threat landscape. PhishTank, Malpedia, Spamhaus y NVD funcionan sin su clave opcional y aparecen con las API keys. Todas las credenciales, dónde conseguirlas y las limitaciones de cada fuente: [connectors.md](connectors.md).
+- **Fuentes sin clave** — aparecen en *Fuentes sin clave · siempre activas* para poder probarlas también: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, Feodo Tracker, CISA KEV, EPSS, OSV, Exploit-DB, Metasploit, PoC-in-GitHub, Certificate Transparency y las fuentes de empresa Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises, BORME y Threat landscape. PhishTank, Malpedia, Spamhaus y NVD funcionan sin su clave opcional y aparecen con las API keys. Todas las credenciales, dónde conseguirlas y las limitaciones de cada fuente: [connectors.md](connectors.md).
 - **Probar** — cada fila tiene uno (desactivado hasta que se pone una clave obligatoria). Hace una búsqueda real de un indicador inofensivo (8.8.8.8, example.com, el hash de EICAR, CVE-2021-44228…) contra cada fuente que alimenta la fila — las cuatro en el caso de la clave de abuse.ch —, con una barra de progreso y el tiempo transcurrido mientras se ejecuta. El resultado aparece bajo la fila, por fuente: el **artefacto de prueba** enviado y su tipo, el tiempo de respuesta, el resultado — *OK* (devolvió datos), *OK · sin registros* (respondió y aceptó la clave, pero no sabe nada del artefacto) o *Error* con el motivo — y la respuesta JSON en bruto de la fuente (**Ver respuesta**, recortada a partir de 60 000 caracteres). **Ocultar resultado** lo pliega a un resumen de una línea (**Mostrar resultado** lo recupera) y ✕ lo descarta. Se pueden probar varias filas a la vez. Consume una petición de la cuota de la fuente — cuidado con las 50 semanales de GreyNoise Community y la pequeña cuota mensual de CrowdSec.
 
 La página de inicio solo lista las fuentes configuradas, así que es en esta página donde se encuentran las que no lo están. Los cambios se aplican en la siguiente consulta, sin reiniciar. La lista solo muestra los cuatro últimos caracteres de cada clave. El ojo de *Clave actual* pide la clave completa al momento: solo admins, desde una sesión de navegador (nunca con un token de API), enviada con `Cache-Control: no-store` y registrada en `auth.log` (`secret.reveal`, ver [Logs](#logs)). Las claves se guardan en `backend/data/connectors.json` con permisos 0600, **en claro** (igual que `backend/.env`): protege el volumen de datos y sus copias de seguridad en consecuencia.
@@ -200,7 +200,7 @@ Cuánto cuenta la subpuntuación de riesgo 0–10 de esa fuente en el Risk Score
 
 `risk = round((10×1,0 + 7×2,1 + 6×4,0 + 4×7,0) / 27) = round(2,84) = 3`. Con el peso Risk de Recorded Future a **0** queda `round(66,7 / 17) = round(3,92) = 4`. La señal fuerte de TweetFeed se diluye menos.
 
-**El peso Risk no hace nada en fuentes solo de contexto** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV y Picus nunca devuelven subpuntuación de riesgo, así que subir su peso Risk no cambia nada. Su valor está en el Knowledge Score.
+**El peso Risk no hace nada en fuentes solo de contexto** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ipapi.is y Spur nunca devuelven subpuntuación de riesgo, así que subir su peso Risk no cambia nada. Su valor está en el Knowledge Score.
 
 ### 2.2 Peso Knowledge (por fuente)
 
@@ -350,12 +350,19 @@ Las entradas archivadas del Historial conservan el valor vigente cuando se hicie
 | Picus | 0 | 0 | actor y CVE, solo contexto; solo cuenta en Knowledge si se le da peso |
 | CISA KEV | 10 | 3 | solo CVE; solo CVE listados |
 | VulnCheck KEV | 10 | 4 | solo CVE; solo CVE listados |
+| Exploit-DB | 7 | 2 | solo CVE; solo CVE listados |
+| Metasploit | 8 | 2 | solo CVE; solo CVE listados |
+| PoC-in-GitHub | 6 | 1 | solo CVE; repositorios sin verificar |
+| Feodo Tracker | 6 | 1 | solo IP; C&C sobre todo históricos, puntuados por antigüedad |
+| Triage | 7 | 5 | |
+| ipapi.is | 0 | 2 | solo IP, solo contexto |
+| Spur | 0 | 3 | solo IP, solo contexto |
 | Kaspersky OpenTIP | 8 | 6 | también emite veredictos limpios (Green) |
 | ransomware.live | 10 | 6 | actores de amenaza (grupos de ransomware, solo contexto); sus resultados de empresa no se puntúan |
 
 ANY.RUN, Hybrid Analysis, GreyNoise y Safe Browsing vienen con peso Risk 0: se puntúan, pero no mueven el Risk Score hasta que les das un peso.
 
-En los **CVE** el Risk Score significa *riesgo de explotación*: NVD aporta la severidad (CVSS), EPSS la probabilidad de explotación y CISA KEV la explotación confirmada, por eso KEV tiene el peso Risk más alto y un peso Knowledge bajo (la mayoría de los CVE no están en él). Los cuadrantes mantienen su lógica pero con etiquetas de vulnerabilidad (*Riesgo de explotación alto*, *Conocido · Riesgo moderado*…).
+En los **CVE** el Risk Score significa *riesgo de explotación*: NVD aporta la severidad (CVSS), EPSS la probabilidad de explotación y CISA KEV la explotación confirmada, por eso KEV tiene el peso Risk más alto y un peso Knowledge bajo (la mayoría de los CVE no están en él). Exploit-DB, Metasploit y PoC-in-GitHub añaden si hay código de exploit público —un módulo de Metasploit armado es lo que más pesa—, con pesos Knowledge bajos por el mismo motivo. Los cuadrantes mantienen su lógica pero con etiquetas de vulnerabilidad (*Riesgo de explotación alto*, *Conocido · Riesgo moderado*…).
 
 Las **empresas** no se puntúan: una consulta de empresa solo recopila información (sin Risk, sin Knowledge, sin cuadrante), así que las fuentes que solo se usan para empresas — Wikidata, GLEIF, Hudson Rock, Have I Been Pwned, GDELT, SEC EDGAR, Companies House, Annuaire des Entreprises, BORME y Threat landscape — no tienen pesos en esta página, y ninguna fuente tiene un peso Knowledge específico para *Empresa*.
 
@@ -396,8 +403,13 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | CISA KEV | listado (explotado activamente) → 9; además usado en campañas de ransomware → 10; no listado → sin veredicto |
 | EPSS | probabilidad de explotación a 30 días: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → limpio; sin puntuación → sin veredicto |
 | VulnCheck KEV | listado (explotación reportada públicamente u observada por los canaries de VulnCheck) → 9; además usado en ransomware → 10; no listado → sin veredicto. |
+| Exploit-DB | un exploit verificado → 8; sin verificar → 7; solo PoC de denegación de servicio → 5; no listado → sin veredicto |
+| Metasploit | un módulo de exploit con rango *good* o mejor → 9; cualquier otro módulo de exploit → 8; solo módulos auxiliares / post → 6; ninguno → sin veredicto |
+| PoC-in-GitHub | 1–4 repositorios → 6; ≥ 5 repositorios o uno con ≥ 50 estrellas → 7; ninguno → sin veredicto |
+| Feodo Tracker | en línea y visto en los últimos 30 días → 10; última vez en línea hace ≤ 30 días → 9, ≤ 1 año → 7, más → 4; no listado → sin veredicto |
+| Triage | IP / dominio / URL nombrado como C2 en una configuración de malware extraída → 9. Hash: puntuación más alta de sus análisis 10 → 10, 8–9 → 8, 6–7 → 5, menos → limpio; sin análisis → sin veredicto |
 | Kaspersky OpenTIP | Zona: Red → 9, Orange → 7, Yellow → 5, Green → limpio; Grey (sin categorizar), no encontrado o un SHA-512 → sin veredicto. |
-| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live | nunca devuelven subpuntuación de riesgo |
+| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live, ipapi.is, Spur | nunca devuelven subpuntuación de riesgo |
 
 ### Profundidad del registro por fuente (Knowledge Score)
 
@@ -441,6 +453,12 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP y EPSS son las fuentes que
 | OSV | sin avisos | sin paquete afectado indicado | paquetes afectados |
 | Picus | ningún actor / ninguna amenaza para la CVE | 1–2 amenazas | ≥3 amenazas |
 | VulnCheck KEV | no listado | — | listado |
+| Exploit-DB, Metasploit | no listado | — | listado |
+| PoC-in-GitHub | ningún repositorio | 1–2 repositorios | ≥3 repositorios |
+| Feodo Tracker | no listado | — | listado |
+| Triage | ningún análisis | análisis listados, ninguno leído | una puntuación o una configuración extraída |
+| ipapi.is | bogon / sin datos | solo propietario | VPN, proxy, Tor, hosting, abuso, rastreador o salida gestionada |
+| Spur | sin datos | solo infraestructura o propietario | túneles, redes de proxy o etiquetas de riesgo |
 | Kaspersky OpenTIP | no encontrado / no aplica | Grey (conocido, sin categorizar) | Red / Orange / Yellow / Green |
 | ransomware.live | no existe ese grupo | grupo sin víctimas | grupo con víctimas |
 

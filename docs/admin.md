@@ -80,7 +80,7 @@ Changes apply at once and are logged in `config.log`. They are stored in `backen
 - **MISP instances** — **Add instance** (name, URL, API key, *Verify TLS certificate*, optional mTLS client certificate / key chosen from the files in `backend/certs/`, and **Risk tags**: MISP tags with the risk, 1–10, the source reports when the matching attribute or its event carries them; `*` = any text), **Edit** (leave the key empty to keep it) and **Delete**, inside the editor. Each instance is its own source; set its weights on the Admin page (new ones start at 0 / 9). Instances from `MISP_<N>_*` in `.env` are shown until the first MISP change here, which copies them over; from then on those variables are ignored.
 - **Share · upload to MISP** — a section of its own for the MISP that receives the events created in the [Share tab](user-guide.md#sharing-artifacts-misp). It is independent from the MISP instances: it isn't queried as a source and has no weights, so a server used for both is added in both sections. **Add destination** takes the same connection fields (name, URL, API key, TLS, mTLS) plus the **Distribution** of its events (users can't change it), the default threat level, the **Fixed tags** (every event carries them; analysts see them but can't remove them), the **Optional tags** (the ones analysts can choose from; none are applied on their own), the **Single-choice groups** (each with a name shown to analysts and at least two tags, of which they can choose only one — e.g. `tlp:clear` / `tlp:green` / `tlp:amber` / `tlp:red`; a group marked **Required** must have one chosen before uploading; a tag that is fixed or in an earlier group is left out of the group, and a grouped tag is left out of the optional ones), each tag **Global** (the default: it travels with the event when MISP synchronises it) or **Local** (it stays in that MISP, except for servers it treats as internal; analysts don't see which is which), the **IDS flag** (*Optional*, the default: the user chooses it per artifact; *Mandatory*: every attribute goes with `to_ids`, except ASNs and CVEs, low-risk and hand-written ones included) and **Allow publishing** (off by default). The key's role needs `perm_add`, plus `perm_tagger` for tags and `perm_publish` to publish; **Test** shows what the key can do without creating anything. There can be several destinations. Every upload is recorded in `backend/data/history.db` and `auth.log`.
 - **OpenCTI instances** — the same table, form and rules as MISP (name, URL, **API token**, TLS, mTLS; `OPENCTI_<N>_*` in `.env` until the first change here). Use the token of a dedicated read-only OpenCTI user. Each instance answers IP, domain, URL, hash, threat actor and CVE; new ones start at risk 0 / knowledge 9.
-- **Sources without a key** — listed under *Sources without a key · always active* so they can be tested too: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, CISA KEV, EPSS, OSV, Certificate Transparency and the company sources Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises, BORME and Threat landscape. PhishTank, Malpedia, Spamhaus and NVD work without their optional keys and are listed with the API keys. Every credential, where to get it and each source's limitations: [connectors.md](connectors.md).
+- **Sources without a key** — listed under *Sources without a key · always active* so they can be tested too: Tor Exit Nodes, MITRE ATT&CK, RIPEstat, TweetFeed, CIRCL hashlookup, RDAP, Tranco, OpenPhish, SSLBL, Feodo Tracker, CISA KEV, EPSS, OSV, Exploit-DB, Metasploit, PoC-in-GitHub, Certificate Transparency and the company sources Wikidata, GLEIF, ransomware.live, Hudson Rock, Have I Been Pwned, GDELT, Annuaire des Entreprises, BORME and Threat landscape. PhishTank, Malpedia, Spamhaus and NVD work without their optional keys and are listed with the API keys. Every credential, where to get it and each source's limitations: [connectors.md](connectors.md).
 - **Test** — every row has one (disabled until a required key is set). It runs one real lookup of a harmless indicator (8.8.8.8, example.com, the EICAR hash, CVE-2021-44228…) against each source the row powers — all four for the abuse.ch key — with a progress bar and elapsed time while it runs. The result shows under the row, per source: the **test artifact** sent and its type, the response time, the outcome — *OK* (data returned), *OK · no record* (answered and accepted the key, nothing known about the artifact) or *Error* with the reason — and the source's raw JSON response (**Show response**, truncated above 60 000 characters). **Hide result** folds it to a one-line summary (**Show result** brings it back) and ✕ dismisses it. Rows can be tested at the same time. It uses one request of the source's quota — mind GreyNoise Community's 50 per week and CrowdSec's small monthly quota.
 
 The home page lists only configured sources, so this page is where unconfigured ones are found. Changes apply to the next lookup, no restart. The list only shows the last four characters of each key. The eye on *Current key* fetches the full key on demand: admins only, from a signed-in browser session (never with an API token), sent with `Cache-Control: no-store` and logged in `auth.log` (`secret.reveal`, see [Logs](#logs)). They are stored in `backend/data/connectors.json` with permissions 0600, **in clear** (like `backend/.env`): protect the data volume and its backups accordingly.
@@ -200,7 +200,7 @@ How much that source's 0–10 risk subscore counts in the Risk Score, **relative
 
 `risk = round((10×1.0 + 7×2.1 + 6×4.0 + 4×7.0) / 27) = round(2.84) = 3`. Setting Recorded Future's risk weight to **0** gives `round(66.7 / 17) = round(3.92) = 4`. The strong TweetFeed signal is diluted less.
 
-**Risk weight has no effect on purely contextual sources** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV and Picus never return a risk subscore, so raising their risk weight changes nothing. Their value lies in the Knowledge Score.
+**Risk weight has no effect on purely contextual sources** — Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ipapi.is and Spur never return a risk subscore, so raising their risk weight changes nothing. Their value lies in the Knowledge Score.
 
 ### 2.2 Knowledge weight (per source)
 
@@ -350,12 +350,19 @@ Archived history entries keep the value in force when they were run; entries sav
 | Picus | 0 | 0 | actor and CVE, context only; counts for Knowledge only if given a weight |
 | CISA KEV | 10 | 3 | CVE only; listed CVEs only |
 | VulnCheck KEV | 10 | 4 | CVE only; listed CVEs only |
+| Exploit-DB | 7 | 2 | CVE only; listed CVEs only |
+| Metasploit | 8 | 2 | CVE only; listed CVEs only |
+| PoC-in-GitHub | 6 | 1 | CVE only; unverified repositories |
+| Feodo Tracker | 6 | 1 | IP only; mostly historical C&Cs, scored by age |
+| Triage | 7 | 5 | |
+| ipapi.is | 0 | 2 | IP only, context only |
+| Spur | 0 | 3 | IP only, context only |
 | Kaspersky OpenTIP | 8 | 6 | also issues clean verdicts (Green) |
 | ransomware.live | 10 | 6 | threat actors (ransomware groups, context only); its company results are not scored |
 
 ANY.RUN, Hybrid Analysis, GreyNoise and Safe Browsing ship with risk weight 0: they are scored, but don't move the Risk Score until you give them a weight.
 
-For **CVEs** the Risk Score means *exploitation risk*: NVD brings severity (CVSS), EPSS the probability of exploitation and CISA KEV confirmed exploitation, which is why KEV has the top risk weight and a low knowledge weight (most CVEs are not in it). The quadrants keep their logic but get vulnerability wording (*High exploitation risk*, *Known · Moderate risk*…).
+For **CVEs** the Risk Score means *exploitation risk*: NVD brings severity (CVSS), EPSS the probability of exploitation and CISA KEV confirmed exploitation, which is why KEV has the top risk weight and a low knowledge weight (most CVEs are not in it). Exploit-DB, Metasploit and PoC-in-GitHub add whether exploit code is public — a weaponised Metasploit module weighs most — with low knowledge weights for the same reason. The quadrants keep their logic but get vulnerability wording (*High exploitation risk*, *Known · Moderate risk*…).
 
 **Companies** are not scored: a company lookup only gathers information (no Risk, no Knowledge, no quadrant), so the sources used only for companies — Wikidata, GLEIF, Hudson Rock, Have I Been Pwned, GDELT, SEC EDGAR, Companies House, Annuaire des Entreprises, BORME and the threat landscape — have no weights on this page, and no source gets a *Company* knowledge override.
 
@@ -396,8 +403,13 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | CISA KEV | listed (exploited in the wild) → 9; also used in ransomware campaigns → 10; not listed → no verdict |
 | EPSS | 30-day exploitation probability: ≥ 50 % → 10, ≥ 20 % → 8, ≥ 5 % → 6, ≥ 1 % → 3, < 1 % → clean; no score → no verdict |
 | VulnCheck KEV | listed (exploitation reported publicly or seen by VulnCheck's canaries) → 9; also used in ransomware → 10; not listed → no verdict. |
+| Exploit-DB | a verified exploit → 8; unverified → 7; only denial-of-service PoCs → 5; not listed → no verdict |
+| Metasploit | an exploit module ranked *good* or better → 9; any other exploit module → 8; only auxiliary / post modules → 6; none → no verdict |
+| PoC-in-GitHub | 1–4 repositories → 6; ≥ 5 repositories or one with ≥ 50 stars → 7; none → no verdict |
+| Feodo Tracker | online and seen in the last 30 days → 10; last online ≤ 30 days ago → 9, ≤ 1 year → 7, older → 4; not listed → no verdict |
+| Triage | IP / domain / URL named as a C2 in an extracted malware config → 9. Hash: highest score of its analyses 10 → 10, 8–9 → 8, 6–7 → 5, lower → clean; no analysis → no verdict |
 | Kaspersky OpenTIP | Zone: Red → 9, Orange → 7, Yellow → 5, Green → clean; Grey (not categorised), not found or a SHA-512 → no verdict. |
-| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live | never return a risk subscore |
+| Shodan, IPinfo, RIPEstat, MITRE ATT&CK, Malpedia, CIRCL Passive DNS, Certificate Transparency, OSV, Picus, ransomware.live, ipapi.is, Spur | never return a risk subscore |
 
 ### Depth of record per source (Knowledge Score)
 
@@ -441,6 +453,12 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 | OSV | no advisory | no affected package named | affected packages |
 | Picus | no actor / no threat for the CVE | 1–2 threats | ≥3 threats |
 | VulnCheck KEV | not listed | — | listed |
+| Exploit-DB, Metasploit | not listed | — | listed |
+| PoC-in-GitHub | no repository | 1–2 repositories | ≥3 repositories |
+| Feodo Tracker | not listed | — | listed |
+| Triage | no analysis | analyses listed, none read | a score or an extracted config |
+| ipapi.is | bogon / no data | ownership only | VPN, proxy, Tor, hosting, abuser, crawler or managed egress |
+| Spur | no data | infrastructure or owner only | tunnels, proxy networks or risk tags |
 | Kaspersky OpenTIP | not found / not applicable | Grey (known, not categorised) | Red / Orange / Yellow / Green |
 | ransomware.live | no such group | group without victims | group with victims |
 

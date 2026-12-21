@@ -1,5 +1,5 @@
 """Downloaded lists kept in memory (SSLBL, OpenPhish, Spamhaus ASN-DROP, CISA KEV,
-ransomware.live victims).
+Exploit-DB, Metasploit, Feodo Tracker, ransomware.live victims).
 
 A feed is fetched on the first lookup that needs it and re-fetched once its TTL has
 passed, under a lock so concurrent lookups share one download. If a refresh fails

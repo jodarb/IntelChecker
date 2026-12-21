@@ -27,6 +27,7 @@ from app.services import (
     crowdsec, hashlookup, rdap, tranco, malpedia,
     spamhaus, openphish, yaraify, sslbl, circlpdns,
     nvd, cisakev, epss, opentip, vulncheckkev, osv, certs, picus,
+    exploitdb, metasploit, pocgithub, feodotracker, ipapi, spur, triage,
     wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape, secedgar, companieshouse, annuaire, borme,
 )
 from app.services import checktools
@@ -106,6 +107,13 @@ _SERVICES = {
     "osv": osv,
     "certs": certs,
     "picus": picus,
+    "exploitdb": exploitdb,
+    "metasploit": metasploit,
+    "pocgithub": pocgithub,
+    "feodotracker": feodotracker,
+    "ipapi": ipapi,
+    "spur": spur,
+    "triage": triage,
     "wikidata": wikidata,
     "gleif": gleif,
     "ransomwarelive": ransomwarelive,

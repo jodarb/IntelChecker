@@ -1,6 +1,6 @@
 import type { IndicatorType } from '@/registry'
 
-export type SummaryField = 'country' | 'asn' | 'isp' | 'torExit' | 'openPorts' | 'cvss' | 'kev' | 'epss'
+export type SummaryField = 'country' | 'asn' | 'isp' | 'torExit' | 'anonymizer' | 'openPorts' | 'cvss' | 'kev' | 'epss' | 'exploits'
   | 'sector' | 'hqCountry' | 'presence' | 'legalEntity' | 'employees' | 'ransomware' | 'infostealers' | 'breaches' | 'news'
 
 export interface SummaryExtractorDef {
@@ -23,10 +23,12 @@ export const SUMMARY_FIELD_META: Record<SummaryField, { format: (v: string, ctx:
   asn: { format: (v) => v },
   isp: { format: (v) => v },
   torExit: { format: (v, { yes }) => (v === 'Yes' ? yes : v) },
+  anonymizer: { format: (v) => v },
   openPorts: { format: (v) => v },
   cvss: { format: (v) => v },
   kev: { format: (v, { yes }) => (v === 'Yes' ? yes : v) },
   epss: { format: (v) => v },
+  exploits: { format: (v) => v },
   sector: { format: (v) => v },
   hqCountry: { format: (code, { locale }) => regionName(code, locale) },
   // Comma-separated ISO codes → localised names
@@ -66,7 +68,7 @@ const asNumber = (v: unknown): string | null => (v != null && v !== '' ? `AS${v}
 
 // Display order of summary fields
 export const SUMMARY_FIELDS: SummaryField[] = [
-  'country', 'asn', 'isp', 'torExit', 'openPorts', 'cvss', 'kev', 'epss',
+  'country', 'asn', 'isp', 'torExit', 'anonymizer', 'openPorts', 'cvss', 'kev', 'epss', 'exploits',
   'ransomware', 'infostealers', 'breaches', 'news', 'sector', 'hqCountry', 'presence', 'legalEntity', 'employees',
 ]
 
@@ -207,6 +209,72 @@ export const SUMMARY_REGISTRY: Record<string, Partial<Record<IndicatorType, Summ
         },
       },
     ],
+  },
+  // Public exploit code (CVE): compact, language-neutral values, each shown with its source.
+  exploitdb: {
+    cve: [{
+      field: 'exploits',
+      extract: (d) => {
+        const p = d as { listed?: unknown; total?: unknown; verified?: unknown } | null
+        if (p?.listed !== true || typeof p.total !== 'number') return null
+        return `${p.total} (${typeof p.verified === 'number' ? p.verified : 0} ✓)`
+      },
+    }],
+  },
+  metasploit: {
+    cve: [{
+      field: 'exploits',
+      extract: (d) => {
+        const p = d as { listed?: unknown; total?: unknown; exploit_modules?: unknown; best_rank?: unknown } | null
+        if (p?.listed !== true || typeof p.total !== 'number') return null
+        const n = typeof p.exploit_modules === 'number' ? p.exploit_modules : 0
+        return n > 0 ? `${n} exploit · ${String(p.best_rank ?? '')}`.trim() : `${p.total} auxiliary`
+      },
+    }],
+  },
+  pocgithub: {
+    cve: [{
+      field: 'exploits',
+      extract: (d) => {
+        const p = d as { found?: unknown; total?: unknown; max_stars?: unknown } | null
+        if (!p?.found || typeof p.total !== 'number' || p.total <= 0) return null
+        return `${p.total} PoC · ★${typeof p.max_stars === 'number' ? p.max_stars : 0}`
+      },
+    }],
+  },
+  // What the address is: VPN / proxy / Tor / hosting, with the service or operator.
+  ipapi: {
+    ip: [{
+      field: 'anonymizer',
+      extract: (d) => {
+        const p = d as {
+          is_vpn?: unknown; is_proxy?: unknown; is_tor?: unknown; is_datacenter?: unknown
+          vpn?: { service?: unknown } | null; datacenter?: { datacenter?: unknown } | null
+        } | null
+        const parts: string[] = []
+        if (p?.is_vpn === true) parts.push(typeof p.vpn?.service === 'string' ? `VPN (${p.vpn.service})` : 'VPN')
+        if (p?.is_proxy === true) parts.push('Proxy')
+        if (p?.is_tor === true) parts.push('Tor')
+        if (p?.is_datacenter === true) parts.push(typeof p.datacenter?.datacenter === 'string' ? `Hosting (${p.datacenter.datacenter})` : 'Hosting')
+        return parts.join(' · ') || null
+      },
+    }],
+  },
+  spur: {
+    ip: [{
+      field: 'anonymizer',
+      extract: (d) => {
+        const p = d as { tunnels?: unknown; client?: { proxies?: unknown } | null; infrastructure?: unknown } | null
+        const parts: string[] = []
+        for (const x of Array.isArray(p?.tunnels) ? (p.tunnels as { type?: unknown; operator?: unknown }[]) : []) {
+          if (typeof x?.type === 'string') parts.push(typeof x.operator === 'string' ? `${x.type} (${x.operator})` : x.type)
+        }
+        const proxies = Array.isArray(p?.client?.proxies) ? (p.client.proxies as unknown[]).filter(x => typeof x === 'string') : []
+        if (proxies.length > 0) parts.push(`Proxy (${proxies.slice(0, 3).join(', ')})`)
+        if (parts.length === 0 && p?.infrastructure === 'DATACENTER') parts.push('Hosting')
+        return [...new Set(parts)].join(' · ') || null
+      },
+    }],
   },
   // TweetFeed only carries geo/network context once the indicator has been
   // reported (net for IPs, reg for domains/URLs).

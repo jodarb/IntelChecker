@@ -48,6 +48,13 @@ import BormeCard from '@/components/results/BormeCard'
 import CertsCard from '@/components/results/CertsCard'
 import OsvCard from '@/components/results/OsvCard'
 import LandscapeCard from '@/components/results/LandscapeCard'
+import ExploitDbCard from '@/components/results/ExploitDbCard'
+import MetasploitCard from '@/components/results/MetasploitCard'
+import PocGithubCard from '@/components/results/PocGithubCard'
+import FeodoTrackerCard from '@/components/results/FeodoTrackerCard'
+import IpapiCard from '@/components/results/IpapiCard'
+import SpurCard from '@/components/results/SpurCard'
+import TriageCard from '@/components/results/TriageCard'
 
 export type IndicatorType = 'ip' | 'domain' | 'url' | 'hash' | 'asn' | 'threat-actor' | 'cve' | 'company'
 
@@ -332,11 +339,60 @@ export const STATIC_ENGINES: EngineConfig[] = [
     logo: '/logos/osv.svg',
   },
   {
+    id: 'exploitdb',
+    label: 'Exploit-DB',
+    supports: ['cve'],
+    component: ExploitDbCard as React.ComponentType<CardProps>,
+    logo: '/logos/exploitdb.ico',
+  },
+  {
+    id: 'metasploit',
+    label: 'Metasploit modules',
+    supports: ['cve'],
+    component: MetasploitCard as React.ComponentType<CardProps>,
+    logo: '/logos/metasploit.png',
+  },
+  {
+    id: 'pocgithub',
+    label: 'PoC-in-GitHub',
+    supports: ['cve'],
+    component: PocGithubCard as React.ComponentType<CardProps>,
+    logo: '/logos/pocgithub.ico',
+  },
+  {
     id: 'certs',
     label: 'Certificate Transparency',
     supports: ['domain', 'url'],
     component: CertsCard as React.ComponentType<CardProps>,
     logo: '/logos/certs.svg',
+  },
+  {
+    id: 'feodotracker',
+    label: 'Feodo Tracker · abuse.ch',
+    supports: ['ip'],
+    component: FeodoTrackerCard as React.ComponentType<CardProps>,
+    logo: '/logos/feodotracker.png',
+  },
+  {
+    id: 'ipapi',
+    label: 'ipapi.is (VPN / proxy / hosting)',
+    supports: ['ip'],
+    component: IpapiCard as React.ComponentType<CardProps>,
+    logo: '/logos/ipapi.ico',
+  },
+  {
+    id: 'spur',
+    label: 'Spur (anonymous infrastructure)',
+    supports: ['ip'],
+    component: SpurCard as React.ComponentType<CardProps>,
+    logo: '/logos/spur.ico',
+  },
+  {
+    id: 'triage',
+    label: 'Triage sandbox',
+    supports: ['ip', 'domain', 'url', 'hash'],
+    component: TriageCard as React.ComponentType<CardProps>,
+    logo: '/logos/triage.ico',
   },
   {
     id: 'picus',

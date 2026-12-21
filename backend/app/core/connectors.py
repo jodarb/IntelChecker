@@ -79,6 +79,17 @@ CONNECTORS: list[dict] = [
      "signup": "https://apidocs.picussecurity.com/docs/authentication-method",
      "choice": {"key": "PICUS_API_URL", "default": "global",
                 "options": {"global": "https://api.picussecurity.com", "eu": "https://api.eu.picussecurity.com"}}},
+    {"key": "IPAPI_IS_API_KEY", "label": "ipapi.is", "engines": ["ipapi"],
+     "signup": "https://ipapi.is/app/signup"},
+    {"key": "SPUR_API_TOKEN", "label": "Spur", "engines": ["spur"],
+     "signup": "https://app.spur.us/"},
+    # The API host depends on the account (public / private cloud, Recorded Future Sandbox).
+    {"key": "TRIAGE_API_KEY", "label": "Triage", "engines": ["triage"],
+     "signup": "https://tria.ge/account",
+     "choice": {"key": "TRIAGE_API_URL", "default": "public",
+                "options": {"public": "https://tria.ge", "private": "https://private.tria.ge",
+                            "rf": "https://sandbox.recordedfuture.com", "rf_us": "https://us-sandbox.recordedfuture.com",
+                            "rf_apj": "https://apj-sandbox.recordedfuture.com"}}},
     # Not a secret: the SEC asks every client to name itself ("Acme SOC soc@acme.com").
     {"key": "SEC_EDGAR_USER_AGENT", "label": "SEC EDGAR (organisation + contact email)", "engines": ["secedgar"], "plain_text": True,
      "signup": "https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data"},

@@ -49,7 +49,17 @@ STATIC_ENGINES: dict[str, dict] = {
     "opentip":        _engine("Kaspersky OpenTIP", ["ip", "domain", "url", "hash"], "KASPERSKY_OPENTIP_API_KEY"),
     "vulncheckkev":   _engine("VulnCheck KEV", ["cve"], "VULNCHECK_API_KEY"),
     "osv":            _engine("OSV (open source advisories)", ["cve"], None),
+    # Public exploit code for a CVE (all three are downloaded / read without a key).
+    "exploitdb":      _engine("Exploit-DB", ["cve"], None),
+    "metasploit":     _engine("Metasploit modules", ["cve"], None),
+    "pocgithub":      _engine("PoC-in-GitHub", ["cve"], None),
     "certs":          _engine("Certificate Transparency", ["domain", "url"], None),
+    # Botnet C&C history (Emotet, QakBot, Dridex, TrickBot): almost empty since the takedowns.
+    "feodotracker":   _engine("Feodo Tracker · abuse.ch", ["ip"], None),
+    # What an IP is (VPN, proxy, Tor, hosting…): context only.
+    "ipapi":          _engine("ipapi.is (VPN / proxy / hosting)", ["ip"], "IPAPI_IS_API_KEY"),
+    "spur":           _engine("Spur (anonymous infrastructure)", ["ip"], "SPUR_API_TOKEN"),
+    "triage":         _engine("Triage sandbox", _ALL, "TRIAGE_API_KEY"),
     # Threat Library of the Picus Security Validation Platform: threats emulating an actor or a CVE.
     "picus":          _engine("Picus", ["threat-actor", "cve"], "PICUS_REFRESH_TOKEN"),
     # Companies (organisations): profile, leak sites, infostealers, breaches, news.

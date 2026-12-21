@@ -17,6 +17,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [MalwareBazaar · abuse.ch](https://bazaar.abuse.ch) |  |  |  | ✅ |  |  |  |  |
 | [YARAify · abuse.ch](https://yaraify.abuse.ch) |  |  |  | ✅ |  |  |  |  |
 | [SSLBL · abuse.ch](https://sslbl.abuse.ch) *(certificate SHA-1)* |  |  |  | ✅ |  |  |  |  |
+| [Feodo Tracker · abuse.ch](https://feodotracker.abuse.ch) *(botnet C&C history)* | ✅ |  |  |  |  |  |  |  |
 | [AlienVault OTX](https://otx.alienvault.com) | ✅ | ✅ | ✅ | ✅ |  | ✅ | ✅ |  |
 | [Kaspersky OpenTIP](https://opentip.kaspersky.com) | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
 | [Recorded Future](https://www.recordedfuture.com) *(+ Insikt links, Threat Map)* | ✅ | ✅ | ✅ | ✅ |  | ✅ |  | ✅ |
@@ -28,6 +29,9 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [PhishTank](https://phishtank.org) |  |  | ✅ |  |  |  |  |  |
 | [TweetFeed](https://tweetfeed.live) | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
 | [ANY.RUN](https://any.run) *(TI Lookup)* | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
+| [Triage](https://tria.ge) *(sandbox analyses; IP / domain / URL: C2s in extracted malware configs)* | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
+| [ipapi.is](https://ipapi.is) *(VPN, proxy, Tor, hosting)* | ✅ |  |  |  |  |  |  |  |
+| [Spur](https://spur.us) *(VPN and proxy services, residential proxies)* | ✅ |  |  |  |  |  |  |  |
 | [Hybrid Analysis](https://hybrid-analysis.com) *(Falcon Sandbox)* | ✅ | ✅ | ✅ | ✅ |  |  |  |  |
 | [urlscan.io](https://urlscan.io) |  | ✅ | ✅ |  |  |  |  |  |
 | [Shodan](https://www.shodan.io) | ✅ |  |  |  | ✅ |  |  |  |
@@ -47,6 +51,9 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [VulnCheck KEV](https://vulncheck.com/kev) *(known exploited, earlier and wider than CISA)* |  |  |  |  |  |  | ✅ |  |
 | [EPSS · FIRST](https://www.first.org/epss) *(exploitation probability)* |  |  |  |  |  |  | ✅ |  |
 | [OSV](https://osv.dev) *(open source advisories, GitHub's included: affected packages, fixed versions)* |  |  |  |  |  |  | ✅ |  |
+| [Exploit-DB](https://www.exploit-db.com) *(public exploits)* |  |  |  |  |  |  | ✅ |  |
+| [Metasploit](https://github.com/rapid7/metasploit-framework) *(exploit and auxiliary modules)* |  |  |  |  |  |  | ✅ |  |
+| [PoC-in-GitHub](https://github.com/nomi-sec/PoC-in-GitHub) *(GitHub proof-of-concept repositories)* |  |  |  |  |  |  | ✅ |  |
 | [Picus](https://www.picussecurity.com) *(Threat Library: simulated threats emulating the actor / exploiting the CVE)* |  |  |  |  |  | ✅ | ✅ |  |
 | [Wikidata](https://www.wikidata.org) *(sector, countries, subsidiaries)* |  |  |  |  |  |  |  | ✅ |
 | [GLEIF](https://www.gleif.org) *(legal entity, LEI, parent / subsidiaries)* |  |  |  |  |  |  |  | ✅ |
@@ -74,6 +81,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [MalwareBazaar · abuse.ch](https://bazaar.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Same abuse.ch key as ThreatFox. |
 | [YARAify · abuse.ch](https://yaraify.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Same abuse.ch key as ThreatFox. Community YARA rules are often generic. |
 | [SSLBL · abuse.ch](https://sslbl.abuse.ch) | — | Certificate SHA-1 fingerprints only; list refreshed hourly. Its IP and JA3 lists are no longer maintained and not used. |
+| [Feodo Tracker · abuse.ch](https://feodotracker.abuse.ch) | — | Aggressive list (every C&C since 2021), refreshed hourly. Almost empty since the takedowns (Emotet 2021, Operation Endgame 2024): matches are mostly historical and score less the older they are. |
 | [AlienVault OTX](https://otx.alienvault.com) | [`ALIENVAULT_API_KEY`](https://otx.alienvault.com) | Free key. Actor search is full-text over community pulses, not a curated database. CVE lookups give up after 25 s. |
 | [Kaspersky OpenTIP](https://opentip.kaspersky.com) | [`KASPERSKY_OPENTIP_API_KEY`](https://opentip.kaspersky.com/token) | Free key with a daily quota. No SHA-512. |
 | [Recorded Future](https://www.recordedfuture.com) | `RECORDED_FUTURE_API_KEY` | Paid licence. Company and Threat Map need the matching API privileges; CVEs are not queried (separate Vulnerability licence). |
@@ -86,6 +94,9 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [TweetFeed](https://tweetfeed.live) | — | Unvetted community reports from the last 365 days; never gives a clean verdict. |
 | [ANY.RUN](https://any.run) | `ANYRUN_API_KEY` | Paid licence with TI Lookup access. Searches existing sandbox intel (~180 days); never detonates anything. |
 | [Hybrid Analysis](https://hybrid-analysis.com) | [`HYBRID_ANALYSIS_API_KEY`](https://hybrid-analysis.com/my-account?tab=%23api-key-tab) | Free key. Searches existing reports only; never submits. |
+| [Triage](https://tria.ge) | [`TRIAGE_API_KEY`](https://tria.ge/account) + instance (same row of the Connectors page: public cloud `https://tria.ge`, private cloud `https://private.tria.ge` or Recorded Future Sandbox `https://sandbox.recordedfuture.com`, `us-sandbox…`, `apj-sandbox…`; stored as `TRIAGE_API_URL`, which `.env` can also set) | Free researcher account on the public cloud. Searches existing analyses only; never submits. Reads the overview of the three newest finished analyses. |
+| [ipapi.is](https://ipapi.is) | [`IPAPI_IS_API_KEY`](https://ipapi.is/app/signup) | Free account: 1,000 lookups / day. Since 2026-09-01 keyless answers have no VPN / proxy / hosting flags, so the source needs the key. Context only. |
+| [Spur](https://spur.us) | [`SPUR_API_TOKEN`](https://app.spur.us/) | Paid plan with Context API access; every lookup and test spends one query. Context only. |
 | [urlscan.io](https://urlscan.io) | [`URLSCAN_API_KEY`](https://urlscan.io/user/signup) | Free key. Searches the public scan index only; never submits. |
 | [Shodan](https://www.shodan.io) | [`SHODAN_API_KEY`](https://account.shodan.io/register) | Free account key. |
 | [IPinfo](https://ipinfo.io) | [`IPINFO_API_KEY`](https://ipinfo.io/signup) | Free key with a monthly request quota. |
@@ -104,6 +115,9 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | [VulnCheck KEV](https://vulncheck.com/kev) | [`VULNCHECK_API_KEY`](https://vulncheck.com/settings/tokens) *(Community)* | Free Community token; tokens unused for 30 days expire. |
 | [EPSS · FIRST](https://www.first.org/epss) | — | Scores updated daily. |
 | [OSV](https://osv.dev) | — | Open source only: proprietary products are not covered. |
+| [Exploit-DB](https://www.exploit-db.com) | — | Index (~11 MB) downloaded from OffSec's GitLab mirror every 12 h, kept on disk. Only entries that name the CVE. |
+| [Metasploit](https://github.com/rapid7/metasploit-framework) | — | Module index (~12 MB) downloaded from GitHub once a day, kept on disk. |
+| [PoC-in-GitHub](https://github.com/nomi-sec/PoC-in-GitHub) | — | Read live from raw.githubusercontent.com. Unverified repositories: some are fake or malware. |
 | [Picus](https://www.picussecurity.com) | [`PICUS_REFRESH_TOKEN`](https://apidocs.picussecurity.com/docs/authentication-method) + region (same row of the Connectors page: Global `https://api.picussecurity.com` or EU `https://api.eu.picussecurity.com`; stored as `PICUS_API_URL`, which `.env` can also set) | Customers only. Refresh token from Picus → Settings → Rest API Token, valid up to 6 months. CVEs are only named in free text, so the whole library is indexed once a day. |
 | [Wikidata](https://www.wikidata.org) | — | Crowd-sourced: sector, countries and subsidiaries may be missing or out of date. |
 | [GLEIF](https://www.gleif.org) | — | Entities with an LEI only; found by exact legal name. |

@@ -590,6 +590,77 @@ function vulncheckKevSubscore(d: unknown): number | null {
   return p?.ransomware === 'Known' ? 10 : 9
 }
 
+// ── Public exploit code for a CVE ──
+// Absence is no data, never clean: many exploits are never published in these places.
+interface ExploitResponse {
+  listed?: unknown
+  found?: unknown
+  types?: unknown
+  verified?: unknown
+  exploit_modules?: unknown
+  best_rank_value?: unknown
+  total?: unknown
+  max_stars?: unknown
+}
+
+// Exploit-DB: a verified exploit → 8; unverified → 7; only denial-of-service PoCs → 5.
+function exploitdbSubscore(d: unknown): number | null {
+  const p = d as ExploitResponse | null
+  if (p?.listed !== true) return null
+  if (!arr(p?.types).some(t => t !== 'dos')) return 5
+  const v = p?.verified
+  return typeof v === 'number' && v > 0 ? 8 : 7
+}
+
+// Metasploit: an exploit module ranked good or better (rank ≥ 400) → 9; any other
+// exploit module → 8; only auxiliary / post modules (scanners, checks) → 6.
+function metasploitSubscore(d: unknown): number | null {
+  const p = d as ExploitResponse | null
+  if (p?.listed !== true) return null
+  const n = p?.exploit_modules
+  if (typeof n !== 'number' || n <= 0) return 6
+  const rank = p?.best_rank_value
+  return typeof rank === 'number' && rank >= 400 ? 9 : 8
+}
+
+// PoC-in-GitHub: claimed proofs of concept (some are fake) → 6; five or more
+// repositories, or one with ≥ 50 stars → 7.
+function pocgithubSubscore(d: unknown): number | null {
+  const p = d as ExploitResponse | null
+  const n = p?.total
+  if (!p?.found || typeof n !== 'number' || n <= 0) return null
+  const stars = p?.max_stars
+  return n >= 5 || (typeof stars === 'number' && stars >= 50) ? 7 : 6
+}
+
+// Feodo Tracker: a botnet C&C online now → 10; last online ≤ 30 days ago → 9;
+// ≤ 1 year → 7; older → 4 (addresses get reassigned). Date unknown → 7. The list is
+// frozen since the takedowns, so "online" only counts if it was seen online lately.
+function feodotrackerSubscore(d: unknown): number | null {
+  const p = d as { listed?: unknown; online?: unknown; days_since_online?: unknown } | null
+  if (p?.listed !== true) return null
+  const days = p?.days_since_online
+  if (p?.online === true && (typeof days !== 'number' || days <= 30)) return 10
+  if (typeof days !== 'number') return 7
+  if (days <= 30) return 9
+  if (days <= 365) return 7
+  return 4
+}
+
+// Triage: named as a C2 in an extracted malware config → 9. A file: its highest
+// sandbox score (1-10): 10 → 10, 8-9 → 8, 6-7 → 5, lower → explicit clean (0).
+function triageSubscore(d: unknown): number | null {
+  const p = d as { found?: unknown; kind?: unknown; max_score?: unknown } | null
+  if (!p?.found) return null
+  if (p?.kind === 'c2') return 9
+  const s = p?.max_score
+  if (typeof s !== 'number') return null
+  if (s >= 10) return 10
+  if (s >= 8) return 8
+  if (s >= 6) return 5
+  return 0
+}
+
 // ── Companies: "risk" is exposure (the company as a victim), not maliciousness ──
 
 // ransomware.live: claimed as a victim on a ransomware leak site. The more recent
@@ -709,6 +780,11 @@ const VERDICT_NORMALIZERS: Record<string, Partial<Record<IndicatorType, (data: u
   epss: { cve: epssSubscore },
   opentip: { ip: opentipSubscore, domain: opentipSubscore, url: opentipSubscore, hash: opentipSubscore },
   vulncheckkev: { cve: vulncheckKevSubscore },
+  exploitdb: { cve: exploitdbSubscore },
+  metasploit: { cve: metasploitSubscore },
+  pocgithub: { cve: pocgithubSubscore },
+  feodotracker: { ip: feodotrackerSubscore },
+  triage: { ip: triageSubscore, domain: triageSubscore, url: triageSubscore, hash: triageSubscore },
   ransomwarelive: { company: ransomwareLiveSubscore },
   hudsonrock: { company: hudsonRockSubscore },
   hibp: { company: hibpSubscore },
@@ -994,6 +1070,45 @@ function osvDepth(raw: unknown): Depth {
 
 // Wikidata: the exact item with sector or countries is a full profile; a bare item,
 // or one picked by name only (no QID / domain match), is basic.
+// Exploit-DB, Metasploit, Feodo Tracker: on the list → full record.
+function listedDepth(raw: unknown): Depth {
+  return (raw as { listed?: unknown } | null | undefined)?.listed === true ? 1 : 0
+}
+
+// PoC-in-GitHub: three or more repositories → full; one or two → basic.
+function pocgithubDepth(raw: unknown): Depth {
+  const n = (raw as ExploitResponse | null | undefined)?.total
+  if (typeof n !== 'number' || n <= 0) return 0
+  return n >= 3 ? 1 : 0.5
+}
+
+// Triage: analyses with a score or an extracted config → full; only listed → basic.
+function triageDepth(raw: unknown): Depth {
+  const d = raw as { found?: unknown; max_score?: unknown; configs?: unknown } | null | undefined
+  if (!d?.found) return 0
+  return typeof d?.max_score === 'number' || arr(d?.configs).length > 0 ? 1 : 0.5
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** ipapi.is flags that make an address "known" (a full record). */
+export const IPAPI_FLAGS = ['is_vpn', 'is_proxy', 'is_tor', 'is_datacenter', 'is_abuser', 'is_crawler'] as const
+
+// ipapi.is: VPN / proxy / Tor / hosting / abuser / crawler → full; only ownership → basic.
+function ipapiDepth(raw: unknown): Depth {
+  if (!isObject(raw) || raw.is_bogon) return 0
+  if (IPAPI_FLAGS.some(f => raw[f] === true) || raw.vpn || raw.egress_service) return 1
+  return raw.company || raw.asn ? 0.5 : 0
+}
+
+// Spur: tunnels, proxy networks or risks → full; only infrastructure / owner → basic.
+function spurDepth(raw: unknown): Depth {
+  if (!isObject(raw)) return 0
+  const client = raw.client as { proxies?: unknown } | null | undefined
+  if (arr(raw.tunnels).length > 0 || arr(client?.proxies).length > 0 || arr(raw.risks).length > 0) return 1
+  return raw.infrastructure || raw.organization || raw.as ? 0.5 : 0
+}
+
 function wikidataDepth(raw: unknown): Depth {
   const d = raw as FlagResponse | null | undefined
   if (!d?.found) return 0
@@ -1104,6 +1219,13 @@ const DEPTH_FNS: Record<string, (data: unknown) => Depth> = {
   vulncheckkev: vulncheckKevDepth,
   osv: osvDepth,
   picus: picusDepth,
+  exploitdb: listedDepth,
+  metasploit: listedDepth,
+  pocgithub: pocgithubDepth,
+  feodotracker: listedDepth,
+  ipapi: ipapiDepth,
+  spur: spurDepth,
+  triage: triageDepth,
   wikidata: wikidataDepth,
   gleif: gleifDepth,
   secedgar: registryDepth,

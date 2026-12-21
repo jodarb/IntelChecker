@@ -68,7 +68,7 @@ IntelChecker/
 │   │   │   ├── registry.py      # Engine capabilities (types supported, required key), dynamic instances
 │   │   │   ├── verdict.py       # Python mirror of verdictEngine.ts (POST /lookup)
 │   │   │   ├── weights.py       # Default weights/thresholds/saturation + Admin persistence
-│   │   │   ├── feeds.py         # Downloaded lists cached in memory (SSLBL, OpenPhish, ASN-DROP, CISA KEV, ransomware.live, SEC tickers)
+│   │   │   ├── feeds.py         # Downloaded lists cached in memory (SSLBL, OpenPhish, ASN-DROP, CISA KEV, Exploit-DB, Metasploit, Feodo Tracker, ransomware.live, SEC tickers)
 │   │   │   ├── domains.py       # Hostname → registered domain (bundled Public Suffix List)
 │   │   │   ├── cve.py           # CVE id normalisation
 │   │   │   ├── company.py       # Company indicator format, name matching, /company/resolve
@@ -97,6 +97,7 @@ IntelChecker/
 │   │   ├── misp_push_check.py   # Share: destinations, retries, permissions, own uploads (offline)
 │   │   ├── mitre_check.py       # MITRE ATT&CK index: CVEs of a group with their evidence (small STIX bundle)
 │   │   ├── picus_check.py       # Picus Threat Library: token, actor by alias, CVE index (fake API)
+│   │   ├── exploits_anon_triage_check.py  # Exploit-DB, Metasploit, PoC-in-GitHub, Feodo, ipapi.is, Spur, Triage (offline)
 │   │   └── fixtures/
 │   ├── certs/                   # mTLS client certs — gitignored, mounted
 │   ├── data/                    # history.db, users.db, weights.json, connectors.json, logs/ — gitignored, mounted

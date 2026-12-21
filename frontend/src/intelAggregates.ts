@@ -30,6 +30,7 @@ export type ProvField =
   | 'mitre.group' | 'mitre.software'
   | 'malpedia.actor' | 'malpedia.family'
   | 'sslbl.reason'
+  | 'triage.family' | 'feodo.malware'
   | 'misp.galaxyActor' | 'misp.galaxyFamily' | 'misp.tag'
   | 'opencti.malware' | 'opencti.actor' | 'opencti.campaign' | 'opencti.label'
   | 'rf.rule' | 'rf.link' | 'rf.malware'
@@ -439,6 +440,27 @@ const EXTRACTORS: Record<string, (data: unknown) => EngineIntel> = {
     const family = str(d?.reason)?.replace(/\s+(C&C|C2|distribution|malware)$/i, '')
     if (d?.listed && family) out.families.push({ value: family, field: 'sslbl.reason' })
     if (d?.listed) out.firstSeen.push(d?.listing_date)
+    return out
+  },
+  triage: data => {
+    const d = data as { found?: unknown; families?: unknown; samples?: unknown } | null
+    const out = empty()
+    if (!d?.found) return out
+    out.families.push(...arr(d?.families).map(it('triage.family')))
+    for (const s of arr<{ submitted?: unknown }>(d?.samples)) {
+      out.firstSeen.push(s?.submitted)
+      out.lastSeen.push(s?.submitted)
+    }
+    return out
+  },
+  feodotracker: data => {
+    const d = data as { listed?: unknown; malware?: unknown; first_seen?: unknown; last_online?: unknown } | null
+    const out = empty()
+    if (d?.listed !== true) return out
+    out.families.push(...arr(d?.malware).map(it('feodo.malware')))
+    const first = str(d?.first_seen)
+    out.firstSeen.push(first && first.includes(' ') ? `${first.replace(' ', 'T')}Z` : first)
+    out.lastSeen.push(d?.last_online)
     return out
   },
   nvd: data => {

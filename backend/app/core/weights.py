@@ -58,6 +58,16 @@ DEFAULT_ENGINE_WEIGHTS: dict[str, dict] = {
     "vulncheckkev":   {"risk": 10, "knowledge": 4},
     "osv":            {"risk": 0,  "knowledge": 3},
     "certs":          {"risk": 0,  "knowledge": 3},
+    # Public exploit code: raises the risk of a CVE; most CVEs have none, so little knowledge weight.
+    "exploitdb":      {"risk": 7,  "knowledge": 2},
+    "metasploit":     {"risk": 8,  "knowledge": 2},
+    "pocgithub":      {"risk": 6,  "knowledge": 1},
+    # Historical botnet C&C list (empty since the takedowns): its score fades with age.
+    "feodotracker":   {"risk": 6,  "knowledge": 1},
+    # VPN / proxy / hosting: context, never maliciousness.
+    "ipapi":          {"risk": 0,  "knowledge": 2},
+    "spur":           {"risk": 0,  "knowledge": 3},
+    "triage":         {"risk": 7,  "knowledge": 5},
     # Context only by default: which of its simulated threats emulate the actor / exploit the CVE.
     "picus":          {"risk": 0,  "knowledge": 0},
     "wikidata":       {"risk": 0,  "knowledge": 6},
