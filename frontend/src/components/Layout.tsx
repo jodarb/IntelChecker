@@ -17,43 +17,63 @@ interface LayoutProps {
   tab?: SearchTab
 }
 
-// The three search tools — artifacts (IOCs), threat actors and companies — and Share (uploading
-// artifacts to MISP) as tabs right under the header, not in the header menu: they are the app's
-// workspaces, the menu holds everything else (history, admin, docs). Check (looking for an
-// artifact in the customers' / own security tools) and Share (sending data out) don't query
-// intel sources, so they stand apart on the right, with the same style as the others.
+// The tabs right under the header, not in the header menu: they are the app's workspaces, the
+// menu holds everything else (history, admin, docs). Two groups, each with a small title above:
+// External — the three search tools that query intel sources (artifacts / IOCs, threat actors,
+// companies) — and Internal — Check (looking for an artifact in the customers' /
+// own security tools) and Share (uploading artifacts to MISP), same style as the others. Both
+// groups are centred in the row, with a vertical divider between them.
 // The row never scrolls: on narrow screens tabs other than the active one show only their icon
 // (the label stays for screen readers and as a tooltip), and labels truncate before overflowing.
+type TabDef = { id: SearchTab; to: string; icon: React.ReactNode; label: string }
+
+function TabGroup({ id, title, tabs, active, className = '' }: { id: string; title: string; tabs: TabDef[]; active: SearchTab; className?: string }) {
+  if (tabs.length === 0) return null
+  return (
+    <div role="group" aria-labelledby={id} className={`flex flex-col min-w-0 ${className}`}>
+      <span id={id} className="px-3 lg:px-5 pt-2 text-center text-xs lg:text-sm font-semibold uppercase tracking-wider text-muted-foreground/80 truncate select-none">
+        {title}
+      </span>
+      <div className="flex gap-0.5 sm:gap-1 min-w-0">
+        {tabs.map(tab => {
+          const on = tab.id === active
+          return (
+            <Link
+              key={tab.id}
+              to={tab.to}
+              aria-current={on ? 'page' : undefined}
+              title={tab.label}
+              className={`search-tab inline-flex items-center gap-2 px-3 lg:px-5 pt-1.5 pb-2.5 whitespace-nowrap min-w-0 -mb-px border-b-[3px] rounded-t-md text-sm lg:text-base transition-colors ${
+                on ? 'font-semibold text-foreground' : 'font-medium border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 hover:border-border'
+              }`}
+            >
+              <span className="shrink-0">{tab.icon}</span>
+              <span className={`truncate ${on ? '' : 'sr-only md:not-sr-only'}`}>{tab.label}</span>
+            </Link>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function SearchTabs({ active }: { active: SearchTab }) {
   const { t } = useI18n()
   const { can } = useAuth()
-  const tabs: { id: SearchTab; to: string; icon: React.ReactNode; label: string }[] = [
+  const external: TabDef[] = [
     { id: 'artifacts', to: '/', icon: <Crosshair className="h-5 w-5" />, label: t('tabs.artifacts') },
     { id: 'actors', to: '/actors', icon: <VenetianMask className="h-5 w-5" />, label: t('tabs.actors') },
     { id: 'companies', to: '/companies', icon: <Building2 className="h-5 w-5" />, label: t('tabs.companies') },
+  ]
+  const internal: TabDef[] = [
     ...(can('check') ? [{ id: 'check' as const, to: '/check', icon: <ScanSearch className="h-5 w-5" />, label: t('tabs.check') }] : []),
     ...(can('share') ? [{ id: 'share' as const, to: '/share', icon: <Share2 className="h-5 w-5" />, label: t('tabs.share') }] : []),
   ]
-  const right = tabs.find(x => x.id === 'check' || x.id === 'share')?.id
   return (
-    <nav aria-label={t('tabs.label')} className="border-b border-border px-2 sm:px-6 flex gap-0.5 sm:gap-1 shrink-0 bg-muted/10">
-      {tabs.map(tab => {
-        const on = tab.id === active
-        return (
-          <Link
-            key={tab.id}
-            to={tab.to}
-            aria-current={on ? 'page' : undefined}
-            title={tab.label}
-            className={`search-tab inline-flex items-center gap-2 px-3 lg:px-5 py-3 whitespace-nowrap min-w-0 -mb-px border-b-[3px] rounded-t-md text-sm lg:text-base transition-colors ${tab.id === right ? 'ml-auto ' : ''}${
-              on ? 'font-semibold text-foreground' : 'font-medium border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 hover:border-border'
-            }`}
-          >
-            <span className="shrink-0">{tab.icon}</span>
-            <span className={`truncate ${on ? '' : 'sr-only md:not-sr-only'}`}>{tab.label}</span>
-          </Link>
-        )
-      })}
+    <nav aria-label={t('tabs.label')} className="border-b border-border px-2 sm:px-6 flex justify-center gap-2 sm:gap-6 shrink-0 bg-muted/10">
+      <TabGroup id="tabs-external" title={t('tabs.external')} tabs={external} active={active} />
+      {internal.length > 0 && <div aria-hidden className="w-px self-stretch my-2 bg-border shrink-0" />}
+      <TabGroup id="tabs-internal" title={t('tabs.internal')} tabs={internal} active={active} />
     </nav>
   )
 }

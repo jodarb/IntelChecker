@@ -2,6 +2,8 @@
 const en = {
   // Search tabs, company search page and company report
   'tabs.label': 'Tools',
+  'tabs.external': 'External',
+  'tabs.internal': 'Internal',
   'tabs.share': 'Share',
   'tabs.artifacts': 'Artifacts',
   'tabs.companies': 'Companies',
@@ -205,6 +207,8 @@ const en = {
 
 const es: Record<keyof typeof en, string> = {
   'tabs.label': 'Herramientas',
+  'tabs.external': 'Externo',
+  'tabs.internal': 'Interno',
   'tabs.share': 'Share',
   'tabs.artifacts': 'Artefactos',
   'tabs.companies': 'Empresas',
