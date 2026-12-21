@@ -25,7 +25,7 @@ Type an indicator on the home page, pick its type (IP, Domain, URL, File Hash, A
 - Lookups are always live — nothing is cached. If the indicator was looked up recently, you are [offered that result](#recent-lookups) first.
 - **Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically (IP, domain, URL, hash, ASN or CVE). Defanged values such as `hxxp://` or `example[.]com` are accepted. Lines that aren't recognised, duplicates and lines starting with `#` are skipped. Up to 200 artifacts per batch are analyzed, three at a time, with the sources enabled on the home page. The table shows each artifact's Risk, Knowledge and quadrant as it finishes, links each one to its History entry and exports to CSV. Each artifact uses the quota of every source for its type.
 - **Don't repeat what was looked up in the last…** (Bulk, off by default; 1 h to 168 h) shows the saved result of those artifacts instead of running them again: they query no source and cost no token. The list says when each artifact was last looked up, whether or not the option is ticked. In the results they are marked *Saved result*, with their age and who ran them, and the CSV has their date in `saved_at`.
-- **Check** looks for an artifact in your own security tools (CrowdStrike, Defender, Trend Vision One, Akamai, Imperva, Google SecOps): see [Checking in our infrastructure](#checking-in-our-infrastructure-check).
+- **Check** looks for an artifact in your own security tools (CrowdStrike, Defender, Trend Vision One, Akamai, Imperva, Google SecOps, Google SecOps SOAR): see [Checking in our infrastructure](#checking-in-our-infrastructure-check).
 - **Share** (last tab) uploads artifacts to a MISP: see [Sharing artifacts](#sharing-artifacts-misp).
 
 ### Threat actors
@@ -197,12 +197,12 @@ Type or paste the artifact (defanged values are accepted and the type is detecte
 
 | Section | What it means | Tools |
 |---|---|---|
-| **Seen in the telemetry** | Devices or incidents where the artifact appeared, with how many events and when | CrowdStrike (hosts that ran / contacted it), Defender (Advanced Hunting, up to 30 days), Trend Vision One (endpoint activity, up to 30 days), Imperva (Attack Analytics incidents led by that IP), Google SecOps (events of every log source of the SIEM, with the assets and sources, up to 90 days) |
+| **Seen in the telemetry** | Devices or incidents where the artifact appeared, with how many events and when | CrowdStrike (hosts that ran / contacted it), Defender (Advanced Hunting, up to 30 days), Trend Vision One (endpoint activity, up to 30 days), Imperva (Attack Analytics incidents led by that IP), Google SecOps (events of every log source of the SIEM, with the assets and sources, up to 90 days), Google SecOps SOAR (the entity in each environment: in how many cases, suspicious, internal asset) |
 | **Lists, IOCs and rules** | Custom IOCs, indicators, network lists, ACLs and policies that hold it, with their action: *Blocked*, *Detection*, *Allowed* or just *Listed* | CrowdStrike, Defender, Trend Vision One (suspicious objects: block or log; exceptions: allowed), Akamai (network lists), Imperva (site ACLs, account policies) |
-| **Alerts** | Alerts about that hash | CrowdStrike |
+| **Alerts** | Alerts about that hash, or SOAR cases in which it is an involved entity (open / closed and why) | CrowdStrike, Google SecOps SOAR |
 | **Protected sites** | The domain is one of the sites the tool serves / protects | Akamai (properties), Imperva (sites) |
 
-- Most tools search a URL in the telemetry by its host; Defender also looks for the full URL among its indicators. Trend Vision One and Google SecOps search the full URL exactly.
+- Most tools search a URL in the telemetry by its host; Defender also looks for the full URL among its indicators. Trend Vision One, Google SecOps and Google SecOps SOAR search the full URL exactly.
 - **Allowed** is worth reading: an explicit allow means that tool won't stop it.
 - *Not applicable* means the tool can't check that kind of artifact (e.g. a hash in Akamai or Imperva). *Incomplete* means one of its sections failed, usually because its credentials lack that permission: the message says which one.
 - How each tool searches, request by request: [check-tools.md](check-tools.md).

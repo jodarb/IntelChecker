@@ -25,7 +25,7 @@ Escribe un indicador en la página de inicio, elige su tipo (IP, Dominio, URL, H
 - Las consultas son siempre en vivo: no se cachea nada. Si el indicador se consultó hace poco, primero se te [ofrece ese resultado](#consultas-recientes).
 - **Bulk** (junto a **Analizar**) analiza muchos artefactos a la vez. Pégalos uno por línea, o adjunta / arrastra un fichero `.txt`. El tipo de cada línea se detecta automáticamente (IP, dominio, URL, hash, ASN o CVE). Se aceptan valores desactivados como `hxxp://` o `example[.]com`. Se omiten las líneas no reconocidas, los duplicados y las que empiezan por `#`. Se analizan hasta 200 artefactos por lote, de tres en tres, con las fuentes activas en la página de inicio. La tabla muestra el Risk, el Knowledge y el cuadrante de cada artefacto según termina, enlaza cada uno a su entrada del Historial y se exporta a CSV. Cada artefacto gasta la cuota de todas las fuentes de su tipo.
 - **No repetir lo consultado en las últimas…** (Bulk, desactivado por defecto; de 1 h a 168 h) muestra el resultado guardado de esos artefactos en vez de volver a lanzarlos: no consultan ninguna fuente ni gastan tokens. La lista indica cuándo se consultó cada artefacto por última vez, esté o no marcada la opción. En los resultados aparecen como *Resultado guardado*, con su antigüedad y quién los lanzó, y el CSV lleva su fecha en `saved_at`.
-- **Check** busca un artefacto en tus propias herramientas de seguridad (CrowdStrike, Defender, Trend Vision One, Akamai, Imperva, Google SecOps): ver [Comprobar en nuestra infraestructura](#comprobar-en-nuestra-infraestructura-check).
+- **Check** busca un artefacto en tus propias herramientas de seguridad (CrowdStrike, Defender, Trend Vision One, Akamai, Imperva, Google SecOps, Google SecOps SOAR): ver [Comprobar en nuestra infraestructura](#comprobar-en-nuestra-infraestructura-check).
 - **Share** (última pestaña) sube artefactos a una MISP: ver [Compartir artefactos](#compartir-artefactos-misp).
 
 ### Actores de amenaza
@@ -197,12 +197,12 @@ Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detect
 
 | Sección | Qué significa | Herramientas |
 |---|---|---|
-| **Visto en la telemetría** | Equipos o incidentes en los que ha aparecido el artefacto, con cuántos eventos y cuándo | CrowdStrike (equipos que lo han ejecutado / contactado), Defender (Advanced Hunting, hasta 30 días), Trend Vision One (actividad de endpoint, hasta 30 días), Imperva (incidentes de Attack Analytics liderados por esa IP), Google SecOps (eventos de todas las fuentes de logs del SIEM, con los activos y las fuentes, hasta 90 días) |
+| **Visto en la telemetría** | Equipos o incidentes en los que ha aparecido el artefacto, con cuántos eventos y cuándo | CrowdStrike (equipos que lo han ejecutado / contactado), Defender (Advanced Hunting, hasta 30 días), Trend Vision One (actividad de endpoint, hasta 30 días), Imperva (incidentes de Attack Analytics liderados por esa IP), Google SecOps (eventos de todas las fuentes de logs del SIEM, con los activos y las fuentes, hasta 90 días), Google SecOps SOAR (la entidad en cada entorno: en cuántos casos, sospechosa, activo interno) |
 | **Listas, IOC y reglas** | IOC personalizados, indicadores, network lists, ACL y políticas que lo contienen, con su acción: *Bloqueado*, *Detección*, *Permitido* o solo *En lista* | CrowdStrike, Defender, Trend Vision One (objetos sospechosos: bloqueo o registro; excepciones: permitido), Akamai (network lists), Imperva (ACL de sitios, políticas de cuenta) |
-| **Alertas** | Alertas sobre ese hash | CrowdStrike |
+| **Alertas** | Alertas sobre ese hash, o casos del SOAR en los que es una entidad implicada (abiertos / cerrados y por qué) | CrowdStrike, Google SecOps SOAR |
 | **Sitios protegidos** | El dominio es uno de los sitios que sirve / protege la herramienta | Akamai (propiedades), Imperva (sitios) |
 
-- La mayoría de herramientas buscan una URL en la telemetría por su host; Defender busca además la URL completa entre sus indicadores. Trend Vision One y Google SecOps buscan la URL completa exacta.
+- La mayoría de herramientas buscan una URL en la telemetría por su host; Defender busca además la URL completa entre sus indicadores. Trend Vision One, Google SecOps y Google SecOps SOAR buscan la URL completa exacta.
 - Conviene fijarse en **Permitido**: un permiso explícito significa que esa herramienta no lo va a parar.
 - *No aplica* significa que la herramienta no puede comprobar ese tipo de artefacto (p. ej. un hash en Akamai o Imperva). *Incompleto* significa que ha fallado una de sus secciones, normalmente porque a sus credenciales les falta ese permiso: el mensaje dice cuál.
 - Cómo busca cada herramienta, petición a petición: [check-tools.md](check-tools.md) (en inglés).

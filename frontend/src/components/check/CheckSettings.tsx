@@ -304,6 +304,14 @@ function ToolForm({ spec, tool, groupId, onDone }: {
     if (ok) onDone(true)
   }
 
+  // A choice with its own label (check.choice.<value>), else the value itself (an API host).
+  const choiceLabel = (c: string) => {
+    const key = `check.choice.${c}` as MessageKey
+    const label = t(key)
+    return label === key ? c.replace(/^https:\/\//, '') : label
+  }
+  const shown = (f: CheckField) => !f.when || String(settings[f.when[0]] ?? '') === f.when[1]
+
   const input = (f: CheckField) => {
     const id = `${tool?.id ?? 'new'}-${f.name}`
     const label = t(`check.field.${f.name}` as MessageKey)
@@ -328,7 +336,7 @@ function ToolForm({ spec, tool, groupId, onDone }: {
       return (
         <label key={f.name} className={fieldLabel} htmlFor={id}>{label}
           <select id={id} value={String(settings[f.name] ?? '')} onChange={e => setSettings(s => ({ ...s, [f.name]: e.target.value }))} className={selectClass}>
-            {f.choices!.map(c => <option key={c} value={c}>{c.replace(/^https:\/\//, '')}</option>)}
+            {f.choices!.map(c => <option key={c} value={c}>{choiceLabel(c)}</option>)}
           </select>
         </label>
       )
@@ -351,7 +359,7 @@ function ToolForm({ spec, tool, groupId, onDone }: {
         <label className={fieldLabel}>{t('check.settings.name')}
           <Input value={name} onChange={e => setName(e.target.value)} maxLength={64} required />
         </label>
-        {spec.fields.map(input)}
+        {spec.fields.filter(shown).map(input)}
       </div>
       {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
       <div className="flex gap-2">

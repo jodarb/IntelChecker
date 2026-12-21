@@ -13,6 +13,7 @@ Code: `backend/app/services/checktools/` (one module per tool, `common.py` for w
 - [Akamai](#akamai)
 - [Imperva Cloud WAF](#imperva-cloud-waf)
 - [Google SecOps](#google-secops)
+- [Google SecOps SOAR](#google-secops-soar)
 
 ## How a check runs
 
@@ -42,7 +43,7 @@ Values are validated before they reach any query: hexadecimal hashes, parsed IP 
 
 Each section is `found`, `none` or `error`. Lists show at most 50 items.
 
-**Errors**: every request has a 20-second limit (30 s for the whole Defender and Imperva clients; 60 s for the searches of Trend Vision One and Google SecOps).
+**Errors**: every request has a 20-second limit (30 s for the whole Defender and Imperva clients; 60 s for the searches of Trend Vision One, Google SecOps and Google SecOps SOAR).
 
 | What happens | Code | Effect |
 |---|---|---|
@@ -52,7 +53,7 @@ Each section is `found`, `none` or `error`. Lists show at most 50 items.
 | HTTP 5xx, timeout, DNS / TLS / connection error | `CheckHttpError`, `CheckTimeout`, `CheckUnreachable` | The whole tool fails |
 | Any other HTTP 4xx | `CheckHttpError` | Only that section fails |
 
-OAuth tokens (CrowdStrike, Defender, Google SecOps) are kept in memory until a minute before they expire, per tool and set of credentials. A refused token is discarded.
+OAuth tokens (CrowdStrike, Defender, Google SecOps and the SOAR's service account) are kept in memory until a minute before they expire, per tool and set of credentials. A refused token is discarded.
 
 **Test** (Check → Groups and tools) signs in and makes one harmless request per permission, listed under each tool as *Test*.
 
@@ -568,3 +569,77 @@ It reads up to 1,000 events from `events[]` and groups them by asset: `udm.princ
 - Up to 90 days, and the search can take up to a minute; the request waits 60 seconds. The Chronicle API has per-project quotas: many checks in a row can hit them (*rate limit reached*).
 - Only the first 1,000 events are grouped.
 - Exact matches only: a URL must match `target.url` as the log source wrote it.
+
+---
+
+## Google SecOps SOAR
+
+**What it tells**: the SOAR cases in which the artifact is an involved entity, open or closed and why (*alerts*), and the entity as the SOAR knows it in each environment: in how many cases, whether it is marked suspicious or an internal asset (*seen*). It complements the SIEM tool: the SOAR holds what was triaged, not every event.
+
+| | |
+|---|---|
+| Types | IP, domain, URL (the full URL), hash (MD5, SHA-1, SHA-256) |
+| Settings | Authentication (see below), environments (optional, comma-separated, as the SOAR names them), days to look back (1–365, default 90) |
+| Code | `checktools/googlesecopssoar.py` |
+
+Two ways in, chosen with *Authentication*; the searches and their bodies are the same:
+
+| Authentication | Settings | Permission |
+|---|---|---|
+| SOAR API key | SOAR URL (`https://<tenant>.siemplify-soar.com`), API key (*Settings → Advanced → API Keys*) | The key's permission group needs **Search** (cases and entities), its environments and a SOC role. **Google turns this API and its keys off on March 31, 2027**: switch to a service account before then |
+| Service account | Region, Google Cloud project ID, customer ID, service account key (the JSON file pasted whole, checked when saved) — as for [Google SecOps](#google-secops) | **chronicle.legacySearches.searchCases** and **chronicle.legacySearches.searchEntities** on the instance, and the account mapped to a SOAR permission group in *Settings → Advanced → Group Mappings (for SOAR Migration)*; without the mapping Google answers 401 |
+
+When the tool is saved, the fields of the chosen way in are required; the others are kept but not used.
+
+**Environments**: a multi-customer (MSSP) SOAR holds every customer's cases. Set the group's environments so a check of one customer doesn't show another's cases; empty searches every environment the key or account can see.
+
+The value is searched in **upper case**, as the SOAR stores entity identifiers (`evil.example.com` → `EVIL.EXAMPLE.COM`).
+
+### Requests
+
+**Where they go**
+
+```http
+API key:          POST https://<tenant>.siemplify-soar.com/api/external/v1/search/<Search>
+                  AppKey: <API key>
+Service account:  POST https://<region>-chronicle.googleapis.com/v1alpha/projects/<project>/locations/<region>/instances/<customer id>/legacySearches:<legacySearch>
+                  Authorization: Bearer <token>
+```
+
+The service account's token is asked as in [Google SecOps, request 1](#google-secops), and shared with it per tool and key.
+
+**1. Alerts: cases with the entity** (`CaseSearchEverything` · `legacyCaseSearchEverything`)
+
+```json
+{"involvedEntity": "<VALUE>", "timeRangeFilter": 0,
+ "startTime": "<now − N days>", "endTime": "<now>",
+ "environments": ["<environment>", "…"],
+ "requestedPage": 0, "pageSize": 50, "sortBy": {"sortBy": "Time", "sortOrder": 0}}
+```
+
+`timeRangeFilter: 0` is the custom range, by case creation time; `environments` only goes when set. It reads up to 50 cases, newest first, from `results[]`: `id` and `title` (the name), open or closed with its `closeReason` (`Malicious`, `Not malicious`, `Maintenance`, `Inconclusive`, `Unknown`), `alertsCount`, `time` (created), `closingTime`, and `environment`, `priority`, `stage`, `alertNames` (up to 3) and `products` (up to 3). `totalCount` is the number of cases. Numeric enums (API key) and named ones (Chronicle API, `PRIORITY_HIGH`…) are both read.
+
+**2. Seen: the entity in each environment** (`EntitySearchEverything` · `legacyEntitySearchEverything`)
+
+```json
+{"term": "<VALUE>", "requestedPage": 0, "pageSize": 100,
+ "environmentsName": ["<environment>", "…"]}
+```
+
+The search also matches parts of identifiers (`1.2.3.4` finds `1.2.3.45`), so only results whose `entity.identifier` equals the value count. One item per `environment`: its `entityType`, `casesCount`, and whether it is `isSuspicious`, `isInternal` (an internal asset) or `isEnriched`. With more than 100 results the note *some may be missing* is shown.
+
+Both searches run together.
+
+### Test
+
+| Permission | Request |
+|---|---|
+| (service account) | the token request |
+| *a permission group with access to Search (cases)* · `chronicle.legacySearches.searchCases` | Request 1 with `192.0.2.1`, last day, `pageSize` 1 |
+| *… Search (entities)* · `chronicle.legacySearches.searchEntities` | Request 2 with `192.0.2.1`, `pageSize` 1 |
+
+### Limitations
+
+- Which cases contain the entity is decided by the SOAR (`involvedEntity`): the cases list doesn't carry every entity to check it again.
+- The entity search has no time window, and on a big tenant it takes about 30 seconds; the request waits 60 seconds.
+- Up to 50 cases are listed; the count is the total.

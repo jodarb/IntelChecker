@@ -62,6 +62,8 @@ export interface CheckField {
   max?: number
   /** A secret pasted as a whole file (a service account JSON): a text area. */
   multiline?: boolean
+  /** Shown only while the select `when[0]` has the value `when[1]` (one of two ways to sign in). */
+  when?: [string, string]
 }
 
 export interface CheckToolType {

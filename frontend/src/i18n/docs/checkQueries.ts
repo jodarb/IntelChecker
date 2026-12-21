@@ -89,6 +89,20 @@ URL     target.url = "<url>" nocase
 Hash    target.file.<k> = "<hash>" nocase OR principal.process.file.<k> = "<hash>" nocase
         OR target.process.file.<k> = "<hash>" nocase OR src.file.<k> = "<hash>" nocase
         (<k> = md5, sha1 or sha256)`,
+
+  soarHosts: `API key          POST https://<tenant>.siemplify-soar.com/api/external/v1/search/<Search>
+                 AppKey: <API key>
+Service account  POST https://<region>-chronicle.googleapis.com/v1alpha/projects/<project>
+                     /locations/<region>/instances/<customer id>/legacySearches:<legacySearch>
+                 Authorization: Bearer <token>   (token: as Google SecOps, step 1)`,
+  soarCases: `CaseSearchEverything  ·  legacyCaseSearchEverything
+{"involvedEntity": "<VALUE>", "timeRangeFilter": 0,
+ "startTime": "<now − N days>", "endTime": "<now>",
+ "environments": ["<environment>", …],          (only if set)
+ "requestedPage": 0, "pageSize": 50, "sortBy": {"sortBy": "Time", "sortOrder": 0}}`,
+  soarEntities: `EntitySearchEverything  ·  legacyEntitySearchEverything
+{"term": "<VALUE>", "requestedPage": 0, "pageSize": 100,
+ "environmentsName": ["<environment>", …]}      (only if set)`,
 }
 
 export type CheckCodeKey = keyof typeof CHECK_CODE

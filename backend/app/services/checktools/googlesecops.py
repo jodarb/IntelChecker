@@ -100,7 +100,9 @@ def _key(cfg: dict) -> tuple:
     return (cfg["id"], hashlib.sha256(cfg["service_account"].encode()).hexdigest())
 
 
-async def _token(c, cfg: dict) -> str:
+async def access_token(c, cfg: dict) -> str:
+    """An access token for the service account of cfg["service_account"] (also used by
+    the SOAR tool), cached per tool and key."""
     key = _key(cfg)
     token = _tokens.get(key)
     if token:
@@ -124,9 +126,13 @@ async def _token(c, cfg: dict) -> str:
     return body["access_token"]
 
 
-def instance_url(cfg: dict) -> str:
+def drop_token(cfg: dict) -> None:
+    _tokens.drop(_key(cfg))
+
+
+def instance_url(cfg: dict, version: str = "v1") -> str:
     region = cfg["region"]
-    return (f"https://{region}-chronicle.googleapis.com/v1/projects/{cfg['project_id']}"
+    return (f"https://{region}-chronicle.googleapis.com/{version}/projects/{cfg['project_id']}"
             f"/locations/{region}/instances/{cfg['customer_id']}")
 
 
@@ -192,17 +198,17 @@ async def _seen(c, cfg: dict, token: str, a: dict, days: int) -> dict:
 async def check(cfg: dict, indicator: str, type_: str) -> dict:
     a = common.artifact(indicator, type_)
     async with common.client(_WAIT) as c:
-        token = await _token(c, cfg)
+        token = await access_token(c, cfg)
         try:
             return await common.finish(a["value"], [run_section(
                 "seen", _seen(c, cfg, token, a, int(cfg.get("lookback_days") or 30)))])
         except ToolError as e:
             if e.code == "CheckAuthFailed":
-                _tokens.drop(_key(cfg))
+                drop_token(cfg)
             raise
 
 
 async def test(cfg: dict) -> list[dict]:
     async with common.client(_WAIT) as c:
-        token = await _token(c, cfg)
+        token = await access_token(c, cfg)
         return [await common.probe(PERMISSION, _search(c, cfg, token, 'principal.ip = "192.0.2.1"', 1, 1))]

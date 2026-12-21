@@ -215,6 +215,9 @@ def _validate_tool(fields: dict, current: dict | None) -> dict:
             settings[name] = value
         if f["required"] and settings.get(name) in (None, ""):
             raise api_error(422, "InvalidCheckSetting", f"{name} is required.")
+    # Fields that depend on each other (one of two ways to sign in): the tool says what is missing.
+    if hasattr(module, "validate") and (problem := module.validate(settings, secrets)):
+        raise api_error(422, "InvalidCheckSetting", problem)
     out["settings"] = settings
     out["secrets"] = secrets
     return out

@@ -81,6 +81,7 @@ const en = {
   'check.note.PoliciesUnreadable': 'The account policies couldn’t be read with this key: only the site ACLs were checked.',
   'check.note.MainAttackerOnly': 'Incidents in which it was the main attacking IP.',
   'check.note.MoreEvents': 'More events than the ones read: the list and counts come from the first ones.',
+  'check.note.MoreEntities': 'Many entities contain this value: only the first 100 were compared, so an environment may be missing.',
   'check.note.NoMd5Objects': 'Suspicious objects can’t be MD5 (only SHA-1 and SHA-256): it was only searched in the telemetry.',
   'check.note.ListPartial': 'The list is too long to read whole: only its first pages were checked.',
 
@@ -147,6 +148,12 @@ const en = {
   'check.field.project_id': 'Google Cloud project ID',
   'check.field.customer_id': 'Customer ID (instance)',
   'check.field.service_account': 'Service account key (JSON)',
+  'check.field.auth': 'Authentication',
+  'check.field.soar_url': 'SOAR URL (https://<tenant>.siemplify-soar.com)',
+  'check.field.app_key': 'SOAR API key',
+  'check.field.environments': 'Environments (optional, comma-separated)',
+  'check.choice.appkey': 'SOAR API key (until March 31, 2027)',
+  'check.choice.service_account': 'Google Cloud service account (Chronicle API)',
 
   'check.help.crowdstrike': 'API client from **Support and resources → API clients and keys**, with the read scopes **IOCs (Indicators of Compromise)** (hosts that saw it), **Hosts** (their names), **IOC Management** (custom IOCs) and **Alerts**. For a child CID of Flight Control, set its member CID.',
   'check.help.defender': 'App registration in Entra ID with a client secret and the application permissions of **WindowsDefenderATP**: **AdvancedQuery.Read.All** (devices that saw it, Advanced Hunting, up to 30 days) and **Ti.Read.All** (custom indicators), with admin consent.',
@@ -154,6 +161,7 @@ const en = {
   'check.help.imperva': 'API key from **Account → API Keys** whose role can read sites, policies and **Attack Analytics**. It checks site ACLs and account policies (IPs, URLs), whether an IP led an incident, and whether a domain is one of the sites. Hashes don’t apply.',
   'check.help.trendvisionone': 'API key from **Administration → API Keys** whose role can **View, filter, and search** in **Search** (endpoints that saw it, endpoint activity data, up to 30 days) and in **Threat Intelligence → Suspicious Object Management** (suspicious objects and exceptions). MD5 isn’t a suspicious object type, so an MD5 is only searched in the telemetry.',
   'check.help.googlesecops': 'Service account of the Google Cloud project bound to your SecOps instance, with a role that has **chronicle.events.udmSearch** (e.g. **Chronicle API Viewer**); paste its JSON key whole. Region, project and customer ID are in **SIEM Settings → Profile**. It searches every log source the SIEM ingests (UDM search, up to 90 days); a SIEM has no block lists, so it only tells whether it was seen.',
+  'check.help.googlesecopssoar': 'Cases in which the artifact is an involved entity (**Alerts**: status, close reason, priority, alerts, by creation time, up to 365 days) and the entity in each environment (**Seen**: in how many cases, whether suspicious or an internal asset). Two ways in, same searches: an **API key** of **Settings → Advanced → API Keys** whose permission group can use **Search** (Google turns these keys off on **March 31, 2027**), or a **Google Cloud service account** mapped to a SOAR permission group in **Settings → Advanced → Group Mappings**, with **chronicle.legacySearches.searchCases** and **searchEntities**. In a multi-customer SOAR, set this group’s **environments** so other customers’ cases don’t show.',
 
   'authError.CheckGroupExists': 'There is already a group with that name.',
   'authError.InvalidCheckGroup': 'Check the group’s name, kind and members.',
@@ -249,6 +257,7 @@ const es: Record<keyof typeof en, string> = {
   'check.note.PoliciesUnreadable': 'Con esta clave no se pueden leer las políticas de cuenta: solo se han comprobado las ACL de los sitios.',
   'check.note.MainAttackerOnly': 'Incidentes en los que fue la IP atacante principal.',
   'check.note.MoreEvents': 'Hay más eventos de los leídos: la lista y los recuentos salen de los primeros.',
+  'check.note.MoreEntities': 'Hay muchas entidades que contienen este valor: solo se han comparado las 100 primeras, así que puede faltar algún entorno.',
   'check.note.NoMd5Objects': 'Los objetos sospechosos no pueden ser MD5 (solo SHA-1 y SHA-256): solo se ha buscado en la telemetría.',
   'check.note.ListPartial': 'La lista es demasiado larga para leerla entera: solo se han revisado sus primeras páginas.',
 
@@ -314,6 +323,12 @@ const es: Record<keyof typeof en, string> = {
   'check.field.project_id': 'ID del proyecto de Google Cloud',
   'check.field.customer_id': 'Customer ID (instancia)',
   'check.field.service_account': 'Clave de la cuenta de servicio (JSON)',
+  'check.field.auth': 'Autenticación',
+  'check.field.soar_url': 'URL del SOAR (https://<tenant>.siemplify-soar.com)',
+  'check.field.app_key': 'API key del SOAR',
+  'check.field.environments': 'Entornos (opcional, separados por comas)',
+  'check.choice.appkey': 'API key del SOAR (hasta el 31 de marzo de 2027)',
+  'check.choice.service_account': 'Cuenta de servicio de Google Cloud (Chronicle API)',
 
   'check.help.crowdstrike': 'Cliente de API de **Support and resources → API clients and keys**, con los permisos de lectura **IOCs (Indicators of Compromise)** (equipos que lo han visto), **Hosts** (sus nombres), **IOC Management** (IOC personalizados) y **Alerts**. Para un CID hijo de Flight Control, indica su member CID.',
   'check.help.defender': 'Registro de aplicación en Entra ID con un client secret y los permisos de aplicación de **WindowsDefenderATP**: **AdvancedQuery.Read.All** (equipos que lo han visto, Advanced Hunting, hasta 30 días) y **Ti.Read.All** (indicadores personalizados), con consentimiento de administrador.',
@@ -321,6 +336,7 @@ const es: Record<keyof typeof en, string> = {
   'check.help.imperva': 'API key de **Account → API Keys** cuyo rol pueda leer sitios, políticas y **Attack Analytics**. Comprueba las ACL de los sitios y las políticas de cuenta (IP, URL), si una IP ha liderado un incidente y si un dominio es uno de los sitios. Los hashes no aplican.',
   'check.help.trendvisionone': 'API key de **Administration → API Keys** cuyo rol pueda **View, filter, and search** en **Search** (endpoints que lo han visto, actividad de endpoint, hasta 30 días) y en **Threat Intelligence → Suspicious Object Management** (objetos sospechosos y excepciones). MD5 no es un tipo de objeto sospechoso, así que un MD5 solo se busca en la telemetría.',
   'check.help.googlesecops': 'Cuenta de servicio del proyecto de Google Cloud vinculado a tu instancia de SecOps, con un rol que tenga **chronicle.events.udmSearch** (p. ej. **Chronicle API Viewer**); pega su clave JSON entera. La región, el proyecto y el customer ID están en **SIEM Settings → Profile**. Busca en todas las fuentes de logs que recibe el SIEM (búsqueda UDM, hasta 90 días); un SIEM no tiene listas de bloqueo, así que solo dice si se ha visto.',
+  'check.help.googlesecopssoar': 'Casos en los que el artefacto es una entidad implicada (**Alertas**: estado, motivo de cierre, prioridad, alertas, por fecha de creación, hasta 365 días) y la entidad en cada entorno (**Visto**: en cuántos casos, si es sospechosa o un activo interno). Dos formas de entrar, con las mismas búsquedas: una **API key** de **Settings → Advanced → API Keys** cuyo grupo de permisos pueda usar **Search** (Google desactiva estas claves el **31 de marzo de 2027**), o una **cuenta de servicio de Google Cloud** asociada a un grupo de permisos del SOAR en **Settings → Advanced → Group Mappings**, con **chronicle.legacySearches.searchCases** y **searchEntities**. En un SOAR con varios clientes, indica los **entornos** de este grupo para que no salgan casos de otros clientes.',
 
   'authError.CheckGroupExists': 'Ya hay un grupo con ese nombre.',
   'authError.InvalidCheckGroup': 'Revisa el nombre, el tipo y los miembros del grupo.',

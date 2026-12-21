@@ -23,7 +23,7 @@ os.environ["LOG_DIR"] = tempfile.mkdtemp()
 from app import main  # noqa: E402
 from app.core import auth, checks, db  # noqa: E402
 from app.services.checktools import (  # noqa: E402
-    akamai, common, crowdstrike, defender, googlesecops, imperva, trendvisionone)
+    akamai, common, crowdstrike, defender, googlesecops, googlesecopssoar, imperva, trendvisionone)
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 
@@ -53,6 +53,14 @@ SECOPS = {"type": "googlesecops", "name": "SIEM",
                                                      "client_email": "checker@proj.iam.gserviceaccount.com",
                                                      "token_uri": "https://evil.example.com/token"}, indent=2)}}
 
+SOAR = {"type": "googlesecopssoar", "name": "SOAR",
+        "settings": {"auth": "appkey", "soar_url": "https://acme.siemplify-soar.com/", "environments": "Acme, Acme DMZ"},
+        "secrets": {"app_key": "11111111-2222-3333-4444-000000000000"}}
+SOAR_SA = {"type": "googlesecopssoar", "name": "SOAR",
+           "settings": {"auth": "service_account", "region": "europe", "project_id": "acme-secops",
+                        "customer_id": "c0ffee-01"},
+           "secrets": {"service_account": SECOPS["secrets"]["service_account"]}}
+
 
 def run(coro):
     return asyncio.run(coro)
@@ -65,7 +73,8 @@ def fake(handler):
 
 def cfg(spec: dict, tool_id="tool_x") -> dict:
     module = {"crowdstrike": crowdstrike, "defender": defender, "akamai": akamai, "imperva": imperva,
-              "trendvisionone": trendvisionone, "googlesecops": googlesecops}[spec["type"]]
+              "trendvisionone": trendvisionone, "googlesecops": googlesecops,
+              "googlesecopssoar": googlesecopssoar}[spec["type"]]
     defaults = {f["name"]: f.get("default") for f in module.FIELDS if f["kind"] != "secret"}
     return {**defaults, **spec["settings"], **spec["secrets"], "id": tool_id}
 
@@ -440,6 +449,94 @@ class GoogleSecOpsTest(Base):
                                          "1.2.3.4", "ip"))
         self.assertEqual(result["error"]["code"], "CheckAuthFailed")
         self.assertIn("Invalid JWT Signature", result["error"]["message"])
+
+
+
+class GoogleSecOpsSoarTest(Base):
+    CASES = {"results": [
+        {"id": 812, "title": "Malware detected", "time": "2026-12-01T10:00:00Z", "isCaseClosed": True,
+         "closingTime": "2026-12-02T10:00:00Z", "closeReason": 0, "priority": 80, "environment": "Acme",
+         "stage": "Triage", "alertsCount": 3, "alertNames": ["EDR ALERT"], "products": ["Falcon"]},
+        {"id": 901, "title": "Beaconing", "time": "2026-12-10T10:00:00Z", "isCaseClosed": False,
+         "priority": "PRIORITY_CRITICAL", "environment": "Acme DMZ", "alertsCount": 1}],
+        "totalCount": 7, "pageNumber": 0, "pageSize": 50}
+    ENTITIES = {"results": [
+        {"entity": {"identifier": "EVIL.EXAMPLE.COM", "entityType": "DOMAIN", "environment": "Acme",
+                    "isSuspicious": True, "isInternal": False}, "casesCount": 4},
+        {"entity": {"identifier": "NOT.EVIL.EXAMPLE.COM", "entityType": "DOMAIN", "environment": "Acme"},
+         "casesCount": 9}], "totalCount": 2}
+
+    def test_check_with_app_key(self):
+        def handler(request):
+            assert request.url.host == "acme.siemplify-soar.com"
+            assert request.headers["appkey"] == SOAR["secrets"]["app_key"]
+            body = json.loads(request.content)
+            if request.url.path == "/api/external/v1/search/CaseSearchEverything":
+                assert body["involvedEntity"] == "EVIL.EXAMPLE.COM"
+                assert body["timeRangeFilter"] == 0 and body["environments"] == ["Acme", "Acme DMZ"]
+                assert body["startTime"] < body["endTime"]
+                return httpx.Response(200, json=self.CASES)
+            assert request.url.path == "/api/external/v1/search/EntitySearchEverything"
+            assert body["term"] == "EVIL.EXAMPLE.COM" and body["environmentsName"] == ["Acme", "Acme DMZ"]
+            return httpx.Response(200, json=self.ENTITIES)
+        with fake(handler):
+            result = run(googlesecopssoar.check(cfg(SOAR), "Evil.Example.com", "domain"))
+        seen, alerts = result["sections"]
+        self.assertEqual([(i["name"], i["action"], i["count"], i["info"]) for i in seen["items"]],
+                         [("Acme", "DOMAIN", 4, "suspicious")])     # the other one only contains the value
+        self.assertEqual(alerts["count"], 7)
+        first, second = alerts["items"]
+        self.assertEqual((first["name"], first["action"], first["count"], first["last"]),
+                         ("#812 Malware detected", "Closed: Malicious", 3, "2026-12-02T10:00:00Z"))
+        self.assertEqual(first["info"], "Acme · High · Triage · EDR ALERT · Falcon")
+        self.assertEqual((second["action"], second["last"], second["info"]), ("Open", None, "Acme DMZ · Critical"))
+        self.assertEqual(checks.outcome(result), "seen,alerts")
+
+    def test_service_account(self):
+        def handler(request):
+            if request.url.host == "oauth2.googleapis.com":
+                return httpx.Response(200, json={"access_token": "gtok", "expires_in": 3599})
+            assert request.headers["authorization"] == "Bearer gtok"
+            base = "/v1alpha/projects/acme-secops/locations/europe/instances/c0ffee-01/legacySearches:"
+            if request.url.path == base + "legacyCaseSearchEverything":
+                return httpx.Response(200, json={"results": [], "totalCount": 0})
+            assert request.url.path == base + "legacyEntitySearchEverything", request.url.path
+            return httpx.Response(403, json={"error": {"message": "Permission denied"}})
+        with fake(handler):
+            result = run(googlesecopssoar.check(cfg(SOAR_SA, "tool_soar_sa"), "1.2.3.4", "ip"))
+        seen, alerts = result["sections"]
+        self.assertEqual((seen["status"], seen["error"]["code"]), ("error", "CheckForbidden"))
+        self.assertIn("chronicle.legacySearches.searchEntities", seen["error"]["message"])
+        self.assertEqual(alerts["status"], "none")
+
+    def test_refused_key(self):
+        with fake(lambda r: httpx.Response(401, json={"error": "Unauthorized"})):
+            result = run(checks.run_tool({"type": "googlesecopssoar", "id": "t", "cfg": cfg(SOAR)}, "0" * 64, "hash"))
+        self.assertEqual(result["error"]["code"], "CheckAuthFailed")
+
+    def test_saved_with_what_its_way_in_needs(self):
+        checks.create_group({"name": "Acme", "kind": "client"})
+        with self.assertRaises(HTTPException) as e:
+            checks.create_tool("group_1", {**SOAR, "secrets": {}})
+        self.assertIn("app_key", e.exception.detail["message"])
+        with self.assertRaises(HTTPException) as e:
+            checks.create_tool("group_1", {**SOAR_SA, "settings": {**SOAR_SA["settings"], "project_id": ""}})
+        self.assertIn("project_id", e.exception.detail["message"])
+        with self.assertRaises(HTTPException):
+            checks.create_tool("group_1", {**SOAR, "settings": {**SOAR["settings"], "soar_url": "http://acme.example"}})
+        tool = checks.create_tool("group_1", SOAR)
+        self.assertEqual(checks.list_groups(ADMIN, [])[0]["tools"][0]["secrets"], {"app_key": "0000"})
+        # Switching to a service account keeps the stored key but needs the account.
+        with self.assertRaises(HTTPException):
+            checks.update_tool(tool["id"], {"settings": {"auth": "service_account", "region": "us"}})
+
+    def test_types_show_fields_by_way_in(self):
+        from app.services import checktools
+        spec = next(t for t in checktools.types() if t["type"] == "googlesecopssoar")
+        when = {f["name"]: f.get("when") for f in spec["fields"]}
+        self.assertEqual((when["app_key"], when["service_account"], when["environments"]),
+                         (["auth", "appkey"], ["auth", "service_account"], None))
+        self.assertNotIn("check", next(f for f in spec["fields"] if f["name"] == "service_account"))
 
 
 class EndpointsTest(Base):
