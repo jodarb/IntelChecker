@@ -30,6 +30,7 @@ Readers don't see the home page search: they land on History. Every new History 
 - **Create user** — username, temporary password (≥ 8 characters) and role. The user must choose their own password on first sign-in.
 - **Role** — change it from the drop-down; it applies on the user's next request.
 - **Can share IOCs** — analysts only, on by default: whether that user can create events in a MISP. Without it they don't see the Share tab or the *Upload to MISP* buttons, and their API tokens can't upload either. It applies on the user's next request; History still shows them what was uploaded.
+- **Global checker** — analysts only, off by default: the user can check in **every** Check group (customers, networks, infrastructures) and its tools, including the ones created later, without being added to each group, and reads every check in its history. In each group's member list they appear ticked and greyed out, marked *global checker*. Turning it off leaves only the groups they are a member of.
 - **Reset password** (key icon) — sets a new temporary password and signs the user out everywhere.
 - **Disable / Enable** (power icon) — a disabled user can't sign in and is signed out immediately. Their history stays.
 - **Delete** — removes the account; their past lookups stay in History with their name.
@@ -83,6 +84,23 @@ Changes apply at once and are logged in `config.log`. They are stored in `backen
 - **Test** — every row has one (disabled until a required key is set). It runs one real lookup of a harmless indicator (8.8.8.8, example.com, the EICAR hash, CVE-2021-44228…) against each source the row powers — all four for the abuse.ch key — with a progress bar and elapsed time while it runs. The result shows under the row, per source: the **test artifact** sent and its type, the response time, the outcome — *OK* (data returned), *OK · no record* (answered and accepted the key, nothing known about the artifact) or *Error* with the reason — and the source's raw JSON response (**Show response**, truncated above 60 000 characters). **Hide result** folds it to a one-line summary (**Show result** brings it back) and ✕ dismisses it. Rows can be tested at the same time. It uses one request of the source's quota — mind GreyNoise Community's 50 per week and CrowdSec's small monthly quota.
 
 The home page lists only configured sources, so this page is where unconfigured ones are found. Changes apply to the next lookup, no restart. The list only shows the last four characters of each key. The eye on *Current key* fetches the full key on demand: admins only, from a signed-in browser session (never with an API token), sent with `Cache-Control: no-store` and logged in `auth.log` (`secret.reveal`, see [Logs](#logs)). They are stored in `backend/data/connectors.json` with permissions 0600, **in clear** (like `backend/.env`): protect the data volume and its backups accordingly.
+
+### Check groups and tools
+
+The **Check** tab (*Groups and tools*, admins only) holds the groups — a customer, a network, an infrastructure — and the security tools of each one, where analysts look for artifacts (see the user guide). Each group has a name, a kind (*Customer*, *Network*, *Infrastructure*, *Other*), a description and the **analysts who can use it**: an analyst sees and checks only in their groups; admins, and analysts marked **Global checker** on the Users page, use every group. Readers can't use Check.
+
+Add tools to a group from **Add tool**. Each kind asks for its own credentials (read-only is enough):
+
+| Tool | Credentials | Permissions |
+|---|---|---|
+| CrowdStrike Falcon | Cloud, API client id + secret; *member CID* for a child CID (Flight Control) | Read: **IOCs (Indicators of Compromise)**, **Hosts**, **IOC Management**, **Alerts** |
+| Microsoft Defender XDR | Tenant id, app (client) id + secret, API region, days to look back (1–30) | Application permissions of *WindowsDefenderATP*: **AdvancedQuery.Read.All**, **Ti.Read.All**, with admin consent |
+| Akamai | API host (`akab-….luna.akamaiapis.net`), client token, client secret, access token; *account switch key* for partners | Read: **Network Lists**, **Property Manager** |
+| Imperva Cloud WAF | API id + key, account id (empty = the key's), days to look back (1–90) | A role that reads sites, policies and **Attack Analytics** |
+
+What each tool checks and every request it sends to its API (with the KQL queries of Defender) are in [check-tools.md](check-tools.md).
+
+**Test** signs in and tries each permission with harmless queries, so a missing one shows before an analyst runs into it. A disabled tool stays configured but isn't asked. Secrets are never shown again (only their last four characters); leave a field empty to keep the stored value. Groups and tools are stored in `backend/data/checks.json` with permissions 0600, **in clear**, like `connectors.json`. Every change is logged in `config.log` (`check.group.*`, `check.tool.*`, secrets only by name), and every check in `auth.log` (`check.run`, and `check.tool` with what each tool found). The checks themselves are kept in `history.db` (`check_runs`, `check_results`).
 
 ### Company logo
 

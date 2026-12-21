@@ -387,7 +387,7 @@ class UsersTest(unittest.TestCase):
         ana = auth.create_user("ana", "password1", "analyst")
         self.assertIn("share", auth.permissions(ana))
         ana = auth.update_user(ana["id"], 1, can_share=False)
-        self.assertEqual(auth.permissions(ana), {"history:read", "analyze"})
+        self.assertEqual(auth.permissions(ana), {"history:read", "analyze", "check"})
         raw, _ = auth.create_token(ana["id"], "t", None)
         self.assertNotIn("share", auth.permissions(auth._user_for_api_token(raw)))
         ana = auth.update_user(ana["id"], 1, role="admin")

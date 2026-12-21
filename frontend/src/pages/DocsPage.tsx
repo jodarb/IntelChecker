@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { BookOpen, Code2, PowerOff, ShieldCheck, Users } from 'lucide-react'
+import { BookOpen, Code2, PowerOff, ScanSearch, ShieldCheck, Users } from 'lucide-react'
 import Layout from '@/components/Layout'
 import { useEngines } from '@/hooks/useEngines'
 import { useVerdictWeights } from '@/hooks/useVerdictWeights'
@@ -11,6 +11,7 @@ import { rich } from '@/i18n/rich'
 import { docsEn, type DocsContent } from '@/i18n/docs/en'
 import { docsEs } from '@/i18n/docs/es'
 import { CURL_EXAMPLE, PYTHON_EXAMPLE, RESPONSE_EXAMPLE } from '@/i18n/docs/apiExamples'
+import { CHECK_CODE, type CheckCodeKey } from '@/i18n/docs/checkQueries'
 import BackButton from '@/components/BackButton'
 
 // In-app documentation for analysts, admins and API users. The text lives in i18n/docs/{en,es}.ts;
@@ -24,6 +25,7 @@ const QUADRANTS: Quadrant[] = ['confirmed_malicious', 'isolated_signal', 'known_
 type TocKey = keyof DocsContent['toc']
 const ANALYST_SECTIONS: TocKey[] = ['lookup', 'results', 'outcomes', 'knowledge', 'risk', 'quadrants', 'summary', 'matrix', 'history', 'privacy']
 const ADMIN_SECTIONS: TocKey[] = ['adminPage', 'weights', 'subscores', 'depth', 'config']
+const CHECK_SECTIONS: TocKey[] = ['checkUsage', 'checkAccess', 'checkHow', 'checkCrowdstrike', 'checkDefender', 'checkAkamai', 'checkImperva']
 const API_SECTIONS: TocKey[] = ['apiStart', 'apiLookup', 'apiResponse', 'apiEndpoints', 'apiErrors']
 
 // Companies are not scored: no column for them, nor rows for the sources used only for them.
@@ -149,6 +151,7 @@ export default function DocsPage() {
   const toc = [
     { group: d.toc.analysts, items: ANALYST_SECTIONS },
     { group: d.toc.admins, items: ADMIN_SECTIONS },
+    { group: d.toc.checkGroup, items: CHECK_SECTIONS },
     { group: d.toc.api, items: API_SECTIONS },
   ]
 
@@ -339,6 +342,46 @@ export default function DocsPage() {
             <Table head={d.config.head} rows={d.config.rows} />
             <Note>{d.config.note}</Note>
           </Section>
+
+          {/* ═════════════════════════════ CHECK ═════════════════════════════ */}
+          <Part icon={<ScanSearch className="h-5 w-5" />} title={d.partCheck.title} intro={d.partCheck.intro} />
+
+          <Section id="checkUsage" title={d.check.title}>
+            <P>{d.check.p1}</P>
+            <List items={d.check.list} />
+            <Table head={d.check.head} rows={d.check.rows} />
+            <Note>{d.check.note}</Note>
+          </Section>
+
+          <Section id="checkAccess" title={d.checkAdmin.title}>
+            <P>{d.checkAdmin.p1}</P>
+            <h4 className="text-sm font-semibold text-foreground">{d.checkAdmin.accessTitle}</h4>
+            <List items={d.checkAdmin.access} />
+            <Table head={d.checkAdmin.toolsHead} rows={d.checkAdmin.tools} />
+            <List items={d.checkAdmin.list} />
+          </Section>
+
+          <Section id="checkHow" title={d.checkTools.title}>
+            <P>{d.checkTools.p1}</P>
+            <Table head={d.checkTools.valueHead} rows={d.checkTools.values} />
+            <P>{d.checkTools.p2}</P>
+            <Table head={d.checkTools.errorsHead} rows={d.checkTools.errors} />
+          </Section>
+
+          {d.checkTools.tools.map(tool => (
+            <Section key={tool.id} id={tool.id} title={tool.name}>
+              <P>{tool.about}</P>
+              <List items={tool.facts.map(([k, v]) => `**${k}**: ${v}`)} />
+              {tool.steps.map(step => (
+                <div key={step.title} className="flex flex-col gap-1.5">
+                  <p className="text-sm font-medium text-foreground">{rich(step.title)}</p>
+                  <Formula>{CHECK_CODE[step.code as CheckCodeKey]}</Formula>
+                  {step.text && <P>{step.text}</P>}
+                </div>
+              ))}
+              {tool.notes.map(n => <Note key={n}>{n}</Note>)}
+            </Section>
+          ))}
 
           {/* ═════════════════════════════ API ═════════════════════════════ */}
           <Part icon={<Code2 className="h-5 w-5" />} title={d.partApi.title} intro={d.partApi.intro} />

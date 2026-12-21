@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, History, SlidersHorizontal, BookOpen, LogOut, UserRound, TriangleAlert, Users, Plug, Crosshair, Building2, VenetianMask, Menu, X, Share2 } from 'lucide-react'
+import { Search, History, SlidersHorizontal, BookOpen, LogOut, UserRound, TriangleAlert, Users, Plug, Crosshair, Building2, VenetianMask, Menu, X, Share2, ScanSearch } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import HeaderControls from '@/components/HeaderControls'
@@ -9,7 +9,7 @@ import { companyLogo } from '@/lib/companyLogo'
 import { rich } from '@/i18n/rich'
 import { useI18n } from '@/i18n/useI18n'
 
-export type SearchTab = 'artifacts' | 'actors' | 'companies' | 'share'
+export type SearchTab = 'artifacts' | 'actors' | 'companies' | 'check' | 'share'
 
 interface LayoutProps {
   children: React.ReactNode
@@ -19,8 +19,11 @@ interface LayoutProps {
 
 // The three search tools — artifacts (IOCs), threat actors and companies — and Share (uploading
 // artifacts to MISP) as tabs right under the header, not in the header menu: they are the app's
-// workspaces, the menu holds everything else (history, admin, docs). Share sends data out
-// instead of looking it up, so it stands apart: on the right, with its own colour.
+// workspaces, the menu holds everything else (history, admin, docs). Check (looking for an
+// artifact in the customers' / own security tools) and Share (sending data out) don't query
+// intel sources, so they stand apart: on the right, each with its own colour.
+// The row never scrolls: on narrow screens tabs other than the active one show only their icon
+// (the label stays for screen readers and as a tooltip), and labels truncate before overflowing.
 function SearchTabs({ active }: { active: SearchTab }) {
   const { t } = useI18n()
   const { can } = useAuth()
@@ -28,10 +31,12 @@ function SearchTabs({ active }: { active: SearchTab }) {
     { id: 'artifacts', to: '/', icon: <Crosshair className="h-5 w-5" />, label: t('tabs.artifacts') },
     { id: 'actors', to: '/actors', icon: <VenetianMask className="h-5 w-5" />, label: t('tabs.actors') },
     { id: 'companies', to: '/companies', icon: <Building2 className="h-5 w-5" />, label: t('tabs.companies') },
+    ...(can('check') ? [{ id: 'check' as const, to: '/check', icon: <ScanSearch className="h-5 w-5" />, label: t('tabs.check') }] : []),
     ...(can('share') ? [{ id: 'share' as const, to: '/share', icon: <Share2 className="h-5 w-5" />, label: t('tabs.share') }] : []),
   ]
+  const right = tabs.find(x => x.id === 'check' || x.id === 'share')?.id
   return (
-    <nav aria-label={t('tabs.label')} className="border-b border-border px-2 sm:px-6 flex gap-1 shrink-0 bg-muted/10 overflow-x-auto">
+    <nav aria-label={t('tabs.label')} className="border-b border-border px-2 sm:px-6 flex gap-0.5 sm:gap-1 shrink-0 bg-muted/10">
       {tabs.map(tab => {
         const on = tab.id === active
         return (
@@ -39,12 +44,13 @@ function SearchTabs({ active }: { active: SearchTab }) {
             key={tab.id}
             to={tab.to}
             aria-current={on ? 'page' : undefined}
-            className={`search-tab inline-flex items-center gap-2 px-3 sm:px-5 py-3 whitespace-nowrap shrink-0 -mb-px border-b-[3px] rounded-t-md text-base transition-colors ${tab.id === 'share' ? 'search-tab-share sticky right-0 ml-auto ' : ''}${
+            title={tab.label}
+            className={`search-tab inline-flex items-center gap-2 px-3 lg:px-5 py-3 whitespace-nowrap min-w-0 -mb-px border-b-[3px] rounded-t-md text-sm lg:text-base transition-colors ${tab.id === right ? 'ml-auto ' : ''}${tab.id === 'share' ? 'search-tab-share ' : ''}${tab.id === 'check' ? 'search-tab-check ' : ''}${
               on ? 'font-semibold text-foreground' : 'font-medium border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 hover:border-border'
             }`}
           >
-            {tab.icon}
-            {tab.label}
+            <span className="shrink-0">{tab.icon}</span>
+            <span className={`truncate ${on ? '' : 'sr-only md:not-sr-only'}`}>{tab.label}</span>
           </Link>
         )
       })}

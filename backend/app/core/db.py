@@ -76,6 +76,32 @@ def init_db() -> None:
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS misp_export_value ON misp_export_attributes (value)")
+        # Check tab (core/checks.py): one run per artifact checked, one result per tool asked.
+        # Group and tool names are kept as they were then; outcome: what the tool found
+        # ("seen,block", "none", "error"…), for the list.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS check_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+                username TEXT,
+                indicator TEXT NOT NULL,
+                type TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS check_results (
+                run_id INTEGER NOT NULL REFERENCES check_runs(id),
+                timestamp TEXT NOT NULL DEFAULT (datetime('now')),
+                group_id TEXT NOT NULL,
+                group_name TEXT NOT NULL,
+                tool_id TEXT NOT NULL,
+                tool_name TEXT NOT NULL,
+                tool_type TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                result_json TEXT NOT NULL,
+                UNIQUE (run_id, tool_id)
+            )
+        """)
 
 
 def save_query(
@@ -286,3 +312,68 @@ def own_misp_values(event_uuids: list[str]) -> set[tuple[str, str]]:
         return {(u, v.casefold()) for u, v in conn.execute(
             "SELECT e.event_uuid, a.value FROM misp_exports e JOIN misp_export_attributes a ON a.export_id = e.id "
             f"WHERE e.status != 'failed' AND e.event_uuid IN ({','.join('?' * len(event_uuids))})", event_uuids)}
+
+
+# ── Check tab ─────────────────────────────────────────────────────────────────
+
+def start_check_run(username: str, indicator: str, type: str) -> dict:
+    with _connect() as conn:
+        run_id = conn.execute("INSERT INTO check_runs (username, indicator, type) VALUES (?, ?, ?)",
+                              (username, indicator, type)).lastrowid
+    return get_check_run(run_id)
+
+
+def save_check_result(run_id: int, group: dict, tool: dict, outcome: str, result: dict) -> None:
+    """Once per tool and run: a retry replaces the earlier answer."""
+    with _connect() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO check_results (run_id, group_id, group_name, tool_id, tool_name, tool_type, "
+            "outcome, result_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, group["id"], group.get("name") or group["id"], tool["id"], tool.get("name") or tool["id"],
+             tool.get("type") or "", outcome, json.dumps(result)))
+
+
+def get_check_run(run_id: int, with_results: bool = True) -> dict | None:
+    """The run, with its results ({group_id, group_name, tool_id, tool_name, tool_type, outcome,
+    timestamp, result}) when asked; age_seconds for the window in which it can be completed."""
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT id, timestamp, username, indicator, type, "
+            "CAST(strftime('%s', 'now') - strftime('%s', timestamp) AS INTEGER) AS age_seconds "
+            "FROM check_runs WHERE id = ?", (run_id,)).fetchone()
+        if not row:
+            return None
+        run = dict(row)
+        if with_results:
+            run["results"] = [{**{k: r[k] for k in r.keys() if k != "result_json"}, "result": json.loads(r["result_json"])}
+                              for r in conn.execute(
+                                  "SELECT group_id, group_name, tool_id, tool_name, tool_type, outcome, timestamp, result_json "
+                                  "FROM check_results WHERE run_id = ? ORDER BY rowid", (run_id,))]
+        return run
+
+
+def list_check_runs(limit: int = 50, group_ids: set[str] | None = None, indicator: str | None = None) -> list[dict]:
+    """Latest runs, newest first, each with the outcome per tool ({group_id, group_name, tool_id,
+    tool_name, tool_type, outcome}). With `group_ids`, only the results of those groups, and
+    only the runs that have one."""
+    where, args = "", []
+    if indicator:
+        where, args = "WHERE r.indicator = ? COLLATE NOCASE ", [indicator]
+    with _connect() as conn:
+        conn.row_factory = sqlite3.Row
+        runs = [dict(r) for r in conn.execute(
+            f"SELECT r.id, r.timestamp, r.username, r.indicator, r.type FROM check_runs r {where}"
+            "ORDER BY r.id DESC LIMIT ?", (*args, limit * 4 if group_ids is not None else limit))]
+        if not runs:
+            return []
+        results: dict[int, list[dict]] = {}
+        for r in conn.execute(
+                "SELECT run_id, group_id, group_name, tool_id, tool_name, tool_type, outcome FROM check_results "
+                f"WHERE run_id IN ({','.join('?' * len(runs))}) ORDER BY rowid", [r["id"] for r in runs]):
+            if group_ids is None or r["group_id"] in group_ids:
+                results.setdefault(r["run_id"], []).append({k: r[k] for k in r.keys() if k != "run_id"})
+    out = [{**run, "results": results.get(run["id"], [])} for run in runs]
+    if group_ids is not None:
+        out = [r for r in out if r["results"]]
+    return out[:limit]

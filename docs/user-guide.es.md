@@ -25,6 +25,7 @@ Escribe un indicador en la página de inicio, elige su tipo (IP, Dominio, URL, H
 - Las consultas son siempre en vivo: no se cachea nada. Si el indicador se consultó hace poco, primero se te [ofrece ese resultado](#consultas-recientes).
 - **Bulk** (junto a **Analizar**) analiza muchos artefactos a la vez. Pégalos uno por línea, o adjunta / arrastra un fichero `.txt`. El tipo de cada línea se detecta automáticamente (IP, dominio, URL, hash, ASN o CVE). Se aceptan valores desactivados como `hxxp://` o `example[.]com`. Se omiten las líneas no reconocidas, los duplicados y las que empiezan por `#`. Se analizan hasta 200 artefactos por lote, de tres en tres, con las fuentes activas en la página de inicio. La tabla muestra el Risk, el Knowledge y el cuadrante de cada artefacto según termina, enlaza cada uno a su entrada del Historial y se exporta a CSV. Cada artefacto gasta la cuota de todas las fuentes de su tipo.
 - **No repetir lo consultado en las últimas…** (Bulk, desactivado por defecto; de 1 h a 168 h) muestra el resultado guardado de esos artefactos en vez de volver a lanzarlos: no consultan ninguna fuente ni gastan tokens. La lista indica cuándo se consultó cada artefacto por última vez, esté o no marcada la opción. En los resultados aparecen como *Resultado guardado*, con su antigüedad y quién los lanzó, y el CSV lleva su fecha en `saved_at`.
+- **Check** busca un artefacto en tus propias herramientas de seguridad (CrowdStrike, Defender, Akamai, Imperva): ver [Comprobar en nuestra infraestructura](#comprobar-en-nuestra-infraestructura-check).
 - **Share** (última pestaña) sube artefactos a una MISP: ver [Compartir artefactos](#compartir-artefactos-misp).
 
 ### Actores de amenaza
@@ -188,6 +189,25 @@ Pon nombre al evento, indica su fecha, nivel de amenaza y estado del análisis, 
 
 La página de resultados y la entrada del Historial enlazan los eventos a los que se subió un artefacto. Tus propias subidas no cuentan como evidencia: la tarjeta de MISP las menciona, pero ninguna puntuación las usa. También es así si el evento se sincroniza con otra de tus instancias.
 
+### Comprobar en nuestra infraestructura (Check)
+
+La pestaña **Check**, junto a Share, busca una IP, dominio, URL o hash en las herramientas de seguridad que han configurado los admin, agrupadas por cliente, red o infraestructura (*grupos*). Los analistas solo ven los grupos de los que un admin les ha hecho miembros; los admin los ven todos. Una comprobación no consulta ninguna fuente de inteligencia ni gasta tokens de búsqueda.
+
+Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detecta; los ASN, CVE, actores y empresas no aplican), elige los grupos (todos por defecto) y pulsa **Comprobar**. Se pregunta a cada herramienta por separado y su tarjeta aparece en cuanto responde. La línea sobre las tarjetas cuenta en cuántas herramientas se ha **visto**, está **bloqueado**, **permitido**, en lista o detección, sin rastro o ha fallado. Cada tarjeta muestra lo que ha encontrado esa herramienta:
+
+| Sección | Qué significa | Herramientas |
+|---|---|---|
+| **Visto en la telemetría** | Equipos o incidentes en los que ha aparecido el artefacto, con cuántos eventos y cuándo | CrowdStrike (equipos que lo han ejecutado / contactado), Defender (Advanced Hunting, hasta 30 días), Imperva (incidentes de Attack Analytics liderados por esa IP) |
+| **Listas, IOC y reglas** | IOC personalizados, indicadores, network lists, ACL y políticas que lo contienen, con su acción: *Bloqueado*, *Detección*, *Permitido* o solo *En lista* | CrowdStrike, Defender, Akamai (network lists), Imperva (ACL de sitios, políticas de cuenta) |
+| **Alertas** | Alertas sobre ese hash | CrowdStrike |
+| **Sitios protegidos** | El dominio es uno de los sitios que sirve / protege la herramienta | Akamai (propiedades), Imperva (sitios) |
+
+- Una URL se busca en la telemetría por su host; Defender busca además la URL completa entre sus indicadores.
+- Conviene fijarse en **Permitido**: un permiso explícito significa que esa herramienta no lo va a parar.
+- *No aplica* significa que la herramienta no puede comprobar ese tipo de artefacto (p. ej. un hash en Akamai o Imperva). *Incompleto* significa que ha fallado una de sus secciones, normalmente porque a sus credenciales les falta ese permiso: el mensaje dice cuál.
+- Cómo busca cada herramienta, petición a petición: [check-tools.md](check-tools.md) (en inglés).
+- Cada comprobación queda registrada con quién la hizo y qué respondió cada herramienta; **Comprobaciones recientes**, bajo el formulario, las vuelve a abrir. Los analistas solo ven los resultados de sus grupos.
+
 ## 5. Qué sale de tu red
 
 Las consultas son **pasivas**: IntelChecker solo busca lo que cada fuente ya tiene. Nunca envía un fichero, una URL o una muestra para analizarla o escanearla: urlscan.io busca en su índice público, y ANY.RUN e Hybrid Analysis en sus informes existentes.
@@ -195,5 +215,6 @@ Las consultas son **pasivas**: IntelChecker solo busca lo que cada fuente ya tie
 - El indicador sí se envía a cada fuente activa que admite su tipo, así que **el proveedor ve lo que has consultado**.
 - Las fuentes que descargan una lista completa (nodos de salida Tor, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) la comprueban en el servidor: a ellas no se les envía el indicador. A Spamhaus se le pregunta por DNS, a través de tu resolver. BORME se busca en un índice local; después solo se piden los boletines en los que aparece la empresa.
 - **Share** es la excepción: envía los artefactos que elijas, con sus comentarios, a la MISP de destino.
+- **Check** envía el artefacto que compruebas a las API de las herramientas de los grupos elegidos (las nubes de CrowdStrike, Microsoft, Akamai e Imperva), con las credenciales que les haya puesto un admin.
 - Apaga una fuente con su interruptor bajo el buscador (se recuerda en este navegador). Los admins deciden qué fuentes están configuradas en **Conectores**; la credencial y las limitaciones de cada una están en [connectors.md](connectors.md).
 - En investigaciones sensibles, deja activas solo tus instancias MISP / OpenCTI y las fuentes de confianza.

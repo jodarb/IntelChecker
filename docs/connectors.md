@@ -2,6 +2,8 @@
 
 Every source IntelChecker can query: the indicator types it supports, the credential it needs and its main limitations (quotas, licences, coverage). Per-source notes (how each one is queried, limits, scoring caveats) are in [sources.md](sources.md); scoring rules per source in [admin.md § 6](admin.md#6-reference-defaults-and-scoring-rules-per-source).
 
+The security tools of the **Check** tab (CrowdStrike, Defender, Akamai, Imperva) aren't sources: they are set up per group in that tab and described in [check-tools.md](check-tools.md).
+
 Credentials are managed by admins on the **Connectors** page (set, replace, remove, **Test**, no restart). The variable names below also work in `backend/.env` as a fallback; a value saved on Connectors wins. A source without its credential shows as *Not configured* and is left out of both scores.
 
 ## Indicator types

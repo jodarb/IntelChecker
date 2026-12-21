@@ -17,6 +17,7 @@ from app.core import db as history_db
 from app.core import weights as weights_store
 from app.core import connectors
 from app.core import settings as general_settings
+from app.core import checks
 from app.core.registry import INDICATOR_TYPES, STATIC_ENGINES, engines as current_engines, is_connected
 from app.core.verdict import NOT_APPLICABLE_ERROR_CODES, compute_verdict, get_engine_assessment
 from app.services import (
@@ -28,6 +29,8 @@ from app.services import (
     nvd, cisakev, epss, opentip, vulncheckkev, osv, certs,
     wikidata, gleif, ransomwarelive, hudsonrock, hibp, gdelt, landscape, secedgar, companieshouse, annuaire, borme,
 )
+from app.services import checktools
+from app.services.checktools import common as _checktools_common  # noqa: F401 — checktools.common below
 from app.core import company as company_core
 from app.core import actor as actor_core
 from app.core.logs import audit, config_change
@@ -61,6 +64,7 @@ SignedIn = Depends(auth.current_user)
 CanReadHistory = Depends(auth.require("history:read"))
 CanAnalyze = Depends(auth.require("analyze"))
 CanShare = Depends(auth.require("share"))   # admins, and the analysts allowed to
+CanCheck = Depends(auth.require("check"))   # admins, and analysts in the groups they belong to
 IsAdmin = Depends(auth.require("admin"))
 
 _SERVICES = {
@@ -145,6 +149,7 @@ class UserCreateRequest(BaseModel):
     password: str
     role: str
     can_share: bool = True   # analysts only: may upload events to a MISP
+    check_all: bool = False  # analysts only: global checker, every Check group
 
 
 class UserUpdateRequest(BaseModel):
@@ -152,6 +157,7 @@ class UserUpdateRequest(BaseModel):
     active: bool | None = None
     password: str | None = None
     can_share: bool | None = None
+    check_all: bool | None = None
 
 
 class QuotaRequest(BaseModel):
@@ -264,9 +270,10 @@ def list_users():
 
 @app.post("/users", status_code=201)
 def create_user(req: UserCreateRequest, admin: dict = IsAdmin):
-    created = auth.create_user(req.username, req.password, req.role, req.can_share)
+    created = auth.create_user(req.username, req.password, req.role, req.can_share, req.check_all)
     audit("user.create", by=admin["username"], user=created["username"], role=created["role"],
-          can_share=created["can_share"] if created["role"] == "analyst" else None)
+          can_share=created["can_share"] if created["role"] == "analyst" else None,
+          check_all=created["check_all"] if created["role"] == "analyst" else None)
     return created
 
 
@@ -274,11 +281,12 @@ def create_user(req: UserCreateRequest, admin: dict = IsAdmin):
 def update_user(user_id: int, req: UserUpdateRequest, admin: dict = IsAdmin):
     before = auth.get_user(user_id)
     updated = auth.update_user(user_id, admin["id"], role=req.role, active=req.active, password=req.password,
-                               can_share=req.can_share)
+                               can_share=req.can_share, check_all=req.check_all)
     audit("user.update", by=admin["username"], user=updated["username"],
           role=f"{before['role']}->{updated['role']}" if before and before["role"] != updated["role"] else None,
           active=updated["active"] if before and before["active"] != updated["active"] else None,
           can_share=updated["can_share"] if before and before["can_share"] != updated["can_share"] else None,
+          check_all=updated["check_all"] if before and before["check_all"] != updated["check_all"] else None,
           password_reset=True if req.password is not None else None)
     return updated
 
@@ -1041,3 +1049,191 @@ def get_history_entry(entry_id: int):
     if not entry:
         raise HTTPException(status_code=404, detail="History entry not found")
     return _unscored_company(entry)
+
+
+# ── Check tab ─────────────────────────────────────────────────────────────────
+# Groups of security tools (customers, networks, infrastructures…) where an artifact is
+# looked for (app/core/checks.py, app/services/checktools/). Admins set them up and see
+# every group; analysts use the ones they are members of. Checks cost no lookup token.
+
+class CheckGroupRequest(BaseModel):
+    name: str | None = None
+    kind: str | None = None             # client | network | infra | other
+    description: str | None = None
+    members: list[int] | None = None    # user ids of the analysts who can use it
+
+
+class CheckToolRequest(BaseModel):
+    type: str | None = None             # creating only: crowdstrike | defender | akamai | imperva
+    name: str | None = None
+    enabled: bool | None = None
+    settings: dict | None = None
+    secrets: dict | None = None         # omitted / null value = keep the stored one
+
+
+class CheckRunRequest(BaseModel):
+    indicator: str
+    type: str
+
+
+_CHECK_RUN_WINDOW = 15 * 60   # seconds in which the tools of a run can be asked
+
+
+def _check_members(req: CheckGroupRequest) -> None:
+    if req.members is not None:
+        existing = {u["id"] for u in auth.list_users()}
+        if not set(req.members) <= existing:
+            raise auth.api_error(422, "InvalidCheckGroup", "Some members are not users.")
+
+
+def _member_names(ids: list[int] | None) -> str:
+    names = {u["id"]: u["username"] for u in auth.list_users()}
+    return ", ".join(sorted(names.get(i, str(i)) for i in ids or [])) or "-"
+
+
+@app.get("/check/tool-types", dependencies=[IsAdmin])
+def check_tool_types():
+    return checktools.types()
+
+
+@app.get("/check/groups")
+def list_check_groups(user: dict = CanCheck):
+    existing = {u["id"] for u in auth.list_users()} if user["role"] == "admin" else None
+    return checks.list_groups(user, existing)
+
+
+@app.post("/check/groups", status_code=201)
+def create_check_group(req: CheckGroupRequest, admin: dict = IsAdmin):
+    _check_members(req)
+    created = checks.create_group(req.model_dump(exclude_unset=True))
+    config_change("check.group.create", by=admin["username"], group=created["id"], name=created["name"],
+                  kind=created["kind"], members=_member_names(created["members"]))
+    return created
+
+
+@app.patch("/check/groups/{group_id}")
+def update_check_group(group_id: str, req: CheckGroupRequest, admin: dict = IsAdmin):
+    _check_members(req)
+    before = checks.get_group(group_id) or {}
+    updated = checks.update_group(group_id, req.model_dump(exclude_unset=True))
+    changes = {f: f"{before.get(f) or '-'}->{updated.get(f) or '-'}" for f in ("name", "kind", "description")
+               if (before.get(f) or "") != (updated.get(f) or "")}
+    if sorted(before.get("members") or []) != sorted(updated["members"]):
+        changes["members"] = f"{_member_names(before.get('members'))}->{_member_names(updated['members'])}"
+    config_change("check.group.update", by=admin["username"], group=group_id, name=updated["name"], **changes)
+    return updated
+
+
+@app.delete("/check/groups/{group_id}", status_code=204)
+def delete_check_group(group_id: str, admin: dict = IsAdmin):
+    deleted = checks.delete_group(group_id)
+    config_change("check.group.delete", by=admin["username"], group=group_id, name=deleted.get("name"),
+                  tools=len(deleted.get("tools") or []))
+    return Response(status_code=204)
+
+
+def _tool_log(tool: dict) -> dict:
+    """A tool's settings for config.log; secrets only by name."""
+    return {**{f"setting.{k}": v for k, v in (tool.get("settings") or {}).items()},
+            "secrets": ", ".join(sorted(tool.get("secrets") or {})) or "-"}
+
+
+@app.post("/check/groups/{group_id}/tools", status_code=201)
+def create_check_tool(group_id: str, req: CheckToolRequest, admin: dict = IsAdmin):
+    created = checks.create_tool(group_id, req.model_dump(exclude_unset=True))
+    config_change("check.tool.create", by=admin["username"], group=group_id, tool=created["id"], type=created["type"],
+                  name=created["name"], **_tool_log(created))
+    return created
+
+
+@app.patch("/check/tools/{tool_id}")
+def update_check_tool(tool_id: str, req: CheckToolRequest, admin: dict = IsAdmin):
+    fields = req.model_dump(exclude_unset=True)
+    fields.pop("type", None)   # a tool doesn't change kind
+    before, after = checks.update_tool(tool_id, fields)
+    changes = logs.diff({"name": before["name"], "enabled": before["enabled"], "settings": before["settings"]},
+                        {"name": after["name"], "enabled": after["enabled"], "settings": after["settings"]})
+    changed_secrets = sorted(k for k, v in (fields.get("secrets") or {}).items() if v is not None)
+    if changed_secrets:
+        changes["secrets"] = f"changed: {', '.join(changed_secrets)}"
+    config_change("check.tool.update", by=admin["username"], tool=tool_id, **changes)
+    return after
+
+
+@app.delete("/check/tools/{tool_id}", status_code=204)
+def delete_check_tool(tool_id: str, admin: dict = IsAdmin):
+    group, tool = checks.delete_tool(tool_id)
+    config_change("check.tool.delete", by=admin["username"], group=group["id"], tool=tool_id, type=tool.get("type"),
+                  name=tool.get("name"))
+    return Response(status_code=204)
+
+
+@app.post("/check/tools/{tool_id}/test", dependencies=[IsAdmin])
+async def test_check_tool(tool_id: str):
+    """Signs in and tries each permission the checks use, with harmless queries."""
+    found = checks.get_tool(tool_id)
+    if found is None:
+        raise auth.api_error(404, "CheckToolNotFound", "That tool no longer exists.")
+    return await checks.test_tool(found[1])
+
+
+@app.post("/check/runs", status_code=201)
+def start_check_run(req: CheckRunRequest, user: dict = CanCheck):
+    """A check of one artifact: the tools are then asked one by one (POST …/tools/{id}),
+    in parallel, so each card shows up as soon as its tool answers."""
+    indicator = req.indicator.strip()
+    if req.type not in checktools.ARTIFACT_TYPES:
+        raise auth.api_error(422, "InvalidType", f"Type must be one of: {', '.join(checktools.ARTIFACT_TYPES)}.")
+    try:
+        checktools.common.artifact(indicator, req.type)
+    except checktools.common.ToolError as e:
+        raise auth.api_error(422, "InvalidIndicator", e.message)
+    run = history_db.start_check_run(user["username"], indicator, req.type)
+    audit("check.run", user=user["username"], run=run["id"], type=req.type, via=user["auth"])
+    return run
+
+
+@app.post("/check/runs/{run_id}/tools/{tool_id}")
+async def check_with_tool(run_id: int, tool_id: str, user: dict = CanCheck):
+    run = history_db.get_check_run(run_id, with_results=False)
+    if run is None or run["username"] != user["username"]:
+        raise auth.api_error(404, "CheckRunNotFound", "That check doesn't exist or isn't yours.")
+    if run["age_seconds"] > _CHECK_RUN_WINDOW:
+        raise auth.api_error(409, "CheckRunExpired", "That check is too old: start a new one.")
+    found = checks.get_tool(tool_id)
+    if found is None or not checks.can_use(user, found[0]):
+        raise auth.api_error(404, "CheckToolNotFound", "That tool doesn't exist or isn't in your groups.")
+    group, tool = found
+    if not tool.get("enabled", True):
+        raise auth.api_error(409, "CheckToolDisabled", "That tool is disabled.")
+    result = await checks.run_tool(tool, run["indicator"], run["type"])
+    outcome = checks.outcome(result)
+    history_db.save_check_result(run_id, group, tool, outcome, result)
+    audit("check.tool", user=user["username"], run=run_id, group=group["id"], tool=tool_id, outcome=outcome)
+    return {"group_id": group["id"], "group_name": group.get("name"), "tool_id": tool_id, "tool_name": tool.get("name"),
+            "tool_type": tool.get("type"), "outcome": outcome, "result": result}
+
+
+def _visible_groups(user: dict) -> set[str] | None:
+    """The groups whose results the user can read: None = all (admins, global checkers)."""
+    if user["role"] == "admin" or user.get("check_all"):
+        return None
+    return {g["id"] for g in checks.list_groups(user)}
+
+
+@app.get("/check/runs")
+def list_check_runs(indicator: str | None = None, user: dict = CanCheck):
+    return history_db.list_check_runs(group_ids=_visible_groups(user), indicator=indicator or None)
+
+
+@app.get("/check/runs/{run_id}")
+def get_check_run(run_id: int, user: dict = CanCheck):
+    run = history_db.get_check_run(run_id)
+    visible = _visible_groups(user)
+    if run and visible is not None:
+        run["results"] = [r for r in run["results"] if r["group_id"] in visible]
+        if not run["results"] and run["username"] != user["username"]:
+            run = None
+    if run is None:
+        raise auth.api_error(404, "CheckRunNotFound", "That check doesn't exist or isn't in your groups.")
+    return run

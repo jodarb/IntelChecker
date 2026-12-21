@@ -6,6 +6,7 @@ import ActorSearchPage from '@/pages/ActorSearchPage'
 import CompanySearchPage from '@/pages/CompanySearchPage'
 import CompanyReportPage from '@/pages/CompanyReportPage'
 import SharePage from '@/pages/SharePage'
+import CheckPage from '@/pages/CheckPage'
 import HistoryPage from '@/pages/HistoryPage'
 import HistoryDetailPage from '@/pages/HistoryDetailPage'
 import AdminPage from '@/pages/AdminPage'
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="/actors" element={<Allowed permission="analyze"><ActorSearchPage /></Allowed>} />
         <Route path="/companies" element={<Allowed permission="analyze"><CompanySearchPage /></Allowed>} />
         <Route path="/companies/report" element={<Allowed permission="analyze"><CompanyReportPage /></Allowed>} />
+        <Route path="/check" element={<Allowed permission="check"><CheckPage /></Allowed>} />
         <Route path="/share" element={<Allowed permission="share"><SharePage /></Allowed>} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/history/:id" element={<HistoryDetailPage />} />

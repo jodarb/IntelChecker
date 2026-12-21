@@ -20,8 +20,8 @@ const AUTO_REFRESH_MS = 10_000
 /** Event filters (exact name, or a prefix ending in "."), as written by logs.audit / logs.config_change. */
 const EVENTS: Partial<Record<LogName, string[]>> = {
   auth: ['login.', 'login.success', 'login.failure', 'login.throttled', 'logout', 'password.', 'token.',
-    'token.rejected', 'access.denied', 'user.', 'secret.reveal', 'misp.event.'],
-  config: ['connector.key.', 'connector.instance.', 'weights.', 'quota.', 'settings.'],
+    'token.rejected', 'access.denied', 'user.', 'secret.reveal', 'misp.event.', 'check.'],
+  config: ['connector.key.', 'connector.instance.', 'weights.', 'quota.', 'settings.', 'check.'],
 }
 
 interface LogFile { file: string; date: string | null; size: number; modified: string }

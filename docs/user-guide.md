@@ -25,6 +25,7 @@ Type an indicator on the home page, pick its type (IP, Domain, URL, File Hash, A
 - Lookups are always live — nothing is cached. If the indicator was looked up recently, you are [offered that result](#recent-lookups) first.
 - **Bulk** (next to **Analyze**) analyzes many artifacts at once. Paste them one per line, or attach / drop a `.txt` file. The type of each line is detected automatically (IP, domain, URL, hash, ASN or CVE). Defanged values such as `hxxp://` or `example[.]com` are accepted. Lines that aren't recognised, duplicates and lines starting with `#` are skipped. Up to 200 artifacts per batch are analyzed, three at a time, with the sources enabled on the home page. The table shows each artifact's Risk, Knowledge and quadrant as it finishes, links each one to its History entry and exports to CSV. Each artifact uses the quota of every source for its type.
 - **Don't repeat what was looked up in the last…** (Bulk, off by default; 1 h to 168 h) shows the saved result of those artifacts instead of running them again: they query no source and cost no token. The list says when each artifact was last looked up, whether or not the option is ticked. In the results they are marked *Saved result*, with their age and who ran them, and the CSV has their date in `saved_at`.
+- **Check** looks for an artifact in your own security tools (CrowdStrike, Defender, Akamai, Imperva): see [Checking in our infrastructure](#checking-in-our-infrastructure-check).
 - **Share** (last tab) uploads artifacts to a MISP: see [Sharing artifacts](#sharing-artifacts-misp).
 
 ### Threat actors
@@ -188,6 +189,25 @@ Give the event a name, set its date, threat level and analysis status, and choos
 
 The results page and the History entry link the events an artifact was uploaded to. Your own uploads don't count as evidence: the MISP card mentions them, but neither score uses them. This also holds if the event is synchronised to another of your instances.
 
+### Checking in our infrastructure (Check)
+
+The **Check** tab, next to Share, looks for an IP, domain, URL or hash in the security tools that admins have set up, grouped by customer, network or infrastructure (*groups*). Analysts see only the groups an admin made them members of; admins see all of them. A check queries no intel source and costs no lookup token.
+
+Type or paste the artifact (defanged values are accepted and the type is detected; ASNs, CVEs, actors and companies don't apply), choose the groups (all by default) and press **Check**. Each tool is asked on its own and its card appears as soon as it answers. The line above the cards counts in how many tools it was **seen**, **blocked**, **allowed**, listed or detected, left no trace, or failed. Each card shows what that tool found:
+
+| Section | What it means | Tools |
+|---|---|---|
+| **Seen in the telemetry** | Devices or incidents where the artifact appeared, with how many events and when | CrowdStrike (hosts that ran / contacted it), Defender (Advanced Hunting, up to 30 days), Imperva (Attack Analytics incidents led by that IP) |
+| **Lists, IOCs and rules** | Custom IOCs, indicators, network lists, ACLs and policies that hold it, with their action: *Blocked*, *Detection*, *Allowed* or just *Listed* | CrowdStrike, Defender, Akamai (network lists), Imperva (site ACLs, account policies) |
+| **Alerts** | Alerts about that hash | CrowdStrike |
+| **Protected sites** | The domain is one of the sites the tool serves / protects | Akamai (properties), Imperva (sites) |
+
+- A URL is searched in the telemetry by its host; Defender also looks for the full URL among its indicators.
+- **Allowed** is worth reading: an explicit allow means that tool won't stop it.
+- *Not applicable* means the tool can't check that kind of artifact (e.g. a hash in Akamai or Imperva). *Incomplete* means one of its sections failed, usually because its credentials lack that permission: the message says which one.
+- How each tool searches, request by request: [check-tools.md](check-tools.md).
+- Every check is recorded with who ran it and what each tool answered; **Recent checks**, under the form, opens them again. Analysts see only the results of their groups.
+
 ## 5. What leaves your network
 
 Lookups are **passive**: IntelChecker only searches what each source already has. It never submits a file, URL or sample for analysis or scanning: urlscan.io searches its public index, ANY.RUN and Hybrid Analysis their existing reports.
@@ -195,5 +215,6 @@ Lookups are **passive**: IntelChecker only searches what each source already has
 - The indicator itself is still sent to every enabled source that supports its type, so **the provider sees what you looked up**.
 - Sources that download a whole list (Tor exit nodes, OpenPhish, SSLBL, CISA KEV, MITRE ATT&CK) check it on the server: the indicator is not sent to them. Spamhaus is asked over DNS, through your resolver. BORME is searched on a local index; only the issues where the company appears are then requested.
 - **Share** is the exception: it sends the artifacts you choose, with their comments, to the destination MISP.
+- **Check** sends the artifact you check to the APIs of the tools of the chosen groups (CrowdStrike, Microsoft, Akamai, Imperva clouds), with the credentials an admin set up for them.
 - Switch a source off with its toggle under the search box (remembered in this browser). Admins decide which sources are configured on **Connectors**; the credential and limitations of each one are in [connectors.md](connectors.md).
 - For sensitive investigations, leave only your own MISP / OpenCTI instances and the sources you trust enabled.

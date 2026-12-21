@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 
 export type Role = 'admin' | 'analyst' | 'reader'
-export type Permission = 'history:read' | 'analyze' | 'share' | 'admin'
+export type Permission = 'history:read' | 'analyze' | 'share' | 'check' | 'admin'
 
 export const ROLES: Role[] = ['admin', 'analyst', 'reader']
 

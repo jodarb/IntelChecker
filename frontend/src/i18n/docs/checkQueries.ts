@@ -1,0 +1,63 @@
+// Requests and queries of the Check tools (pages/DocsPage.tsx → "How each Check tool searches"),
+// the same in every language. Mirrors backend/app/services/checktools/ and docs/check-tools.md.
+// The three KQL_* are checked against defender.kql() by backend/tests/check_tools_check.py.
+
+export const CHECK_CODE = {
+  csToken: `POST https://<cloud>/oauth2/token
+Content-Type: application/x-www-form-urlencoded
+
+client_id=<client id>&client_secret=<secret>[&member_cid=<member CID>]`,
+  csSeen: `GET /indicators/aggregates/devices-count/v1?type=<ioc type>&value=<value>
+GET /indicators/queries/devices/v1?type=<ioc type>&value=<value>&limit=50
+GET /devices/entities/devices/v2?ids=<id>&ids=<id>…`,
+  csIocs: `GET /iocs/combined/indicator/v1?filter=type:'<ioc type>'+value:'<value>'&limit=50`,
+  csAlerts: `GET /alerts/queries/alerts/v2?filter=<md5|sha256>:'<hash>'&limit=20&sort=timestamp.desc
+POST /alerts/entities/alerts/v2
+{"composite_ids": ["<id>", …]}`,
+
+  mdeToken: `POST https://login.microsoftonline.com/<tenant id>/oauth2/v2.0/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id=<client id>&client_secret=<secret>
+&scope=https://api.securitycenter.microsoft.com/.default`,
+  mdeHunt: `POST https://<region>.securitycenter.microsoft.com/api/advancedqueries/run
+{"Query": "<KQL>"}`,
+  KQL_HASH: `let v = "<hash>";
+union (DeviceProcessEvents | where Timestamp > ago(<N>d) and SHA256 =~ v), (DeviceFileEvents | where Timestamp > ago(<N>d) and SHA256 =~ v), (DeviceImageLoadEvents | where Timestamp > ago(<N>d) and SHA256 =~ v), (DeviceEvents | where Timestamp > ago(<N>d) and SHA256 =~ v)
+| summarize Events = count(), FirstSeen = min(Timestamp), LastSeen = max(Timestamp), Actions = make_set(ActionType, 5) by DeviceName
+| order by LastSeen desc
+| take 51`,
+  KQL_IP: `let v = "<ip>";
+union (DeviceNetworkEvents | where Timestamp > ago(<N>d) and (RemoteIP == v or LocalIP == v)), (DeviceLogonEvents | where Timestamp > ago(<N>d) and RemoteIP == v)
+| summarize Events = count(), FirstSeen = min(Timestamp), LastSeen = max(Timestamp), Actions = make_set(ActionType, 5) by DeviceName
+| order by LastSeen desc
+| take 51`,
+  KQL_DOMAIN: `let v = "<domain>";
+DeviceNetworkEvents | where Timestamp > ago(<N>d) and RemoteUrl has v
+| summarize Events = count(), FirstSeen = min(Timestamp), LastSeen = max(Timestamp), Actions = make_set(ActionType, 5) by DeviceName
+| order by LastSeen desc
+| take 51`,
+  mdeIndicators: `GET https://<region>.securitycenter.microsoft.com/api/indicators
+    ?$filter=indicatorValue eq '<v1>' or indicatorValue eq '<v2>'&$top=50`,
+
+  akSign: `signing key = Base64(HMAC-SHA256(<client secret>, <timestamp>))
+data         = METHOD \\t https \\t <host> \\t <path?query> \\t "" \\t <Base64(SHA-256(body)) | ""> \\t <header>
+signature    = Base64(HMAC-SHA256(<signing key>, data))
+
+Authorization: EG1-HMAC-SHA256 client_token=<client token>;access_token=<access token>;
+               timestamp=<20261221T08:30:00+0000>;nonce=<uuid>;signature=<signature>`,
+  akLists: `GET https://<host>/network-list/v2/network-lists?listType=IP&includeElements=true&extended=true[&accountSwitchKey=<key>]`,
+  akPapi: `POST https://<host>/papi/v1/search/find-by-value[?accountSwitchKey=<key>]
+{"hostname": "<host>"}`,
+
+  impHeaders: `x-API-Id: <API ID>
+x-API-Key: <API key>`,
+  impAccount: `POST https://my.imperva.com/api/prov/v1/account`,
+  impSites: `POST https://my.imperva.com/api/prov/v1/sites/list
+page_size=100&page_num=<0…9>[&account_id=<account ID>]`,
+  impPolicies: `GET https://api.imperva.com/policies/v2/policies?extended=true&caid=<account>`,
+  impIncidents: `GET https://api.imperva.com/analytics/v1/incidents?caid=<account>
+    &from_timestamp=<now − N days, ms>&to_timestamp=<now, ms>`,
+}
+
+export type CheckCodeKey = keyof typeof CHECK_CODE

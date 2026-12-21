@@ -17,6 +17,8 @@ interface UserRow {
   active: boolean
   /** Analysts only: may upload events to a MISP */
   can_share: boolean
+  /** Analysts: uses every Check group without being a member */
+  check_all: boolean
   must_change_password: boolean
   created_at: string
   last_login: string | null
@@ -49,6 +51,7 @@ export default function UsersPanel() {
   const [newPassword, setNewPassword] = useState('')
   const [newRole, setNewRole] = useState<Role>('analyst')
   const [newCanShare, setNewCanShare] = useState(true)
+  const [newCheckAll, setNewCheckAll] = useState(false)
   const [search, setSearch] = useState('')
   const [tokensOpen, setTokensOpen] = useState<number | null>(null)
   const [quotaOpen, setQuotaOpen] = useState<number | null>(null)
@@ -82,13 +85,13 @@ export default function UsersPanel() {
     const username = newName.trim()
     const ok = await run(
       () => apiJson('/users', 'POST', { username, password: newPassword, role: newRole,
-        ...(newRole === 'analyst' ? { can_share: newCanShare } : {}) }),
+        ...(newRole === 'analyst' ? { can_share: newCanShare, check_all: newCheckAll } : {}) }),
       t('users.created', { username }),
     )
-    if (ok) { setNewName(''); setNewPassword(''); setNewCanShare(true); setSearch('') }
+    if (ok) { setNewName(''); setNewPassword(''); setNewCanShare(true); setNewCheckAll(false); setSearch('') }
   }
 
-  const patch = (u: UserRow, body: Partial<{ role: Role; active: boolean; password: string; can_share: boolean }>, ok: string) =>
+  const patch = (u: UserRow, body: Partial<{ role: Role; active: boolean; password: string; can_share: boolean; check_all: boolean }>, ok: string) =>
     run(() => apiJson(`/users/${u.id}`, 'PATCH', body), ok)
 
   const resetPassword = (u: UserRow) => {
@@ -131,6 +134,12 @@ export default function UsersPanel() {
             <label className="flex h-9 items-center gap-2 text-sm text-foreground">
               <input type="checkbox" checked={newCanShare} onChange={e => setNewCanShare(e.target.checked)} className="h-4 w-4" />
               {t('users.canShare')}
+            </label>
+          )}
+          {newRole === 'analyst' && (
+            <label className="flex h-9 items-center gap-2 text-sm text-foreground" title={t('users.checkAllHelp')}>
+              <input type="checkbox" checked={newCheckAll} onChange={e => setNewCheckAll(e.target.checked)} className="h-4 w-4" />
+              {t('users.checkAll')}
             </label>
           )}
           <Button type="submit" size="sm" disabled={busy || !newName.trim() || newPassword.length < 8} className="gap-1.5">
@@ -213,6 +222,14 @@ export default function UsersPanel() {
                       aria-label={`${t('users.canShare')} — ${u.username}`}
                       onChange={e => patch(u, { can_share: e.target.checked }, t('users.updated', { username: u.username }))} />
                     {t('users.canShare')}
+                  </label>
+                )}
+                {u.role === 'analyst' && (
+                  <label className="flex items-center gap-1.5 text-xs text-foreground" title={t('users.checkAllHelp')}>
+                    <input type="checkbox" checked={u.check_all} disabled={busy} className="h-3.5 w-3.5 shrink-0"
+                      aria-label={`${t('users.checkAll')} — ${u.username}`}
+                      onChange={e => patch(u, { check_all: e.target.checked }, t('users.updated', { username: u.username }))} />
+                    {t('users.checkAll')}
                   </label>
                 )}
                 </div>

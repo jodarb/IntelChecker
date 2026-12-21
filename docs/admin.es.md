@@ -30,6 +30,7 @@ Página **Usuarios** (cabecera → **Usuarios**, o `/users` — solo visible par
 - **Crear usuario** — nombre de usuario, contraseña temporal (≥ 8 caracteres) y rol. El usuario debe elegir su propia contraseña en su primer acceso.
 - **Rol** — se cambia en el desplegable; se aplica en la siguiente petición del usuario.
 - **Puede compartir IOCs** — solo en analistas, activado por defecto: si ese usuario puede crear eventos en una MISP. Sin él no ve la pestaña Share ni los botones *Subir a MISP*, y sus tokens de API tampoco pueden subir. Se aplica en la siguiente petición del usuario; el Historial le sigue mostrando lo que se ha subido.
+- **Comprobador global** — solo en analistas, desactivado por defecto: el usuario puede comprobar en **todos** los grupos de Check (clientes, redes, infraestructuras) y sus herramientas, también los que se creen después, sin añadirlo a cada grupo, y lee todas las comprobaciones del historial. En la lista de miembros de cada grupo aparece marcado y en gris, con la etiqueta *comprobador global*. Al desactivarlo solo le quedan los grupos de los que es miembro.
 - **Restablecer contraseña** (icono de llave) — pone una nueva contraseña temporal y cierra todas las sesiones del usuario.
 - **Desactivar / Activar** (icono de encendido) — un usuario desactivado no puede iniciar sesión y se le desconecta al momento. Su historial se conserva.
 - **Eliminar** — borra la cuenta; sus consultas pasadas siguen en el Historial con su nombre.
@@ -83,6 +84,23 @@ Página **Conectores** (cabecera → **Conectores**, o `/connectors` — solo vi
 - **Probar** — cada fila tiene uno (desactivado hasta que se pone una clave obligatoria). Hace una búsqueda real de un indicador inofensivo (8.8.8.8, example.com, el hash de EICAR, CVE-2021-44228…) contra cada fuente que alimenta la fila — las cuatro en el caso de la clave de abuse.ch —, con una barra de progreso y el tiempo transcurrido mientras se ejecuta. El resultado aparece bajo la fila, por fuente: el **artefacto de prueba** enviado y su tipo, el tiempo de respuesta, el resultado — *OK* (devolvió datos), *OK · sin registros* (respondió y aceptó la clave, pero no sabe nada del artefacto) o *Error* con el motivo — y la respuesta JSON en bruto de la fuente (**Ver respuesta**, recortada a partir de 60 000 caracteres). **Ocultar resultado** lo pliega a un resumen de una línea (**Mostrar resultado** lo recupera) y ✕ lo descarta. Se pueden probar varias filas a la vez. Consume una petición de la cuota de la fuente — cuidado con las 50 semanales de GreyNoise Community y la pequeña cuota mensual de CrowdSec.
 
 La página de inicio solo lista las fuentes configuradas, así que es en esta página donde se encuentran las que no lo están. Los cambios se aplican en la siguiente consulta, sin reiniciar. La lista solo muestra los cuatro últimos caracteres de cada clave. El ojo de *Clave actual* pide la clave completa al momento: solo admins, desde una sesión de navegador (nunca con un token de API), enviada con `Cache-Control: no-store` y registrada en `auth.log` (`secret.reveal`, ver [Logs](#logs)). Las claves se guardan en `backend/data/connectors.json` con permisos 0600, **en claro** (igual que `backend/.env`): protege el volumen de datos y sus copias de seguridad en consecuencia.
+
+### Grupos y herramientas de Check
+
+La pestaña **Check** (*Grupos y herramientas*, solo admins) contiene los grupos —un cliente, una red, una infraestructura— y las herramientas de seguridad de cada uno, en las que los analistas buscan artefactos (ver la guía de usuario). Cada grupo tiene un nombre, un tipo (*Cliente*, *Red*, *Infraestructura*, *Otro*), una descripción y los **analistas que pueden usarlo**: un analista solo ve y comprueba en sus grupos; los admin, y los analistas marcados como **Comprobador global** en la página Usuarios, usan todos. Los lectores no pueden usar Check.
+
+Añade herramientas a un grupo desde **Añadir herramienta**. Cada tipo pide sus propias credenciales (basta con lectura):
+
+| Herramienta | Credenciales | Permisos |
+|---|---|---|
+| CrowdStrike Falcon | Nube, client id + secret del cliente de API; *member CID* para un CID hijo (Flight Control) | Lectura: **IOCs (Indicators of Compromise)**, **Hosts**, **IOC Management**, **Alerts** |
+| Microsoft Defender XDR | Tenant id, id de la aplicación (client) + secret, región de la API, días hacia atrás (1–30) | Permisos de aplicación de *WindowsDefenderATP*: **AdvancedQuery.Read.All**, **Ti.Read.All**, con consentimiento de administrador |
+| Akamai | Host de la API (`akab-….luna.akamaiapis.net`), client token, client secret, access token; *account switch key* para partners | Lectura: **Network Lists**, **Property Manager** |
+| Imperva Cloud WAF | API id + key, id de cuenta (vacío = la de la clave), días hacia atrás (1–90) | Un rol que lea sitios, políticas y **Attack Analytics** |
+
+Qué comprueba cada herramienta y todas las peticiones que envía a su API (con las consultas KQL de Defender) están en [check-tools.md](check-tools.md) (en inglés).
+
+**Probar** inicia sesión y prueba cada permiso con consultas inofensivas, para ver si falta alguno antes de que se lo encuentre un analista. Una herramienta desactivada sigue configurada pero no se le pregunta. Los secretos no se vuelven a mostrar (solo sus cuatro últimos caracteres); deja un campo vacío para mantener el valor guardado. Los grupos y herramientas se guardan en `backend/data/checks.json` con permisos 0600, **en claro**, como `connectors.json`. Cada cambio se registra en `config.log` (`check.group.*`, `check.tool.*`, los secretos solo por su nombre), y cada comprobación en `auth.log` (`check.run`, y `check.tool` con lo que encontró cada herramienta). Las comprobaciones se guardan en `history.db` (`check_runs`, `check_results`).
 
 ### Logo de la empresa
 
