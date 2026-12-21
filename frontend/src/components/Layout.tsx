@@ -21,7 +21,7 @@ interface LayoutProps {
 // artifacts to MISP) as tabs right under the header, not in the header menu: they are the app's
 // workspaces, the menu holds everything else (history, admin, docs). Check (looking for an
 // artifact in the customers' / own security tools) and Share (sending data out) don't query
-// intel sources, so they stand apart: on the right, each with its own colour.
+// intel sources, so they stand apart on the right, with the same style as the others.
 // The row never scrolls: on narrow screens tabs other than the active one show only their icon
 // (the label stays for screen readers and as a tooltip), and labels truncate before overflowing.
 function SearchTabs({ active }: { active: SearchTab }) {
@@ -45,7 +45,7 @@ function SearchTabs({ active }: { active: SearchTab }) {
             to={tab.to}
             aria-current={on ? 'page' : undefined}
             title={tab.label}
-            className={`search-tab inline-flex items-center gap-2 px-3 lg:px-5 py-3 whitespace-nowrap min-w-0 -mb-px border-b-[3px] rounded-t-md text-sm lg:text-base transition-colors ${tab.id === right ? 'ml-auto ' : ''}${tab.id === 'share' ? 'search-tab-share ' : ''}${tab.id === 'check' ? 'search-tab-check ' : ''}${
+            className={`search-tab inline-flex items-center gap-2 px-3 lg:px-5 py-3 whitespace-nowrap min-w-0 -mb-px border-b-[3px] rounded-t-md text-sm lg:text-base transition-colors ${tab.id === right ? 'ml-auto ' : ''}${
               on ? 'font-semibold text-foreground' : 'font-medium border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 hover:border-border'
             }`}
           >

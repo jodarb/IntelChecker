@@ -221,7 +221,7 @@ export const docsEs: DocsContent = {
     title: 'Cómo se usa Check',
     p1: 'La pestaña [Check](/check) busca una **IP, dominio, URL o hash** en las herramientas de seguridad de los grupos a los que perteneces —un cliente, una red, una infraestructura— y dice, herramienta a herramienta, si se ha **visto** allí y si ya está **bloqueado**, permitido o en alguna lista. No consulta ninguna fuente de inteligencia ni gasta tokens de consulta.',
     list: [
-      'Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detecta), elige los grupos (**Todos**, por defecto, o **Elegir…** para marcar solo los clientes que quieras: busca por nombre o marca un tipo entero de una vez) y pulsa **Comprobar**. Se pregunta a cada herramienta por separado y su tarjeta aparece en cuanto responde.',
+      'Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detecta), elige los grupos (salen todos listados y marcados por defecto: pulsa un nombre para desmarcarlo o volver a marcarlo, o usa **Marcar todos** / **Desmarcar todos**; también puedes buscar por nombre y marcar un tipo entero de una vez) y pulsa **Comprobar**. Se pregunta a cada herramienta por separado y su tarjeta aparece en cuanto responde.',
       'Solo ves los grupos de los que un admin te ha hecho miembro; los admin ven todos. Si la pestaña dice que no estás en ningún grupo, pídeselo a un admin.',
       'La línea sobre las tarjetas cuenta en cuántas herramientas se ha **visto** el artefacto, está **bloqueado**, **permitido**, en lista / detección, **sin rastro** o ha fallado.',
       'Fíjate en **Permitido**: un permiso explícito significa que esa herramienta no lo va a parar.',

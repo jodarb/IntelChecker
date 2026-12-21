@@ -193,7 +193,7 @@ The results page and the History entry link the events an artifact was uploaded 
 
 The **Check** tab, next to Share, looks for an IP, domain, URL or hash in the security tools that admins have set up, grouped by customer, network or infrastructure (*groups*). Analysts see only the groups an admin made them members of; admins see all of them. A check queries no intel source and costs no lookup token.
 
-Type or paste the artifact (defanged values are accepted and the type is detected; ASNs, CVEs, actors and companies don't apply), choose the groups (**All**, the default, or **Choose…** to tick only the customers you want: search by name, tick a whole kind at once) and press **Check**. Each tool is asked on its own and its card appears as soon as it answers. The line above the cards counts in how many tools it was **seen**, **blocked**, **allowed**, listed or detected, left no trace, or failed. Each card shows what that tool found:
+Type or paste the artifact (defanged values are accepted and the type is detected; ASNs, CVEs, actors and companies don't apply), choose the groups (all of them are listed and checked by default: click a name to uncheck it or check it again, or use **Check all** / **Uncheck all**; you can also search by name and check a whole kind at once) and press **Check**. Each tool is asked on its own and its card appears as soon as it answers. The line above the cards counts in how many tools it was **seen**, **blocked**, **allowed**, listed or detected, left no trace, or failed. Each card shows what that tool found:
 
 | Section | What it means | Tools |
 |---|---|---|

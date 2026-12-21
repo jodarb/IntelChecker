@@ -222,7 +222,7 @@ export const docsEn = {
     title: 'Using Check',
     p1: 'The [Check](/check) tab looks for an **IP, domain, URL or hash** in the security tools of the groups you belong to — a customer, a network, an infrastructure — and tells, tool by tool, whether it has been **seen** there and whether it is already **blocked**, allowed or listed. It queries no intel source and costs no lookup token.',
     list: [
-      'Type or paste the artifact (defanged values are accepted and the type is detected), choose the groups (**All**, the default, or **Choose…** to tick only the customers you want: search by name, tick a whole kind at once) and press **Check**. Each tool is asked on its own and its card appears as soon as it answers.',
+      'Type or paste the artifact (defanged values are accepted and the type is detected), choose the groups (all of them are listed and checked by default: click a name to uncheck it or check it again, or use **Check all** / **Uncheck all**; you can also search by name and check a whole kind at once) and press **Check**. Each tool is asked on its own and its card appears as soon as it answers.',
       'You only see the groups an admin made you a member of; admins see every group. If the tab says you aren\'t in any group, ask an admin.',
       'The line above the cards counts in how many tools the artifact was **seen**, **blocked**, **allowed**, listed / detected, left **no trace** or failed.',
       '**Allowed** deserves attention: an explicit allow means that tool will not stop it.',
