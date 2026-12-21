@@ -221,7 +221,7 @@ export const docsEs: DocsContent = {
     title: 'Cómo se usa Check',
     p1: 'La pestaña [Check](/check) busca una **IP, dominio, URL o hash** en las herramientas de seguridad de los grupos a los que perteneces —un cliente, una red, una infraestructura— y dice, herramienta a herramienta, si se ha **visto** allí y si ya está **bloqueado**, permitido o en alguna lista. No consulta ninguna fuente de inteligencia ni gasta tokens de consulta.',
     list: [
-      'Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detecta), elige los grupos —todos por defecto— y pulsa **Comprobar**. Se pregunta a cada herramienta por separado y su tarjeta aparece en cuanto responde.',
+      'Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detecta), elige los grupos (**Todos**, por defecto, o **Elegir…** para marcar solo los clientes que quieras: busca por nombre o marca un tipo entero de una vez) y pulsa **Comprobar**. Se pregunta a cada herramienta por separado y su tarjeta aparece en cuanto responde.',
       'Solo ves los grupos de los que un admin te ha hecho miembro; los admin ven todos. Si la pestaña dice que no estás en ningún grupo, pídeselo a un admin.',
       'La línea sobre las tarjetas cuenta en cuántas herramientas se ha **visto** el artefacto, está **bloqueado**, **permitido**, en lista / detección, **sin rastro** o ha fallado.',
       'Fíjate en **Permitido**: un permiso explícito significa que esa herramienta no lo va a parar.',
@@ -391,7 +391,7 @@ export const docsEs: DocsContent = {
       'Se guarda en `backend/data/checks.json`, en el campo `members` del grupo (ids de usuario), y cada cambio queda en `config.log` (`check.group.update`, con los nombres antes y después).',
       'Los **admin** usan todos los grupos sin ser miembros. Los **analistas** solo ven, comprueban y leen el historial de los grupos de los que son miembros. Los **lectores** no tienen Check.',
       'Lo aplica el backend en cada petición: un grupo que no es tuyo no se lista, sus herramientas responden 404 y sus resultados quedan fuera del historial. Sacar a un analista de un grupo le quita el acceso al instante, también a los resultados ya guardados.',
-      'Para dar a un analista **todos** los grupos de una vez —actuales y futuros— marca **Comprobador global** en su fila de la página [Usuarios](/users): no hace falta añadirlo grupo a grupo. En la lista de cada grupo aparece marcado y en gris, con la etiqueta *comprobador global*. También lee todas las comprobaciones del historial.',
+      'Para dar a un analista **todos** los grupos de una vez —actuales y futuros— marca **Comprobador global** en su fila de la página [Usuarios](/users): no hace falta añadirlo grupo a grupo. En cada grupo no aparece en la lista de miembros sino en otra aparte, oculta tras **Mostrar comprobadores globales**. También lee todas las comprobaciones del historial.',
       'Un analista que pase a admin ve todos los grupos.',
     ],
     toolsHead: ['Herramienta', 'Credenciales', 'Permisos (solo lectura)'],

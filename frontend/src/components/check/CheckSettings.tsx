@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Loader2, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, Loader2, Pencil, Plus, Trash2, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n/useI18n'
@@ -128,12 +128,16 @@ function NewGroup({ onCreated }: { onCreated: () => void }) {
 function GroupCard({ group, types, analysts, onChange }: {
   group: CheckGroup; types: CheckToolType[]; analysts: User[]; onChange: () => void
 }) {
-  const { t } = useI18n()
+  const { t, tn } = useI18n()
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({ name: group.name, kind: group.kind, description: group.description })
   const [adding, setAdding] = useState<string | null>(null)   // tool type being added
   const { busy, error, run } = useAction()
   const members = new Set(group.members ?? [])
+  // Global checkers use every group without being members: listed apart, hidden until asked.
+  const regular = analysts.filter(u => !u.check_all)
+  const globals = analysts.filter(u => u.check_all)
+  const [showGlobals, setShowGlobals] = useState(false)
 
   const patch = async (body: object) => { if (await run(() => apiJson(`/check/groups/${group.id}`, 'PATCH', body))) onChange() }
   const remove = async () => {
@@ -182,19 +186,42 @@ function GroupCard({ group, types, analysts, onChange }: {
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium text-foreground mb-1">{t('check.settings.members')}</legend>
-        {analysts.length === 0 ? <p className="text-xs text-muted-foreground">{t('check.settings.noAnalysts')}</p> : (
-          <div className="flex flex-wrap gap-2">
-            {analysts.map(u => {
-              const on = u.check_all || members.has(u.id)
-              return (
-                <label key={u.id} title={u.check_all ? t('users.checkAllHelp') : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${u.check_all ? '' : 'cursor-pointer'} ${on ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground'} ${u.active ? '' : 'opacity-60'}`}>
-                  <input type="checkbox" checked={on} onChange={() => toggleMember(u.id)} disabled={busy || u.check_all} />
-                  {u.username}
-                  {u.check_all && <span className="text-xs text-muted-foreground">· {t('check.settings.global')}</span>}
-                </label>
-              )
-            })}
+        {regular.length === 0
+          ? <p className="text-xs text-muted-foreground">{t(globals.length ? 'check.settings.onlyGlobal' : 'check.settings.noAnalysts')}</p>
+          : (
+            <div className="flex flex-wrap gap-2">
+              {regular.map(u => {
+                const on = members.has(u.id)
+                return (
+                  <label key={u.id}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm cursor-pointer ${on ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground'} ${u.active ? '' : 'opacity-60'}`}>
+                    <input type="checkbox" checked={on} onChange={() => toggleMember(u.id)} disabled={busy} />
+                    {u.username}
+                  </label>
+                )
+              })}
+            </div>
+          )}
+        {globals.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <Button type="button" size="sm" variant="ghost" className="self-start h-7 px-2 text-xs text-muted-foreground"
+              aria-expanded={showGlobals} onClick={() => setShowGlobals(v => !v)}>
+              {showGlobals ? <EyeOff className="h-3.5 w-3.5 mr-1" /> : <Eye className="h-3.5 w-3.5 mr-1" />}
+              {showGlobals ? t('check.settings.hideGlobal') : tn('check.settings.showGlobal', globals.length)}
+            </Button>
+            {showGlobals && (
+              <>
+                <p className="text-xs text-muted-foreground">{t('users.checkAllHelp')}</p>
+                <ul className="flex flex-wrap gap-2">
+                  {globals.map(u => (
+                    <li key={u.id}
+                      className={`inline-flex items-center rounded-full border border-primary/60 bg-primary/5 px-3 py-1 text-sm text-foreground ${u.active ? '' : 'opacity-60'}`}>
+                      {u.username}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
       </fieldset>

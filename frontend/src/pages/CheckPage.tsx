@@ -4,6 +4,7 @@ import { Loader2, ScanSearch } from 'lucide-react'
 import Layout from '@/components/Layout'
 import CheckSettings from '@/components/check/CheckSettings'
 import { GroupedResults, OutcomeBadges, Summary, type ToolEntry } from '@/components/check/CheckResults'
+import { GroupPicker } from '@/components/check/GroupPicker'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/auth/context'
@@ -14,7 +15,7 @@ import { authErrorText } from '@/i18n/errors'
 import type { MessageKey } from '@/i18n/types'
 import { ApiError, apiJson } from '@/lib/api'
 import {
-  CHECK_TYPES, detectCheckType, type CheckGroup, type CheckRun, type CheckToolResult, type CheckType,
+  CHECK_TYPES, chosenGroups, detectCheckType, type CheckGroup, type GroupChoice, type CheckRun, type CheckToolResult, type CheckType,
 } from '@/lib/check'
 
 // The Check tab: looks for an artifact in the security tools (CrowdStrike, Defender, Akamai,
@@ -68,7 +69,7 @@ function Runner() {
   const groups = useFetchJson<CheckGroup[]>('/check/groups')
   const [value, setValue] = useState('')
   const [type, setType] = useState<'auto' | CheckType>('auto')
-  const [chosen, setChosen] = useState<Set<string> | null>(null)   // null = every group
+  const [choice, setChoice] = useState<GroupChoice>({ mode: 'all' })
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
@@ -79,7 +80,7 @@ function Runner() {
   // Fetched again once every tool of the live check has answered, so that it is listed.
   const recent = useFetchJson<CheckRun[]>(`/check/runs${live && !running ? `?after=${live.run.id}` : ''}`)
   const usable = useMemo(() => (groups.data ?? []).filter(g => g.tools.some(x => x.enabled)), [groups.data])
-  const selected = usable.filter(g => !chosen || chosen.has(g.id))
+  const selected = chosenGroups(usable, choice)
 
   const detected = type === 'auto' ? detectCheckType(value) : (value.trim() ? { indicator: value.trim(), type } : null)
 
@@ -124,12 +125,6 @@ function Runner() {
     }
   }
 
-  const toggle = (id: string) => {
-    const next = new Set(chosen ?? usable.map(g => g.id))
-    if (next.has(id)) next.delete(id); else next.add(id)
-    setChosen(next.size === usable.length ? null : next)
-  }
-
   const view: { run: Omit<CheckRun, 'results'>; entries: ToolEntry[] } | null = showLive ? live
     : stored.data ? { run: stored.data, entries: stored.data.results.map(r => ({ ...r, answer: r })) } : null
 
@@ -156,26 +151,7 @@ function Runner() {
               <span className="ml-2">{t(starting || running ? 'check.running' : 'check.run')}</span>
             </Button>
           </div>
-          {usable.length > 1 && (
-            <fieldset className="flex flex-wrap items-center gap-2 text-sm">
-              <legend className="sr-only">{t('check.groups')}</legend>
-              <span aria-hidden="true" className="text-xs text-muted-foreground mr-1">{t('check.groups')}:</span>
-              <button type="button" onClick={() => setChosen(null)}
-                className={`rounded-full border px-3 py-1 ${!chosen ? 'border-primary bg-primary/15 text-foreground' : 'border-border text-muted-foreground'}`}>
-                {t('check.allGroups')}
-              </button>
-              {usable.map(g => {
-                const on = !chosen || chosen.has(g.id)
-                return (
-                  <label key={g.id} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 cursor-pointer ${on ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground'}`}>
-                    <input type="checkbox" checked={on} onChange={() => toggle(g.id)} className="accent-current" />
-                    {g.name}
-                    <span className="text-xs text-muted-foreground">· {t(`check.kind.${g.kind}` as MessageKey)}</span>
-                  </label>
-                )
-              })}
-            </fieldset>
-          )}
+          {usable.length > 1 && <GroupPicker groups={usable} choice={choice} onChange={setChoice} />}
           {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
         </form>
       )}

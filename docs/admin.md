@@ -30,7 +30,7 @@ Readers don't see the home page search: they land on History. Every new History 
 - **Create user** — username, temporary password (≥ 8 characters) and role. The user must choose their own password on first sign-in.
 - **Role** — change it from the drop-down; it applies on the user's next request.
 - **Can share IOCs** — analysts only, on by default: whether that user can create events in a MISP. Without it they don't see the Share tab or the *Upload to MISP* buttons, and their API tokens can't upload either. It applies on the user's next request; History still shows them what was uploaded.
-- **Global checker** — analysts only, off by default: the user can check in **every** Check group (customers, networks, infrastructures) and its tools, including the ones created later, without being added to each group, and reads every check in its history. In each group's member list they appear ticked and greyed out, marked *global checker*. Turning it off leaves only the groups they are a member of.
+- **Global checker** — analysts only, off by default: the user can check in **every** Check group (customers, networks, infrastructures) and its tools, including the ones created later, without being added to each group, and reads every check in its history. In each group they are left out of the member list and kept in a separate one, hidden behind **Show global checkers**. Turning it off leaves only the groups they are a member of.
 - **Reset password** (key icon) — sets a new temporary password and signs the user out everywhere.
 - **Disable / Enable** (power icon) — a disabled user can't sign in and is signed out immediately. Their history stays.
 - **Delete** — removes the account; their past lookups stay in History with their name.

@@ -153,3 +153,10 @@ export function errorText(t: (key: MessageKey, vars?: Record<string, string | nu
   if ((lang === 'en' && err.message) || !(key in messages.en)) return err.message ?? ''
   return t(key, { source })
 }
+
+/** Which groups a check asks: every one ("all"), or the ones the analyst picks. */
+export type GroupChoice = { mode: 'all' } | { mode: 'pick'; ids: Set<string> }
+
+export function chosenGroups<G extends { id: string }>(groups: G[], choice: GroupChoice): G[] {
+  return choice.mode === 'all' ? groups : groups.filter(g => choice.ids.has(g.id))
+}

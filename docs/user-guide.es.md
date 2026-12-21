@@ -193,7 +193,7 @@ La página de resultados y la entrada del Historial enlazan los eventos a los qu
 
 La pestaña **Check**, junto a Share, busca una IP, dominio, URL o hash en las herramientas de seguridad que han configurado los admin, agrupadas por cliente, red o infraestructura (*grupos*). Los analistas solo ven los grupos de los que un admin les ha hecho miembros; los admin los ven todos. Una comprobación no consulta ninguna fuente de inteligencia ni gasta tokens de búsqueda.
 
-Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detecta; los ASN, CVE, actores y empresas no aplican), elige los grupos (todos por defecto) y pulsa **Comprobar**. Se pregunta a cada herramienta por separado y su tarjeta aparece en cuanto responde. La línea sobre las tarjetas cuenta en cuántas herramientas se ha **visto**, está **bloqueado**, **permitido**, en lista o detección, sin rastro o ha fallado. Cada tarjeta muestra lo que ha encontrado esa herramienta:
+Escribe o pega el artefacto (se aceptan valores desactivados y el tipo se detecta; los ASN, CVE, actores y empresas no aplican), elige los grupos (**Todos**, por defecto, o **Elegir…** para marcar solo los clientes que quieras: busca por nombre o marca un tipo entero de una vez) y pulsa **Comprobar**. Se pregunta a cada herramienta por separado y su tarjeta aparece en cuanto responde. La línea sobre las tarjetas cuenta en cuántas herramientas se ha **visto**, está **bloqueado**, **permitido**, en lista o detección, sin rastro o ha fallado. Cada tarjeta muestra lo que ha encontrado esa herramienta:
 
 | Sección | Qué significa | Herramientas |
 |---|---|---|

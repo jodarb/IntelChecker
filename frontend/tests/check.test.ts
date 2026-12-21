@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import check from '@/i18n/messages/check'
-import { detectCheckType, summarize } from '@/lib/check'
+import { chosenGroups, detectCheckType, summarize } from '@/lib/check'
 
 // The tools' modules in the backend: TYPE and the names in FIELDS.
 const dir = new URL('../../backend/app/services/checktools/', import.meta.url)
@@ -28,6 +28,13 @@ describe('check', () => {
     assert.equal(detectCheckType('8.8.8.8')?.type, 'ip')
     assert.equal(detectCheckType('AS15169'), null)
     assert.equal(detectCheckType('CVE-2021-44228'), null)
+  })
+
+  it('asks every group, or only the ones picked (none picked = none)', () => {
+    const groups = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    assert.deepEqual(chosenGroups(groups, { mode: 'all' }), groups)
+    assert.deepEqual(chosenGroups(groups, { mode: 'pick', ids: new Set(['c', 'a']) }).map(g => g.id), ['a', 'c'])
+    assert.deepEqual(chosenGroups(groups, { mode: 'pick', ids: new Set() }), [])
   })
 
   it('counts each tool once per kind found, leaving out those that don’t apply', () => {

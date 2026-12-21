@@ -222,7 +222,7 @@ export const docsEn = {
     title: 'Using Check',
     p1: 'The [Check](/check) tab looks for an **IP, domain, URL or hash** in the security tools of the groups you belong to — a customer, a network, an infrastructure — and tells, tool by tool, whether it has been **seen** there and whether it is already **blocked**, allowed or listed. It queries no intel source and costs no lookup token.',
     list: [
-      'Type or paste the artifact (defanged values are accepted and the type is detected), choose the groups — all by default — and press **Check**. Each tool is asked on its own and its card appears as soon as it answers.',
+      'Type or paste the artifact (defanged values are accepted and the type is detected), choose the groups (**All**, the default, or **Choose…** to tick only the customers you want: search by name, tick a whole kind at once) and press **Check**. Each tool is asked on its own and its card appears as soon as it answers.',
       'You only see the groups an admin made you a member of; admins see every group. If the tab says you aren\'t in any group, ask an admin.',
       'The line above the cards counts in how many tools the artifact was **seen**, **blocked**, **allowed**, listed / detected, left **no trace** or failed.',
       '**Allowed** deserves attention: an explicit allow means that tool will not stop it.',
@@ -392,7 +392,7 @@ export const docsEn = {
       'It is stored in `backend/data/checks.json`, in the group\'s `members` (user ids), and every change is logged in `config.log` (`check.group.update`, with the names before and after).',
       '**Admins** use every group without being members. **Analysts** see, check and read the history only of the groups they are members of. **Readers** don\'t have Check.',
       'It is enforced by the backend on every request: a group that isn\'t yours isn\'t listed, its tools answer 404, and its results are left out of the history. Taking an analyst out of a group takes their access away at once, saved results included.',
-      'To give an analyst **every** group at once — current and future — tick **Global checker** on their row of the [Users](/users) page: no need to add them group by group. In each group\'s list they show ticked and greyed out, marked *global checker*. They also read every check in the history.',
+      'To give an analyst **every** group at once — current and future — tick **Global checker** on their row of the [Users](/users) page: no need to add them group by group. In each group they are left out of the member list and kept in a separate one, hidden behind **Show global checkers**. They also read every check in the history.',
       'An analyst promoted to admin sees every group.',
     ],
     toolsHead: ['Tool', 'Credentials', 'Permissions (read-only)'],
