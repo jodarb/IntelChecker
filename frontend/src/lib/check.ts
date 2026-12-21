@@ -60,6 +60,8 @@ export interface CheckField {
   choices?: string[]
   min?: number
   max?: number
+  /** A secret pasted as a whole file (a service account JSON): a text area. */
+  multiline?: boolean
 }
 
 export interface CheckToolType {

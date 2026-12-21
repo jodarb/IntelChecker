@@ -161,12 +161,14 @@ def client(timeout: float = TIMEOUT) -> httpx.AsyncClient:
 
 
 async def request(c: httpx.AsyncClient, label: str, method: str, url: str, *,
-                  permission: str | None = None, ok_404: bool = False, **kw) -> httpx.Response:
+                  permission: str | None = None, ok_404: bool = False, wait: float = TIMEOUT + 5,
+                  **kw) -> httpx.Response:
     """One call. Network failures, rate limits and server errors raise a fatal ToolError;
     401 too (the credentials); 403 an error of the section only, naming `permission`
-    (what the key lacks). Other statuses are returned."""
+    (what the key lacks). Other statuses are returned. `wait`: seconds before giving up
+    (searches over telemetry take longer than a list)."""
     try:
-        r = await asyncio.wait_for(c.request(method, url, **kw), TIMEOUT + 5)
+        r = await asyncio.wait_for(c.request(method, url, **kw), wait)
     except (httpx.TimeoutException, asyncio.TimeoutError):
         raise ToolError("CheckTimeout", f"{label} did not answer in time.")
     except ssl.SSLError as e:

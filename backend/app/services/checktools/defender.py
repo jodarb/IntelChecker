@@ -45,15 +45,25 @@ async def _token(c, cfg: dict) -> str:
     token = _tokens.get(key)
     if token:
         return token
-    r = await request(c, LABEL, "POST", f"https://login.microsoftonline.com/{cfg['tenant_id']}/oauth2/v2.0/token",
-                      data={"grant_type": "client_credentials", "client_id": cfg["client_id"],
-                            "client_secret": cfg["client_secret"], "scope": _SCOPE})
-    body = common.json_body(r, LABEL) if r.status_code < 400 else {}
-    if r.status_code >= 400 or not body.get("access_token"):
-        # Entra ID's description starts with a code (AADSTS7000215: …) and goes on with trace ids.
-        raise ToolError("CheckAuthFailed", f"Entra ID refused the app: {common.detail(r).splitlines()[0][:200]}")
+    try:
+        r = await request(c, LABEL, "POST", f"https://login.microsoftonline.com/{cfg['tenant_id']}/oauth2/v2.0/token",
+                          data={"grant_type": "client_credentials", "client_id": cfg["client_id"],
+                                "client_secret": cfg["client_secret"], "scope": _SCOPE})
+    except ToolError as e:
+        # An unknown app or tenant is a 400, which request() leaves to the section.
+        if e.fatal:
+            raise
+        raise ToolError("CheckAuthFailed", f"Entra ID refused the app: {_first_line(e.message)}")
+    body = common.json_body(r, LABEL)
+    if not isinstance(body, dict) or not body.get("access_token"):
+        raise ToolError("CheckAuthFailed", "Entra ID gave no access token for the app.")
     _tokens.put(key, body["access_token"], body.get("expires_in"))
     return body["access_token"]
+
+
+def _first_line(message: str) -> str:
+    # Entra ID's description starts with a code (AADSTS7000215: …) and goes on with trace ids.
+    return message.splitlines()[0][:300]
 
 
 def kql(a: dict, days: int) -> str:

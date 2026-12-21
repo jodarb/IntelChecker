@@ -31,7 +31,8 @@ _cache: dict = {"mtime": None, "data": {}}
 KINDS = ("client", "network", "infra", "other")
 MAX_GROUPS = 100
 MAX_TOOLS = 30         # per group
-_MAX_SECRET = 1024
+_MAX_SECRET = 4096           # Trend Vision One keys are JWTs of ~1–2 KB
+_MAX_FILE_SECRET = 16384     # a secret pasted as a whole file (multiline)
 _MAX_TEXT = 256
 
 
@@ -76,7 +77,8 @@ def _groups() -> list[dict]:
 # ── Reading ───────────────────────────────────────────────────────────────────
 
 def _hint(value: str) -> str:
-    return value[-4:] if len(value) >= 12 else ""
+    # A file pasted whole (a service account JSON) ends the same for everyone: no hint.
+    return value[-4:] if len(value) >= 12 and not any(c.isspace() for c in value) else ""
 
 
 def can_use(user: dict, group: dict) -> bool:
@@ -183,9 +185,16 @@ def _validate_tool(fields: dict, current: dict | None) -> dict:
             value = given_secrets.get(name)
             if value is not None:
                 value = value.strip() if isinstance(value, str) else ""
-                if len(value) > _MAX_SECRET or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value):
+                if f.get("multiline"):
+                    if len(value) > _MAX_FILE_SECRET or any(
+                            (ord(c) < 32 and c not in "\n\r\t") or ord(c) == 127 for c in value):
+                        raise api_error(422, "InvalidCheckSecret",
+                                        f"{name} must be up to {_MAX_FILE_SECRET} characters with no control characters.")
+                elif len(value) > _MAX_SECRET or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in value):
                     raise api_error(422, "InvalidCheckSecret",
                                     f"{name} must be up to {_MAX_SECRET} characters with no spaces or control characters.")
+                if value and "check" in f and (problem := f["check"](value)):
+                    raise api_error(422, "InvalidCheckSecret", f"{name}: {problem}")
                 secrets[name] = value
             if f["required"] and not secrets.get(name):
                 raise api_error(422, "InvalidCheckSecret", f"{name} is required.")

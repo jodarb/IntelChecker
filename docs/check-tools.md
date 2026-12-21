@@ -9,8 +9,10 @@ Code: `backend/app/services/checktools/` (one module per tool, `common.py` for w
 - [How a check runs](#how-a-check-runs)
 - [CrowdStrike Falcon](#crowdstrike-falcon)
 - [Microsoft Defender XDR](#microsoft-defender-xdr)
+- [Trend Vision One](#trend-vision-one)
 - [Akamai](#akamai)
 - [Imperva Cloud WAF](#imperva-cloud-waf)
+- [Google SecOps](#google-secops)
 
 ## How a check runs
 
@@ -27,7 +29,7 @@ Code: `backend/app/services/checktools/` (one module per tool, `common.py` for w
 | Domain | Lowercase, without a trailing dot |
 | URL | The full URL, plus its **host** (a domain or an IP) and its **path**. Most tools only know hosts, so a URL is usually searched by its host: each section below says so |
 
-Values are validated before they reach any query: hexadecimal hashes, parsed IP addresses, host names of letters, digits, `-`, `_` and `.`. A URL may not contain quotes, backslashes, spaces or control characters. So no value can break out of a KQL query, an FQL filter or an OData filter.
+Values are validated before they reach any query: hexadecimal hashes, parsed IP addresses, host names of letters, digits, `-`, `_` and `.`. A URL may not contain quotes, backslashes, spaces or control characters. So no value can break out of a KQL query, an FQL, OData or `TMV1-Filter` filter, a `TMV1-Query` or a UDM search.
 
 **What a tool answers**: one or more *sections*, each one a kind of evidence:
 
@@ -40,17 +42,17 @@ Values are validated before they reach any query: hexadecimal hashes, parsed IP 
 
 Each section is `found`, `none` or `error`. Lists show at most 50 items.
 
-**Errors**: every request has a 20-second limit (30 s for the whole Defender and Imperva clients).
+**Errors**: every request has a 20-second limit (30 s for the whole Defender and Imperva clients; 60 s for the searches of Trend Vision One and Google SecOps).
 
 | What happens | Code | Effect |
 |---|---|---|
-| HTTP 401, a refused token request, or Imperva's result codes 9403 / 9411 / 9415 | `CheckAuthFailed` | The whole tool fails |
+| HTTP 401, a refused token request (also when it is an HTTP 400, as Entra ID and Google answer an unknown app or key), or Imperva's result codes 9403 / 9411 / 9415 | `CheckAuthFailed` | The whole tool fails |
 | HTTP 403 | `CheckForbidden` | Only that section fails (the credentials lack that permission); the message names it |
 | HTTP 429 | `CheckRateLimited` | The whole tool fails |
 | HTTP 5xx, timeout, DNS / TLS / connection error | `CheckHttpError`, `CheckTimeout`, `CheckUnreachable` | The whole tool fails |
 | Any other HTTP 4xx | `CheckHttpError` | Only that section fails |
 
-OAuth tokens (CrowdStrike, Defender) are kept in memory until a minute before they expire, per tool and set of credentials. A refused token is discarded.
+OAuth tokens (CrowdStrike, Defender, Google SecOps) are kept in memory until a minute before they expire, per tool and set of credentials. A refused token is discarded.
 
 **Test** (Check → Groups and tools) signs in and makes one harmless request per permission, listed under each tool as *Test*.
 
@@ -267,6 +269,87 @@ Single quotes are doubled, as OData requires. From each indicator it reads `titl
 
 ---
 
+## Trend Vision One
+
+**What it tells**: which endpoints saw the artifact in the last days, with how many events and when (*seen*, endpoint activity data), and whether it is a suspicious object (block or log) or a suspicious object exception (allow) (*policy*).
+
+| | |
+|---|---|
+| Types | IP, domain, URL (the full URL in the telemetry; the URL and its host among suspicious objects), hash (MD5, SHA-1, SHA-256; MD5 only in the telemetry) |
+| Settings | API region (`api.xdr.trendmicro.com` US, `api.eu.` EU, `api.xdr.trendmicro.co.jp` Japan, `api.sg.` Singapore, `api.au.` Australia, `api.in.` India, `api.mea.` Middle East and Africa), API key, days to look back (1–30, default 30) |
+| Role of the API key | **Search**: *View, filter, and search*; **Threat Intelligence → Suspicious Object Management**: *View, filter, and search* |
+| Code | `checktools/trendvisionone.py` |
+
+### Requests
+
+Every request goes to `https://<region>/v3.0` with `Authorization: Bearer <API key>` (the key is the token: there is no sign-in step). The two sections run together.
+
+**1. Seen: endpoint activity search**, *Search*
+
+```http
+GET /v3.0/search/endpointActivities?startDateTime=<now − N days>&endDateTime=<now>&top=500
+TMV1-Query: <query below>
+```
+
+Dates are `yyyy-MM-ddThh:mm:ssZ` (UTC). The query is an exact match (`field:"value"`) on every field that can hold the value, joined with `or`:
+
+| Type | `TMV1-Query` |
+|---|---|
+| SHA-256 | `objectFileHashSha256:"<hash>" or processFileHashSha256:"<hash>" or parentFileHashSha256:"<hash>" or srcFileHashSha256:"<hash>"` |
+| SHA-1 | the same fields ending in `Sha1` |
+| MD5 | the same fields ending in `Md5` |
+| IP | `dst:"<ip>" or src:"<ip>" or objectIp:"<ip>" or objectIps:"<ip>"` |
+| Domain | `hostName:"<domain>" or objectHostName:"<domain>"` |
+| URL | `request:"<url>"` |
+
+It reads one page of up to 500 events from `items[]` and groups them by `endpointHostName` (or `endpointGuid`): number of events, first and last `eventTime`, and the first `processFilePath` / `objectFilePath` / `request` as detail. If the answer has a `nextLink` there are more events than the ones read (*More events than the ones read*).
+
+**2. Policy: suspicious objects and exceptions**, *Suspicious Object Management*
+
+```http
+GET /v3.0/threatintel/suspiciousObjects
+TMV1-Filter: fileSha256 eq '<hash>'
+
+GET /v3.0/threatintel/suspiciousObjectExceptions
+TMV1-Filter: fileSha256 eq '<hash>'
+```
+
+The filter by type:
+
+| Type | `TMV1-Filter` |
+|---|---|
+| SHA-256 / SHA-1 | `fileSha256 eq '<hash>'` / `fileSha1 eq '<hash>'` |
+| MD5 | not asked: a suspicious object can't be an MD5 (*Suspicious objects can't be MD5*) |
+| IP / domain | `ip eq '<ip>'` / `domain eq '<domain>'` |
+| URL | `url eq '<url>' or domain eq '<host>'` (`ip eq` when the host is an IP) |
+
+Whatever the server returns is matched again here (type and value, ignoring case), so only the artifact's own objects are shown. If a tenant refuses the filter (HTTP 400), the whole list is read page by page following `nextLink` (only on the same API host, so the key never goes elsewhere), up to 20 pages; a longer list is reported as *only its first pages were checked*.
+
+From each suspicious object it reads `type`, the value (the field named by `type`), `scanAction`, `riskLevel`, `description`, `inExceptionList`, `lastModifiedDateTime` and `expiredDateTime`; from each exception `type`, the value, `description` and `lastModifiedDateTime`.
+
+| Item | Effect |
+|---|---|
+| Suspicious object with `scanAction` `block` | block |
+| Suspicious object with `scanAction` `log` | detect |
+| Exception | allow |
+
+### Test
+
+| Permission | Request |
+|---|---|
+| (the key) | `GET /v3.0/healthcheck/connectivity` |
+| Search | `GET /v3.0/search/endpointActivities?…&top=1&mode=countOnly` with `TMV1-Query: endpointHostName:"intelchecker-test"`, last day |
+| Suspicious Object Management | `GET /v3.0/threatintel/suspiciousObjects` with `TMV1-Filter: domain eq 'intelchecker-test.invalid'` |
+
+### Limitations
+
+- Endpoint activity only (Trend's endpoint sensors): network, email and cloud activity data aren't searched.
+- The search is limited to the retention of the tenant (30 days by default) and can take up to a minute; the request waits 60 seconds.
+- Only the first 500 events are grouped: an artifact seen very often may show fewer endpoints than it reached.
+- Exact matches only: a URL must match the `request` field exactly (scheme, path and query included).
+
+---
+
 ## Akamai
 
 **What it tells**: whether an IP is in a **network list** (*policy*), and whether a domain is a hostname of one of the account's **properties**, served and protected by Akamai (*asset*).
@@ -425,3 +508,63 @@ URL patterns: `equals`, `prefix`, `suffix` and `contains`, compared with the URL
 - **Seen** only covers incidents in which that IP was the *main* attacker. Imperva has no API to search every request or event by IP; an IP that took a minor part in an incident isn't found.
 - The account policies matched by a URL rule are shown whichever sites they apply to: the request doesn't tell which sites use each policy.
 - Each check downloads the site list (up to 1,000 sites) and, for IPs and URLs, every account policy.
+
+---
+
+## Google SecOps
+
+**What it tells**: which assets appear in events with the artifact in the last days, with how many events, when and from which log sources (*seen*). It searches everything the SIEM ingests (EDR, proxy, DNS, firewall, cloud…) through the UDM search of the Chronicle API. A SIEM holds no block lists, so it has no *policy* section.
+
+| | |
+|---|---|
+| Types | IP, domain, URL (the full URL), hash (MD5, SHA-1, SHA-256) |
+| Settings | Region of the instance (`us`, `europe`, `europe-west2`, `asia-southeast1`…), Google Cloud project ID, customer ID (the instance; SecOps → *SIEM Settings → Profile*), service account key (the JSON file pasted whole), days to look back (1–90, default 30) |
+| Permission | A Google Cloud service account of the project bound to the instance, with a role that has **chronicle.events.udmSearch** on it (e.g. *Chronicle API Viewer*) |
+| Code | `checktools/googlesecops.py` |
+
+The key file is checked when it is saved (a `service_account` with a `client_email` and a readable RSA `private_key`); it is stored like every other secret and never shown again. Its `token_uri` is ignored: the token is always asked to Google's own endpoint.
+
+### Requests
+
+**1. Token** (Google OAuth, service account)
+
+```http
+POST https://oauth2.googleapis.com/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=<signed JWT>
+```
+
+The JWT is signed here with the key file's private key (RS256, `kid` = `private_key_id`) and claims `iss` = `client_email`, `scope` = `https://www.googleapis.com/auth/cloud-platform`, `aud` = `https://oauth2.googleapis.com/token`, `iat` = now, `exp` = now + 1 hour. It reads `access_token` and `expires_in`; a refusal (`invalid_grant`…) fails the tool with Google's explanation.
+
+**2. Seen: UDM search**, *chronicle.events.udmSearch*
+
+```http
+GET https://<region>-chronicle.googleapis.com/v1/projects/<project>/locations/<region>/instances/<customer id>:udmSearch?query=<query below>&timeRange.start_time=<now − N days>&timeRange.end_time=<now>&limit=1000
+Authorization: Bearer <token>
+```
+
+Each value is matched exactly in every UDM field that can hold it, joined with `OR`; `nocase` ignores case for text:
+
+| Type | `query` |
+|---|---|
+| IP | `principal.ip = "<ip>" OR target.ip = "<ip>" OR src.ip = "<ip>"` |
+| Domain | `target.hostname = "<domain>" nocase OR network.dns.questions.name = "<domain>" nocase` |
+| URL | `target.url = "<url>" nocase` |
+| Hash | `target.file.<k> = "<hash>" nocase OR principal.process.file.<k> = "<hash>" nocase OR target.process.file.<k> = "<hash>" nocase OR src.file.<k> = "<hash>" nocase`, with `<k>` = `md5`, `sha1` or `sha256` |
+
+It reads up to 1,000 events from `events[]` and groups them by asset: `udm.principal.hostname`, else `udm.principal.asset.hostname`, else the first `udm.principal.ip`. For each one: number of events, first and last `udm.metadata.eventTimestamp`, and the `udm.metadata.productName` values (the log sources, up to 5). `moreDataAvailable: true` means there are more events than the ones read.
+
+### Test
+
+| Permission | Request |
+|---|---|
+| (the key) | the token request above |
+| chronicle.events.udmSearch | `:udmSearch` with `principal.ip = "192.0.2.1"`, last day, `limit=1` |
+
+### Limitations
+
+- Only events (UDM): neither IOC matches nor detections or rule alerts.
+- Up to 90 days, and the search can take up to a minute; the request waits 60 seconds. The Chronicle API has per-project quotas: many checks in a row can hit them (*rate limit reached*).
+- Only the first 1,000 events are grouped.
+- Exact matches only: a URL must match `target.url` as the log source wrote it.

@@ -25,7 +25,7 @@ const QUADRANTS: Quadrant[] = ['confirmed_malicious', 'isolated_signal', 'known_
 type TocKey = keyof DocsContent['toc']
 const ANALYST_SECTIONS: TocKey[] = ['lookup', 'results', 'outcomes', 'knowledge', 'risk', 'quadrants', 'summary', 'matrix', 'history', 'privacy']
 const ADMIN_SECTIONS: TocKey[] = ['adminPage', 'weights', 'subscores', 'depth', 'config']
-const CHECK_SECTIONS: TocKey[] = ['checkUsage', 'checkAccess', 'checkHow', 'checkCrowdstrike', 'checkDefender', 'checkAkamai', 'checkImperva']
+const CHECK_SECTIONS: TocKey[] = ['checkUsage', 'checkAccess', 'checkHow', 'checkCrowdstrike', 'checkDefender', 'checkTrend', 'checkAkamai', 'checkImperva', 'checkSecops']
 const API_SECTIONS: TocKey[] = ['apiStart', 'apiLookup', 'apiResponse', 'apiEndpoints', 'apiErrors']
 
 // Companies are not scored: no column for them, nor rows for the sources used only for them.

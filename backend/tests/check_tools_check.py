@@ -1,4 +1,4 @@
-"""Check tab: groups and tools (core/checks.py), the four tools (services/checktools/) against
+"""Check tab: groups and tools (core/checks.py), the tools (services/checktools/) against
 fake APIs, the history of checks (core/db.py) and who can use what (main.py).
 No network: each fake answers like the real API.
 
@@ -22,7 +22,10 @@ os.environ["LOG_DIR"] = tempfile.mkdtemp()
 
 from app import main  # noqa: E402
 from app.core import auth, checks, db  # noqa: E402
-from app.services.checktools import akamai, common, crowdstrike, defender, imperva  # noqa: E402
+from app.services.checktools import (  # noqa: E402
+    akamai, common, crowdstrike, defender, googlesecops, imperva, trendvisionone)
+from cryptography.hazmat.primitives import serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
 
 REAL_CLIENT = httpx.AsyncClient
 SHA256 = "a" * 64
@@ -39,6 +42,16 @@ AK = {"type": "akamai", "name": "Edge", "settings": {"host": "akab-abc-123.luna.
       "secrets": {"client_token": "ct", "client_secret": "cs", "access_token": "at"}}
 IMP = {"type": "imperva", "name": "WAF", "settings": {"api_id": "12345", "account_id": "999"},
        "secrets": {"api_key": "imperva-key-0000"}}
+TV1 = {"type": "trendvisionone", "name": "Vision One", "settings": {}, "secrets": {"api_key": "tv1-key-000000000000"}}
+PRIVATE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+_PEM = PRIVATE.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption()).decode()
+SECOPS = {"type": "googlesecops", "name": "SIEM",
+          "settings": {"region": "europe", "project_id": "acme-secops", "customer_id": "c0ffee-01"},
+          "secrets": {"service_account": json.dumps({"type": "service_account", "private_key_id": "k1",
+                                                     "private_key": _PEM,
+                                                     "client_email": "checker@proj.iam.gserviceaccount.com",
+                                                     "token_uri": "https://evil.example.com/token"}, indent=2)}}
 
 
 def run(coro):
@@ -51,7 +64,8 @@ def fake(handler):
 
 
 def cfg(spec: dict, tool_id="tool_x") -> dict:
-    module = {"crowdstrike": crowdstrike, "defender": defender, "akamai": akamai, "imperva": imperva}[spec["type"]]
+    module = {"crowdstrike": crowdstrike, "defender": defender, "akamai": akamai, "imperva": imperva,
+              "trendvisionone": trendvisionone, "googlesecops": googlesecops}[spec["type"]]
     defaults = {f["name"]: f.get("default") for f in module.FIELDS if f["kind"] != "secret"}
     return {**defaults, **spec["settings"], **spec["secrets"], "id": tool_id}
 
@@ -300,6 +314,132 @@ class ImpervaTest(Base):
         with fake(lambda r: httpx.Response(200, json={"res": 9411, "res_message": "Authentication missing or invalid"})):
             result = run(checks.run_tool({"type": "imperva", "id": "t", "cfg": cfg(IMP)}, "192.0.2.5", "ip"))
         self.assertEqual(result["error"]["code"], "CheckAuthFailed")
+
+
+class TrendVisionOneTest(Base):
+    def test_queries(self):
+        self.assertEqual(trendvisionone.activity_query(common.artifact(SHA256, "hash")),
+                         " or ".join(f'{f}:"{SHA256}"' for f in trendvisionone.ACTIVITY_FIELDS["sha256"]))
+        self.assertEqual(trendvisionone.activity_query(common.artifact("https://evil.example.com/a", "url")),
+                         'request:"https://evil.example.com/a"')
+        self.assertIn('dst:"1.2.3.4"', trendvisionone.activity_query(common.artifact("1.2.3.4", "ip")))
+        self.assertEqual(trendvisionone.objects(common.artifact("https://evil.example.com/a", "url")),
+                         [("url", "https://evil.example.com/a"), ("domain", "evil.example.com")])
+        self.assertEqual(trendvisionone.objects(common.artifact("0" * 32, "hash")), [])
+
+    def test_check(self):
+        seen = []
+
+        def handler(request):
+            seen.append(request)
+            assert request.headers["authorization"] == "Bearer tv1-key-000000000000"
+            if request.url.path == "/v3.0/search/endpointActivities":
+                assert request.headers["tmv1-query"].startswith(f'objectFileHashSha256:"{SHA256}" or ')
+                assert request.url.params["top"] == "500"
+                return httpx.Response(200, json={"progressRate": 100, "items": [
+                    {"endpointHostName": "pc-1", "eventTime": 1766275200000, "processFilePath": "C:\\x.exe"},
+                    {"endpointHostName": "pc-1", "eventTime": 1766361600000},
+                    {"endpointHostName": "pc-2", "eventTime": 1766188800000}],
+                    "nextLink": "https://api.xdr.trendmicro.com/v3.0/search/endpointActivities?skipToken=x"})
+            if request.url.path == "/v3.0/threatintel/suspiciousObjects":
+                assert request.headers["tmv1-filter"] == f"fileSha256 eq '{SHA256}'"
+                return httpx.Response(200, json={"items": [
+                    {"type": "fileSha256", "fileSha256": SHA256.upper(), "scanAction": "block", "riskLevel": "high",
+                     "inExceptionList": False, "lastModifiedDateTime": "2026-12-01T00:00:00Z",
+                     "expiredDateTime": "2027-01-01T00:00:00Z"},
+                    {"type": "fileSha256", "fileSha256": "b" * 64, "scanAction": "log"}]})
+            if request.url.path == "/v3.0/threatintel/suspiciousObjectExceptions":
+                # This tenant refuses the filter: the list is read page by page.
+                if "tmv1-filter" in request.headers:
+                    return httpx.Response(400, json={"error": {"code": "BadRequest", "message": "filter"}})
+                if "skipToken" not in str(request.url):
+                    return httpx.Response(200, json={"items": [], "nextLink":
+                                                     "https://api.xdr.trendmicro.com/v3.0/threatintel/suspiciousObjectExceptions?skipToken=2"})
+                return httpx.Response(200, json={"items": [{"type": "fileSha256", "fileSha256": SHA256,
+                                                            "description": "lab"}]})
+            return httpx.Response(404)
+        with fake(handler):
+            result = run(trendvisionone.check(cfg(TV1), SHA256, "hash"))
+        seen_s, policy = result["sections"]
+        self.assertEqual([(i["name"], i["count"]) for i in seen_s["items"]], [("pc-1", 2), ("pc-2", 1)])
+        self.assertEqual(seen_s["note"], "MoreEvents")
+        self.assertEqual([(i["effect"], i["action"]) for i in policy["items"]], [("block", "block"), ("allow", "exception")])
+
+    def test_next_link_elsewhere_is_not_followed(self):
+        api = trendvisionone._Api(None, cfg(TV1))
+        self.assertIsNone(api.next_link({"nextLink": "https://evil.example.com/v3.0/x"}))
+
+    def test_md5_and_bad_key(self):
+        with fake(lambda r: httpx.Response(200, json={"items": []})):
+            result = run(trendvisionone.check(cfg(TV1), "0" * 32, "hash"))
+        self.assertEqual(result["sections"][1]["note"], "NoMd5Objects")
+        with fake(lambda r: httpx.Response(401, json={"error": {"code": "InvalidToken"}})):
+            result = run(checks.run_tool({"type": "trendvisionone", "id": "t", "cfg": cfg(TV1)}, "1.2.3.4", "ip"))
+        self.assertEqual(result["error"]["code"], "CheckAuthFailed")
+
+
+class GoogleSecOpsTest(Base):
+    def test_query(self):
+        self.assertEqual(googlesecops.udm_query(common.artifact("1.2.3.4", "ip")),
+                         'principal.ip = "1.2.3.4" OR target.ip = "1.2.3.4" OR src.ip = "1.2.3.4"')
+        q = googlesecops.udm_query(common.artifact("0" * 32, "hash"))
+        self.assertIn(f'principal.process.file.md5 = "{"0" * 32}" nocase', q)
+        self.assertEqual(googlesecops.udm_query(common.artifact("Evil.Example.com", "domain")),
+                         'target.hostname = "evil.example.com" nocase OR network.dns.questions.name = "evil.example.com" nocase')
+
+    def test_service_account_is_checked_when_saved(self):
+        checks.create_group({"name": "Acme", "kind": "client"})
+        bad = {**SECOPS, "secrets": {"service_account": '{"type": "authorized_user"}'}}
+        with self.assertRaises(HTTPException) as e:
+            checks.create_tool("group_1", bad)
+        self.assertIn("service account", e.exception.detail["message"])
+        tool = checks.create_tool("group_1", SECOPS)
+        listed = checks.list_groups(ADMIN, [])[0]["tools"][0]
+        self.assertEqual(listed["secrets"], {"service_account": ""})    # no hint of a pasted file
+        self.assertTrue(tool["id"])
+
+    def test_check(self):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+        import base64
+
+        def unb64(s):
+            return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+        def handler(request):
+            if request.url.host == "oauth2.googleapis.com":
+                form = parse_qs(request.content.decode())
+                head, body, sig = form["assertion"][0].split(".")
+                PRIVATE.public_key().verify(unb64(sig), f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
+                claims = json.loads(unb64(body))
+                assert claims["iss"] == "checker@proj.iam.gserviceaccount.com"
+                assert claims["aud"] == "https://oauth2.googleapis.com/token"
+                return httpx.Response(200, json={"access_token": "gtok", "expires_in": 3599})
+            assert request.url.host == "europe-chronicle.googleapis.com"
+            assert request.url.path == "/v1/projects/acme-secops/locations/europe/instances/c0ffee-01:udmSearch"
+            assert request.headers["authorization"] == "Bearer gtok"
+            assert request.url.params["query"].startswith('target.hostname = "evil.example.com" nocase')
+            return httpx.Response(200, json={"moreDataAvailable": True, "events": [
+                {"udm": {"metadata": {"eventTimestamp": "2026-12-01T10:00:00Z", "productName": "Zscaler"},
+                         "principal": {"hostname": "pc-1"}}},
+                {"udm": {"metadata": {"eventTimestamp": "2026-12-03T10:00:00Z", "productName": "DNS"},
+                         "principal": {"hostname": "pc-1"}}},
+                {"udm": {"metadata": {"eventTimestamp": "2026-12-02T10:00:00Z"}, "principal": {"ip": ["10.0.0.7"]}}}]})
+        with fake(handler):
+            result = run(googlesecops.check(cfg(SECOPS), "evil.example.com", "domain"))
+        (seen,) = result["sections"]
+        self.assertEqual([(i["name"], i["count"], i["info"]) for i in seen["items"]],
+                         [("pc-1", 2, "DNS, Zscaler"), ("10.0.0.7", 1, None)])
+        self.assertEqual((seen["items"][0]["first"], seen["items"][0]["last"], seen["note"]),
+                         ("2026-12-01T10:00:00Z", "2026-12-03T10:00:00Z", "MoreEvents"))
+
+    def test_refused_key(self):
+        with fake(lambda r: httpx.Response(400, json={"error": "invalid_grant", "error_description": "Invalid JWT Signature."})):
+            # Another tool id: the token of test_check is not in the cache for it.
+            result = run(checks.run_tool({"type": "googlesecops", "id": "t", "cfg": cfg(SECOPS, "tool_refused")},
+                                         "1.2.3.4", "ip"))
+        self.assertEqual(result["error"]["code"], "CheckAuthFailed")
+        self.assertIn("Invalid JWT Signature", result["error"]["message"])
 
 
 class EndpointsTest(Base):

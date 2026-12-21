@@ -136,7 +136,7 @@ Response:
 | `POST /connectors/opencti` · `PATCH` / `DELETE /connectors/opencti/{id}` | admin | Same for an OpenCTI instance (`key` = the user's API token). |
 | `GET /check/tool-types` | admin | The kinds of Check tool and the fields each one asks for. |
 | `POST /check/groups` · `PATCH` / `DELETE /check/groups/{id}` | admin | Add / edit / delete a Check group: `{name, kind (client / network / infra / other), description, members: [user ids]}`. |
-| `POST /check/groups/{id}/tools` · `PATCH` / `DELETE /check/tools/{id}` | admin | Add / edit / delete a tool: `{type (crowdstrike / defender / akamai / imperva), name, enabled, settings, secrets}`; a secret left out keeps the stored one. |
+| `POST /check/groups/{id}/tools` · `PATCH` / `DELETE /check/tools/{id}` | admin | Add / edit / delete a tool: `{type (crowdstrike / defender / trendvisionone / akamai / imperva / googlesecops), name, enabled, settings, secrets}`; a secret left out keeps the stored one. |
 | `POST /check/tools/{id}/test` | admin | Signs in and tries each permission the checks use: `{ok, probes: [{name, ok, error}], error}`. |
 | `GET /logs` | admin | The four logs (`app`, `auth`, `config`, `access`) and their files: today's and each rotated day `{file, date, size, modified}`. |
 | `GET /logs/{name}[?file=&q=&level=&event=&status=&limit=]` | admin | Entries newest first, parsed and `raw`: `q` text, `level` minimum (app/auth/config), `event` name or prefix ending in `.` (auth/config), `status` `2xx`…`5xx` or `error` (access), `limit` ≤ 5000 (default 500); `truncated` = more matched. Handy to pull `auth.log` into a SIEM. |

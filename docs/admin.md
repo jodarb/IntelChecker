@@ -97,8 +97,10 @@ Add tools to a group from **Add tool**. Each kind asks for its own credentials (
 | Microsoft Defender XDR | Tenant id, app (client) id + secret, API region, days to look back (1–30) | Application permissions of *WindowsDefenderATP*: **AdvancedQuery.Read.All**, **Ti.Read.All**, with admin consent |
 | Akamai | API host (`akab-….luna.akamaiapis.net`), client token, client secret, access token; *account switch key* for partners | Read: **Network Lists**, **Property Manager** |
 | Imperva Cloud WAF | API id + key, account id (empty = the key's), days to look back (1–90) | A role that reads sites, policies and **Attack Analytics** |
+| Trend Vision One | API region, API key (*Administration → API Keys*), days to look back (1–30) | A role with *View, filter, and search* in **Search** and in **Threat Intelligence → Suspicious Object Management** |
+| Google SecOps | Region, Google Cloud project ID, customer ID (*SIEM Settings → Profile*), service account key (the JSON file pasted whole; checked when saved), days to look back (1–90) | The service account needs **chronicle.events.udmSearch** on the instance (e.g. role *Chronicle API Viewer*) |
 
-What each tool checks and every request it sends to its API (with the KQL queries of Defender) are in [check-tools.md](check-tools.md).
+What each tool checks and every request it sends to its API (with the KQL queries of Defender, the Trend Vision One searches and the UDM searches of Google SecOps) are in [check-tools.md](check-tools.md).
 
 **Test** signs in and tries each permission with harmless queries, so a missing one shows before an analyst runs into it. A disabled tool stays configured but isn't asked. Secrets are never shown again (only their last four characters); leave a field empty to keep the stored value. Groups and tools are stored in `backend/data/checks.json` with permissions 0600, **in clear**, like `connectors.json`. Every change is logged in `config.log` (`check.group.*`, `check.tool.*`, secrets only by name), and every check in `auth.log` (`check.run`, and `check.tool` with what each tool found). The checks themselves are kept in `history.db` (`check_runs`, `check_results`).
 

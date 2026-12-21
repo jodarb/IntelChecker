@@ -311,10 +311,15 @@ function ToolForm({ spec, tool, groupId, onDone }: {
       const stored = tool?.secrets && f.name in tool.secrets
       const hint = tool?.secrets?.[f.name]
       return (
-        <label key={f.name} className={fieldLabel} htmlFor={id}>{label}
-          <Input id={id} type="password" autoComplete="new-password" value={secrets[f.name] ?? ''}
-            onChange={e => setSecrets(s => ({ ...s, [f.name]: e.target.value }))}
-            required={f.required && !stored} />
+        <label key={f.name} className={`${fieldLabel}${f.multiline ? ' md:col-span-2' : ''}`} htmlFor={id}>{label}
+          {f.multiline
+            ? <textarea id={id} value={secrets[f.name] ?? ''} rows={5} spellCheck={false} autoComplete="off"
+                onChange={e => setSecrets(s => ({ ...s, [f.name]: e.target.value }))}
+                required={f.required && !stored} placeholder={stored ? '••••••••' : '{ "type": "service_account", … }'}
+                className="block w-full resize-y rounded-md border border-input bg-background px-3 py-2 font-mono text-xs leading-5 text-foreground placeholder:text-muted-foreground/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" />
+            : <Input id={id} type="password" autoComplete="new-password" value={secrets[f.name] ?? ''}
+                onChange={e => setSecrets(s => ({ ...s, [f.name]: e.target.value }))}
+                required={f.required && !stored} />}
           {stored && <span>{hint ? t('check.settings.secretKeep', { hint }) : t('check.settings.secretKeepNoHint')}</span>}
         </label>
       )
