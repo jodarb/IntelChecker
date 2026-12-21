@@ -74,18 +74,21 @@ CONNECTORS: list[dict] = [
      "signup": "https://opentip.kaspersky.com/token"},
     {"key": "VULNCHECK_API_KEY", "label": "VulnCheck", "engines": ["vulncheckkev"],
      "signup": "https://vulncheck.com/settings/tokens"},
-    {"key": "PICUS_REFRESH_TOKEN", "label": "Picus (refresh token)", "engines": ["picus"],
-     "signup": "https://apidocs.picussecurity.com/docs/authentication-method"},
-    # Not a secret: the API host of the account's region (services/picus.py, DEFAULT_API when empty).
-    {"key": "PICUS_API_URL", "label": "Picus (API URL)", "engines": ["picus"], "optional": True, "plain_text": True,
-     "signup": "https://apidocs.picussecurity.com/docs/authentication-method"},
+    # The API host depends on the account's region: picked in the same row (`choice`).
+    {"key": "PICUS_REFRESH_TOKEN", "label": "Picus", "engines": ["picus"],
+     "signup": "https://apidocs.picussecurity.com/docs/authentication-method",
+     "choice": {"key": "PICUS_API_URL", "default": "global",
+                "options": {"global": "https://api.picussecurity.com", "eu": "https://api.eu.picussecurity.com"}}},
     # Not a secret: the SEC asks every client to name itself ("Acme SOC soc@acme.com").
     {"key": "SEC_EDGAR_USER_AGENT", "label": "SEC EDGAR (organisation + contact email)", "engines": ["secedgar"], "plain_text": True,
      "signup": "https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data"},
     {"key": "COMPANIES_HOUSE_API_KEY", "label": "Companies House (UK)", "engines": ["companieshouse"],
      "signup": "https://developer.company-information.service.gov.uk/get-started"},
 ]
-_CONNECTOR_KEYS = {c["key"] for c in CONNECTORS}
+# `choice`: a setting of the same connector chosen from a list (Picus region), stored
+# like a key under its own name but shown in the connector's row, never as a row.
+_CHOICES = {c["choice"]["key"]: c["choice"] for c in CONNECTORS if c.get("choice")}
+_CONNECTOR_KEYS = {c["key"] for c in CONNECTORS} | set(_CHOICES)
 _PLAIN_TEXT_KEYS = {c["key"] for c in CONNECTORS if c.get("plain_text")}
 KEYED_ENGINES = {e for c in CONNECTORS for e in c["engines"]}
 
@@ -187,6 +190,38 @@ def _validate_plain_text(value) -> str:
     return value
 
 
+def _validate_choice(choice: dict, value) -> str:
+    """One of the choice's options, by id or by value."""
+    options = choice["options"]
+    value = value.strip() if isinstance(value, str) else ""
+    if value in options:
+        return options[value]
+    if value in options.values():
+        return value
+    raise api_error(422, "InvalidChoice", f"Choose one of: {', '.join(options)}.")
+
+
+def _normalize_url(value: str) -> str:
+    value = value.strip().rstrip("/")
+    return f"https://{value}" if value and "://" not in value else value
+
+
+def _choice_state(choice: dict, stored: dict) -> dict:
+    """The option in force (Connectors first, then .env, then the default); a value
+    that isn't an option (set by hand in .env) is returned as `custom`."""
+    ui_value = stored.get(choice["key"]) or ""
+    env_value = os.environ.get(choice["key"], "").strip()
+    value = _normalize_url(ui_value or env_value)
+    selected = next((k for k, v in choice["options"].items() if v == value), None) if value else choice["default"]
+    return {
+        "key": choice["key"],
+        "options": list(choice["options"]),
+        "selected": selected,
+        "custom": None if selected else value,
+        "source": "ui" if ui_value else ("env" if env_value else None),
+    }
+
+
 def _check_connector(env_name: str) -> None:
     if env_name not in _CONNECTOR_KEYS:
         raise api_error(404, "ConnectorNotFound", f"Unknown connector: {env_name}.")
@@ -194,7 +229,10 @@ def _check_connector(env_name: str) -> None:
 
 def set_key(env_name: str, value) -> None:
     _check_connector(env_name)
-    value = _validate_plain_text(value) if env_name in _PLAIN_TEXT_KEYS else _validate_secret(value)
+    if env_name in _CHOICES:
+        value = _validate_choice(_CHOICES[env_name], value)
+    else:
+        value = _validate_plain_text(value) if env_name in _PLAIN_TEXT_KEYS else _validate_secret(value)
     with _lock:
         data = _copy()
         data.setdefault("keys", {})[env_name] = value
@@ -235,6 +273,7 @@ def list_keys() -> list[dict]:
             "source": "ui" if ui_value else ("env" if env_value else None),
             "env_available": bool(env_value),   # removing the UI key would fall back to it
             "hint": _hint(value),
+            **({"choice": _choice_state(c["choice"], stored)} if c.get("choice") else {}),
         })
     return out
 

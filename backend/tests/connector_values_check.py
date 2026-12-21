@@ -46,6 +46,30 @@ class ConnectorValues(unittest.TestCase):
         for bad in ("abc 123", "abc\n123", ""):
             self.rejected("SHODAN_API_KEY", bad, "InvalidSecret")
 
+    def picus(self):
+        return next(k for k in connectors.list_keys() if k["key"] == "PICUS_REFRESH_TOKEN")
+
+    def test_picus_region_is_a_choice_of_the_token_row(self):
+        keys = [k["key"] for k in connectors.list_keys()]
+        self.assertNotIn("PICUS_API_URL", keys)
+        with mock.patch.dict("os.environ", {"PICUS_API_URL": ""}):
+            self.assertEqual(self.picus()["choice"]["selected"], "global")
+            connectors.set_key("PICUS_API_URL", "eu")
+            self.assertEqual(connectors.secret("PICUS_API_URL"), "https://api.eu.picussecurity.com")
+            self.assertEqual(self.picus()["choice"]["selected"], "eu")
+            connectors.set_key("PICUS_API_URL", "https://api.picussecurity.com")
+            self.assertEqual(self.picus()["choice"]["selected"], "global")
+        for bad in ("", "us", "https://evil.example.com", None):
+            self.rejected("PICUS_API_URL", bad, "InvalidChoice")
+
+    def test_picus_region_from_env_not_in_the_list(self):
+        with mock.patch.dict("os.environ", {"PICUS_API_URL": "api.eu.picussecurity.com/"}):
+            self.assertEqual(self.picus()["choice"]["selected"], "eu")
+        with mock.patch.dict("os.environ", {"PICUS_API_URL": "picus.internal:8443"}):
+            choice = self.picus()["choice"]
+            self.assertIsNone(choice["selected"])
+            self.assertEqual(choice["custom"], "https://picus.internal:8443")
+
 
 if __name__ == "__main__":
     unittest.main()

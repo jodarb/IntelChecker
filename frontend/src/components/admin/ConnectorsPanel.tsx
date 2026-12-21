@@ -27,6 +27,17 @@ interface KeyConnector {
   source: 'ui' | 'env' | null
   env_available: boolean
   hint: string
+  /** A setting of the same connector picked from a list (Picus region), saved under `key`. */
+  choice?: KeyChoice
+}
+
+interface KeyChoice {
+  key: string
+  options: string[]
+  /** Option in force; null when .env holds a value that isn't an option (`custom`). */
+  selected: string | null
+  custom: string | null
+  source: 'ui' | 'env' | null
 }
 
 /** MISP and OpenCTI sources, and the MISP destinations of the Share tab (with ShareSettings). */
@@ -290,6 +301,7 @@ export default function ConnectorsPanel() {
   const [message, setMessage] = useState<Message | null>(null)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [keyValue, setKeyValue] = useState('')
+  const [choiceValue, setChoiceValue] = useState('')
   const [editing, setEditing] = useState<string | null>(null)   // "<kind>:<id>", or "<kind>:new"
   const [filter, setFilter] = useState<Filter>('all')
   const [shareChecks, setShareChecks] = useState<Record<string, ShareCheck>>({})   // by destination
@@ -366,12 +378,27 @@ export default function ConnectorsPanel() {
   const testPanel = (rowId: string) =>
     tests[rowId] && <ConnectorTestPanel test={tests[rowId]} labelOf={labelOf} onClose={() => closeTest(rowId)} />
 
-  const toggleKeyEditor = (c: KeyConnector) => { setEditingKey(k => (k === c.key ? null : c.key)); setKeyValue('') }
+  const toggleKeyEditor = (c: KeyConnector) => {
+    setEditingKey(k => (k === c.key ? null : c.key))
+    setKeyValue('')
+    setChoiceValue(c.choice?.selected ?? '')
+  }
 
+  const choiceText = (ch: KeyChoice, option: string, short = false) =>
+    t(`connectors.choice.${ch.key}.${short ? 'short.' : ''}${option}` as MessageKey)
+  const choiceChanged = (c: KeyConnector) => !!c.choice && choiceValue !== '' && choiceValue !== c.choice.selected
+
+  /** Saves the choice first (a token checked against the wrong region is refused), then the key. */
   const saveKey = async (c: KeyConnector) => {
+    const key = keyValue.trim()
+    const choice = choiceChanged(c) ? c.choice : undefined
     const ok = await run(
-      () => apiJson(`/connectors/keys/${c.key}`, 'PUT', { value: keyValue.trim() }),
-      t('connectors.saved', { label: c.label }),
+      async () => {
+        if (choice) await apiJson(`/connectors/keys/${choice.key}`, 'PUT', { value: choiceValue })
+        if (key) await apiJson(`/connectors/keys/${c.key}`, 'PUT', { value: key })
+      },
+      key ? t('connectors.saved', { label: c.label })
+        : t('connectors.choice.saved', { label: c.label, choice: choiceText(choice!, choiceValue, true) }),
     )
     if (ok) { setEditingKey(null); setKeyValue('') }
   }
@@ -478,9 +505,13 @@ export default function ConnectorsPanel() {
           {keys.map(c => {
             const status = keyStatus(c)
             const canTest = c.configured || c.optional
-            const subtitle = c.engines.length > 1
+            const base = c.engines.length > 1
               ? t('connectors.powers', { sources: c.engines.map(labelOf).join(', ') })
               : typesOf(c.engines[0])
+            const ch = c.choice
+            const subtitle = ch
+              ? `${base} · ${ch.selected ? choiceText(ch, ch.selected, true) : ch.custom}`
+              : base
             const need: Need = c.optional ? 'optional' : 'required'
             return (
               <Row key={c.key} logo={engineOf(c.engines[0])?.logo} title={c.label} help={helpButton(c.key, c.label)} subtitle={subtitle} status={status}
@@ -506,6 +537,15 @@ export default function ConnectorsPanel() {
                 {editingKey === c.key && (
                   <form onSubmit={e => { e.preventDefault(); saveKey(c) }}
                     className="flex flex-col gap-2 rounded-lg border border-border bg-background/40 p-3">
+                    {ch && (
+                      <label className="flex flex-col gap-1 text-xs text-muted-foreground md:max-w-[calc(50%-0.375rem)]">
+                        {t(`connectors.choice.${ch.key}` as MessageKey)}
+                        <select value={choiceValue} onChange={e => setChoiceValue(e.target.value)} className={selectClass}>
+                          {!ch.selected && <option value="" disabled>{t('connectors.choice.custom', { value: ch.custom ?? '' })}</option>}
+                          {ch.options.map(o => <option key={o} value={o}>{choiceText(ch, o)}</option>)}
+                        </select>
+                      </label>
+                    )}
                     <div className={`grid grid-cols-1 gap-3 ${c.configured ? 'md:grid-cols-2' : ''}`}>
                       {c.configured && (
                         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -522,7 +562,7 @@ export default function ConnectorsPanel() {
                       </label>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button type="submit" size="sm" disabled={busy || !keyValue.trim()}>
+                      <Button type="submit" size="sm" disabled={busy || (!keyValue.trim() && !choiceChanged(c))}>
                         {busy ? t('connectors.saving') : t('connectors.save')}
                       </Button>
                       <Button type="button" size="sm" variant="ghost" onClick={() => { setEditingKey(null); setKeyValue('') }}>
