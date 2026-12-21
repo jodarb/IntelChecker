@@ -579,7 +579,16 @@ const riskClass = (r: number) => (r >= 65 ? 'text-red-700 dark:text-red-400 bg-r
 interface KevEntry { name?: string | null; date_added?: string | null; ransomware?: string | null; link?: string }
 interface KevMatch { listed: Record<string, KevEntry>; list_updated?: string | null }
 
-type CveRow = ProfileItem & { kev: KevEntry | null }
+/** GET /cve/exploits: which of them have public exploit code (Exploit-DB, Metasploit). */
+interface EdbHit { total: number; verified: number; link: string }
+interface MsfHit { total: number; exploit_modules: number; best_rank?: string | null; module?: string | null; link?: string | null }
+interface ExploitHit { exploitdb?: EdbHit; metasploit?: MsfHit }
+interface ExploitMatch { exploits: Record<string, ExploitHit>; errors: Record<string, unknown> }
+
+type CveRow = ProfileItem & { kev: KevEntry | null; exploit: ExploitHit | null }
+
+/** 2: a Metasploit exploit module (weaponised); 1: other public exploit code; 0: none known. */
+const exploitLevel = (e: ExploitHit | null) => (!e ? 0 : (e.metasploit?.exploit_modules ?? 0) > 0 ? 2 : 1)
 
 const TECHNIQUE = /^(T\d{4}(\.\d{3})?|TA\d{4})$/i
 const attackUrl = (id: string) => `https://attack.mitre.org/${id.startsWith('TA') ? 'tactics' : 'techniques'}/${id.replace('.', '/')}`
@@ -599,10 +608,16 @@ function Lists({ p }: { p: ActorProfile }) {
   // One request for every CVE; KEV-listed ones first (stable: the profile order stays within each group).
   const kevUrl = p.vulns.length ? `/api/cve/kev?ids=${encodeURIComponent(p.vulns.slice(0, 500).map(v => v.value).join(','))}` : null
   const kev = useFetchJson<KevMatch>(kevUrl)
+  const exploitsUrl = kevUrl && kevUrl.replace('/api/cve/kev?', '/api/cve/exploits?')
+  const exploits = useFetchJson<ExploitMatch>(exploitsUrl)
+  const exploitDown = Object.keys(exploits.data?.errors ?? {}).map(s => (s === 'exploitdb' ? 'Exploit-DB' : 'Metasploit'))
+  // KEV first, then weaponised (Metasploit exploit module), then any public exploit;
+  // stable, so the profile order stays within each group.
   const cves: CveRow[] = p.vulns
-    .map(v => ({ ...v, kev: kev.data?.listed[v.value.toUpperCase()] ?? null }))
-    .sort((a, b) => Number(!!b.kev) - Number(!!a.kev))
+    .map(v => ({ ...v, kev: kev.data?.listed[v.value.toUpperCase()] ?? null, exploit: exploits.data?.exploits[v.value.toUpperCase()] ?? null }))
+    .sort((a, b) => Number(!!b.kev) - Number(!!a.kev) || exploitLevel(b.exploit) - exploitLevel(a.exploit))
   const inKev = cves.filter(c => c.kev).length
+  const withExploit = cves.filter(c => c.exploit).length
   const reports = p.incidents.filter(i => i.kind === 'report').length
   return (
     <div className="flex flex-wrap gap-3 pt-4 border-t border-border">
@@ -611,7 +626,10 @@ function Lists({ p }: { p: ActorProfile }) {
       <BigButton icon={<Wrench className="h-6 w-6" />} label={t('ar.x.arsenal')} count={arsenal.length} onClick={() => setOpen('arsenal')}
         sub={arsenal.length ? t('ar.x.arsenalSub', { own: p.arsenal.length, mentioned: p.arsenalMentioned.length }) : noSource} />
       <BigButton icon={<Bug className="h-6 w-6" />} label={t('ar.x.cves')} count={p.vulns.length} onClick={() => setOpen('cves')}
-        sub={p.vulns.length ? (kev.data ? t('ar.x.cvesSubKev', { k: inKev, n: cvesCorroborated }) : t('ar.x.cvesSub', { n: cvesCorroborated })) : noSource} />
+        sub={p.vulns.length
+          ? (kev.data && exploits.data ? t('ar.x.cvesSubKevExp', { k: inKev, e: withExploit, n: cvesCorroborated })
+            : kev.data ? t('ar.x.cvesSubKev', { k: inKev, n: cvesCorroborated }) : t('ar.x.cvesSub', { n: cvesCorroborated }))
+          : noSource} />
       <BigButton icon={<Fingerprint className="h-6 w-6" />} label="IOCs" count={iocs.length} onClick={() => setOpen('iocs')}
         sub={iocs.length ? t('ar.x.iocsSub', { n: highRisk }) : noSource} />
       <BigButton icon={<FileText className="h-6 w-6" />} label={t('ar.x.reports')} count={p.incidents.length} onClick={() => setOpen('reports')}
@@ -643,6 +661,36 @@ function Lists({ p }: { p: ActorProfile }) {
                   </span>
                 )
                 : <span className="text-muted-foreground">{kev.loading ? t('ar.x.kevLoading') : kev.failed ? t('ar.x.kevFailed') : t('ar.x.kevNo')}</span>) },
+            { header: t('ar.x.exploit'), className: 'text-xs whitespace-nowrap',
+              value: r => [
+                r.exploit?.metasploit ? `Metasploit ${r.exploit.metasploit.exploit_modules > 0 ? r.exploit.metasploit.best_rank ?? 'exploit' : 'auxiliary'}` : '',
+                r.exploit?.exploitdb ? `Exploit-DB ${r.exploit.exploitdb.total}` : '',
+              ].filter(Boolean).join(' · '),
+              render: r => {
+                const msf = r.exploit?.metasploit
+                const edb = r.exploit?.exploitdb
+                if (!msf && !edb) {
+                  return (
+                    <span className="text-muted-foreground" title={exploitDown.length ? t('ar.x.exploitPartial', { sources: exploitDown.join(', ') }) : undefined}>
+                      {exploits.loading ? t('ar.x.kevLoading') : exploits.failed ? t('ar.x.exploitFailed') : t('ar.x.exploitNo')}
+                    </span>
+                  )
+                }
+                return (
+                  <span className="inline-flex items-center gap-1.5">
+                    {msf && (msf.exploit_modules > 0
+                      ? <a href={msf.link ?? undefined} target="_blank" rel="noreferrer"
+                          title={t('ar.x.exploitMsfTip', { n: msf.exploit_modules, rank: msf.best_rank ?? '—', module: msf.module ?? '' })}
+                          className="rounded px-1.5 py-0.5 font-semibold text-red-700 dark:text-red-400 bg-red-500/10 hover:underline">Metasploit</a>
+                      : <a href={msf.link ?? undefined} target="_blank" rel="noreferrer" title={t('ar.x.exploitMsfAuxTip', { n: msf.total })}
+                          className="rounded px-1.5 py-0.5 font-medium text-muted-foreground bg-muted/60 hover:underline">{t('ar.x.exploitMsfAux')}</a>)}
+                    {edb && (
+                      <a href={edb.link} target="_blank" rel="noreferrer" title={t('ar.x.exploitEdbTip', { n: edb.total, verified: edb.verified })}
+                        className="rounded px-1.5 py-0.5 font-medium text-amber-700 dark:text-amber-400 bg-amber-500/10 hover:underline">Exploit-DB {edb.total}</a>
+                    )}
+                  </span>
+                )
+              } },
             { header: t('ar.x.evidence'), value: r => r.detail ?? '', className: 'text-xs text-muted-foreground min-w-[16rem]' },
             countColumn(t('ar.x.n')),
             srcColumn(t('ar.x.sources')),

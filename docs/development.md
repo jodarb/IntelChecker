@@ -59,7 +59,7 @@ IntelChecker/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py              # FastAPI: /auth/*, /users, /connectors (keys, misp, opencti), /lookup,
-│   │   │                        #          /analyze/{engine}, /engines/status, /history, /weights, /mitre/aliases, /cve/kev, /company/landscape
+│   │   │                        #          /analyze/{engine}, /engines/status, /history, /weights, /mitre/aliases, /cve/kev, /cve/exploits, /company/landscape
 │   │   ├── core/
 │   │   │   ├── auth.py          # Users, roles, sessions, API tokens, permission dependencies
 │   │   │   ├── quota.py         # Lookup tokens: policies, balances, spending, started lookups

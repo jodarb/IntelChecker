@@ -83,6 +83,31 @@ async def lookup(value: str) -> dict:
     }
 
 
+MATCH_MAX = 500
+
+
+async def match(values: list[str]) -> dict:
+    """Which of these CVEs have a Metasploit module (the threat actor's CVE table), from
+    the cached index: no request per CVE. Unparseable ids are skipped."""
+    if err := await _feed.get():
+        return err
+    listed = {}
+    for value in values[:MATCH_MAX]:
+        cve_id = normalize_cve(value)
+        modules = sorted(_feed.data.get(cve_id) or [], key=_sort_key, reverse=True) if cve_id else []
+        if modules:
+            exploits = [m for m in modules if m["type"] == "exploit"]
+            best = max((m.get("rank_value") or 0 for m in exploits), default=None)
+            listed[cve_id] = {
+                "total": len(modules),
+                "exploit_modules": len(exploits),
+                "best_rank": RANKS.get(best) if best is not None else None,
+                "module": modules[0]["fullname"],
+                "link": modules[0]["link"],
+            }
+    return {"listed": listed, "list_updated": _feed.updated}
+
+
 async def dispatch(indicator: str, type: str) -> dict:
     if type != "cve":
         return {"error": {"code": "UnsupportedType", "message": f"Metasploit does not support type '{type}'."}}

@@ -830,6 +830,28 @@ async def cve_kev(ids: str):
     return result
 
 
+# The same table crossed with the Exploit-DB and Metasploit indexes (cached feeds, no
+# request per CVE). PoC-in-GitHub is left out: it would take one GitHub request per CVE.
+# A source that can't be read is reported in `errors`; the other still answers.
+@app.get("/cve/exploits", dependencies=[CanReadHistory])
+async def cve_exploits(ids: str):
+    values = [v for v in ids.split(",") if v.strip()]
+    if not values:
+        raise auth.api_error(422, "InvalidIndicator", "No CVE ids given.")
+    edb, msf = await asyncio.gather(exploitdb.match(values), metasploit.match(values))
+    exploits: dict[str, dict] = {}
+    errors = {}
+    for name, result in (("exploitdb", edb), ("metasploit", msf)):
+        if "error" in result:
+            errors[name] = result["error"]
+            continue
+        for cve_id, hit in result["listed"].items():
+            exploits.setdefault(cve_id, {})[name] = hit
+    if len(errors) == 2:
+        raise auth.api_error(502, "ServiceUnavailable", "Exploit-DB and Metasploit indexes are unavailable.")
+    return {"exploits": exploits, "errors": errors}
+
+
 @app.get("/mitre/aliases", dependencies=[SignedIn])
 async def mitre_aliases():
     return await mitreattack.alias_lists()
