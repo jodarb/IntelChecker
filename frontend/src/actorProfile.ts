@@ -195,6 +195,8 @@ interface MitreActorResponse {
   aliases?: unknown
   techniques?: MitreTechnique[]
   software?: Named[]
+  /** CVEs named in its procedures / campaigns, with the sentence naming each. */
+  cves?: { id?: unknown; context?: unknown; where?: unknown }[]
 }
 interface PicusActorResponse {
   found?: unknown
@@ -568,9 +570,9 @@ export function computeActorProfile(
     if (tid && TECHNIQUE_ID.test(tid)) ttps.add(tid, src, { detail: str(tname) ?? undefined }, tid)
     else if (str(tname)) ttps.add(tname, src)
   }
-  const vuln = (id: unknown, src: string) => {
+  const vuln = (id: unknown, src: string, detail?: string) => {
     const v = str(id)?.toUpperCase()
-    if (v && CVE_ID.test(v)) vulns.add(v, src, { pivot: 'cve' }, v)
+    if (v && CVE_ID.test(v)) vulns.add(v, src, { pivot: 'cve', detail }, v)
   }
   const artifact = (type: ArtifactType, value: unknown, src: string, risk?: unknown) => {
     const v = str(value)
@@ -608,6 +610,10 @@ export function computeActorProfile(
       arr(d.aliases).forEach(a => aliases.add(a, src))
       arr<MitreTechnique>(d.techniques).forEach(t => technique(t?.attack_id, t?.name, src))
       arr<Named>(d.software).forEach(s => addFamily(arsenalOwn, s?.name, src))
+      arr<{ id?: unknown; context?: unknown; where?: unknown }>(d.cves).forEach(c => {
+        const ctx = str(c?.context), where = str(c?.where)
+        vuln(c?.id, src, ctx ? (where ? `${ctx} (${where})` : ctx) : undefined)
+      })
     } else if (id === 'malpedia') {
       const d = data as MalpediaActorResponse
       const desc = text(d.description)

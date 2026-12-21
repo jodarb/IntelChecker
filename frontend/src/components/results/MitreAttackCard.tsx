@@ -20,6 +20,8 @@ interface MitreAttackResponse {
   url?: string
   techniques?: MitreItem[]
   software?: MitreItem[]
+  /** CVEs named in its procedures / campaigns. */
+  cves?: { id: string; context?: string; where?: string }[]
   error?: { code: string; message: string }
 }
 
@@ -147,6 +149,15 @@ export default function MitreAttackCard({ loading, error, data, score = null, we
                     {t('mitre.techniques', { n: techCount })}
                   </span>
                   <TagList items={data!.techniques!.map(t => `${t.attack_id} ${t.name}`)} max={12} />
+                </div>
+              )}
+
+              {(data?.cves?.length ?? 0) > 0 && (
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-muted-foreground uppercase tracking-wide">
+                    {t('mitre.cves', { n: data!.cves!.length })}
+                  </span>
+                  <TagList items={data!.cves!.map(c => c.id)} max={12} />
                 </div>
               )}
 

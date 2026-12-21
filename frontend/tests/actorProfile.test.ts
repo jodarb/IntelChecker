@@ -147,6 +147,16 @@ describe('computeActorProfile · identity', () => {
     assert.equal(alone.status, 'single')
   })
 
+  it('MITRE: CVEs named in its procedures reach the CVE table with their evidence', () => {
+    const p = computeActorProfile(engines('mitreattack'), {
+      mitreattack: mitre('APT28', [], { cves: [{ id: 'CVE-2017-0263', context: 'APT28 has exploited CVE-2017-0263.', where: 'T1068 Exploitation for Privilege Escalation' }] }),
+    }, 'APT28')
+    const c = p.vulns.find(v => v.value === 'CVE-2017-0263')
+    assert.deepEqual(c?.sources, ['MITRE ATT&CK'])
+    assert.equal(c?.pivot, 'cve')
+    assert.equal(c?.detail, 'APT28 has exploited CVE-2017-0263. (T1068 Exploitation for Privilege Escalation)')
+  })
+
   it('Picus: description, tools, campaigns and techniques (merged by ATT&CK id) reach the Summary', () => {
     const picus = ok({
       found: true, exact: true, actor: { name: 'APT28', aliases: ['Fancy Bear'] }, threats_total: 15,

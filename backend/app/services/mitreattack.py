@@ -8,6 +8,9 @@ _TTL_SECONDS = 86400  # ATT&CK data changes infrequently; refresh once a day
 _TIMEOUT_SECONDS = 60  # the STIX bundle is ~50 MB
 
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z(])")
+_MAX_CONTEXT = 400
 _CITATION_RE = re.compile(r"\(Citation:[^)]+\)")
 
 # Alias/name (lowercased) -> group record
@@ -35,6 +38,19 @@ def _external_id(obj: dict) -> str:
         if ref.get("source_name") == "mitre-attack":
             return ref.get("external_id", "")
     return ""
+
+
+def _cves_in(text: str, where: str, out: dict[str, dict]) -> None:
+    """CVEs named in a description, each with the first sentence naming it (the evidence)
+    and where it was read (the group, a technique it uses, a campaign attributed to it)."""
+    clean = _clean_description(text or "")
+    if not _CVE_RE.search(clean):
+        return
+    for sentence in _SENTENCE_RE.split(clean):
+        for cve in {c.upper() for c in _CVE_RE.findall(sentence)}:
+            if cve not in out:
+                ctx = sentence if len(sentence) <= _MAX_CONTEXT else sentence[:_MAX_CONTEXT].rstrip() + "…"
+                out[cve] = {"id": cve, "context": ctx, "where": where}
 
 
 def technique_key(name: str) -> str:
@@ -66,7 +82,9 @@ def _build_index(bundle: dict) -> tuple[dict[str, dict], dict[str, list[list[str
     groups: dict[str, dict] = {}
     techniques: dict[str, dict] = {}
     software: dict[str, dict] = {}
-    uses: list[tuple[str, str]] = []
+    uses: list[tuple[str, str, str]] = []
+    campaigns: dict[str, dict] = {}
+    attributed: list[tuple[str, str]] = []      # (campaign, group)
 
     for obj in objects:
         obj_type = obj.get("type")
@@ -88,17 +106,41 @@ def _build_index(bundle: dict) -> tuple[dict[str, dict], dict[str, list[list[str
             software[obj["id"]] = {"attack_id": _external_id(obj), "name": obj.get("name", "")}
             names = [obj.get("name", ""), *(obj.get("x_mitre_aliases") or [])]
             software_aliases.append(list(dict.fromkeys(n for n in names if n)))
+        elif obj_type == "campaign":
+            campaigns[obj["id"]] = {"name": obj.get("name", ""), "description": obj.get("description", "")}
         elif obj_type == "relationship" and obj.get("relationship_type") == "uses":
-            uses.append((obj.get("source_ref"), obj.get("target_ref")))
+            uses.append((obj.get("source_ref"), obj.get("target_ref"), obj.get("description", "")))
+        elif obj_type == "relationship" and obj.get("relationship_type") == "attributed-to":
+            attributed.append((obj.get("source_ref"), obj.get("target_ref")))
 
-    for source_ref, target_ref in uses:
+    # CVEs: MITRE has no vulnerability objects, but names the CVEs a group exploits in its
+    # procedure examples ("APT28 has exploited CVE-2017-0263 …", mostly T1190 / T1068 /
+    # T1203), in its description and in those of the campaigns attributed to it.
+    group_cves: dict[str, dict[str, dict]] = {gid: {} for gid in groups}
+    for gid, group in groups.items():
+        _cves_in(group["description"], group["name"], group_cves[gid])
+    campaign_cves: dict[str, dict[str, dict]] = {}
+    for source_ref, target_ref, description in uses:
         group = groups.get(source_ref)
-        if not group:
+        if group:
+            if target_ref in techniques:
+                group["techniques"].append(techniques[target_ref])
+                t = techniques[target_ref]
+                _cves_in(description, f"{t['attack_id']} {t['name']}".strip(), group_cves[source_ref])
+            elif target_ref in software:
+                group["software"].append(software[target_ref])
+                _cves_in(description, software[target_ref]["name"], group_cves[source_ref])
+        elif source_ref in campaigns:
+            _cves_in(description, campaigns[source_ref]["name"], campaign_cves.setdefault(source_ref, {}))
+    for campaign_ref, group_ref in attributed:
+        if group_ref not in groups or campaign_ref not in campaigns:
             continue
-        if target_ref in techniques:
-            group["techniques"].append(techniques[target_ref])
-        elif target_ref in software:
-            group["software"].append(software[target_ref])
+        found = campaign_cves.setdefault(campaign_ref, {})
+        _cves_in(campaigns[campaign_ref]["description"], campaigns[campaign_ref]["name"], found)
+        for cve, item in found.items():
+            group_cves[group_ref].setdefault(cve, item)
+    for gid, group in groups.items():
+        group["cves"] = sorted(group_cves[gid].values(), key=lambda c: c["id"])
 
     for group in groups.values():
         group["url"] = f"https://attack.mitre.org/groups/{group['attack_id']}" if group["attack_id"] else None

@@ -643,6 +643,7 @@ function Lists({ p }: { p: ActorProfile }) {
                   </span>
                 )
                 : <span className="text-muted-foreground">{kev.loading ? t('ar.x.kevLoading') : kev.failed ? t('ar.x.kevFailed') : t('ar.x.kevNo')}</span>) },
+            { header: t('ar.x.evidence'), value: r => r.detail ?? '', className: 'text-xs text-muted-foreground min-w-[16rem]' },
             countColumn(t('ar.x.n')),
             srcColumn(t('ar.x.sources')),
             lookUpColumn(),
