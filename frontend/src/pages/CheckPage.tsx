@@ -21,7 +21,7 @@ import {
 // The Check tab: looks for an artifact in the security tools (CrowdStrike, Defender, Akamai,
 // Imperva…) of the groups the user can use. POST /check/runs opens the check, then each tool
 // is asked on its own and in parallel, so its card shows up as soon as it answers. ?run=<id>
-// shows a check already made; admins set up the groups in ?section=settings.
+// shows a check already made; ?indicator=&type= fills the search box in without running it; admins set up the groups in ?section=settings.
 
 const selectClass = 'h-10 rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring'
 
@@ -67,8 +67,12 @@ function Runner() {
   const [params, setParams] = useSearchParams()
   const runParam = params.get('run')
   const groups = useFetchJson<CheckGroup[]>('/check/groups')
-  const [value, setValue] = useState('')
-  const [type, setType] = useState<'auto' | CheckType>('auto')
+  // ?indicator=&type= (the "Check" button of a lookup or history entry) only fills the form in.
+  const [value, setValue] = useState(() => params.get('indicator') ?? '')
+  const [type, setType] = useState<'auto' | CheckType>(() => {
+    const p = params.get('type')
+    return p && (CHECK_TYPES as string[]).includes(p) ? (p as CheckType) : 'auto'
+  })
   const [choice, setChoice] = useState<GroupChoice>({ mode: 'all' })
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState<string | null>(null)

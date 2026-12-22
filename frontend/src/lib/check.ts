@@ -111,6 +111,17 @@ export function detectCheckType(value: string): { indicator: string; type: Check
   return found && (CHECK_TYPES as string[]).includes(found.type) ? (found as { indicator: string; type: CheckType }) : null
 }
 
+/**
+ * The Check tab with this artifact already typed in its search box (not run), or null when
+ * Check can't search this kind of artifact. 'auto' is resolved here, so the link only shows
+ * for an ip / domain / url / hash.
+ */
+export function checkUrl(type: string, indicator: string): string | null {
+  const found = type === 'auto' ? detectCheckType(indicator)
+    : (CHECK_TYPES as string[]).includes(type) && indicator.trim() ? { indicator: indicator.trim(), type } : null
+  return found ? `/check?indicator=${encodeURIComponent(found.indicator)}&type=${encodeURIComponent(found.type)}` : null
+}
+
 export type SummaryKey = 'seen' | 'block' | 'allow' | 'listed' | 'none' | 'error'
 
 /** How many tools found what: a tool counts once in each kind it found. "Listed" takes

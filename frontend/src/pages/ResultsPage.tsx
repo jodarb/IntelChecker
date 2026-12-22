@@ -10,6 +10,7 @@ import { companyReportUrl } from '@/lib/company'
 import { useI18n } from '@/i18n/useI18n'
 import { MispUploadButton, MispUploadedNote } from '@/components/MispUpload'
 import PreviousLookupGate from '@/components/PreviousLookupGate'
+import CheckLink from '@/components/check/CheckLink'
 import BackButton from '@/components/BackButton'
 import { NoTokensNotice } from '@/components/QuotaInfo'
 
@@ -50,6 +51,7 @@ function ArtifactResults({ indicator, type }: { indicator: string; type: Indicat
           </div>
           <div className="mt-1 flex flex-col items-start sm:items-end gap-1.5">
             <MispUploadButton historyId={historyId} type={type} indicator={indicator} />
+            <CheckLink type={type} indicator={indicator} />
             <SearchFrequencyCard indicator={indicator} />
           </div>
         </div>

@@ -13,6 +13,7 @@ import { LIVE_RUN, rerunUrl } from '@/lib/rerun'
 import { Button } from '@/components/ui/button'
 import { useMispUpload } from '@/hooks/useMispUpload'
 import { MAX_ATTRIBUTES, mispEventUrl, mispTypesFor } from '@/lib/mispEvent'
+import CheckLink from '@/components/check/CheckLink'
 import BackButton from '@/components/BackButton'
 
 interface HistoryListEntry {
@@ -186,6 +187,7 @@ export default function HistoryPage() {
                   <RotateCw className="h-4 w-4" />
                 </Link>
               )}
+              <CheckLink type={entry.type} indicator={entry.indicator} icon />
               </div>
             ))}
           </div>

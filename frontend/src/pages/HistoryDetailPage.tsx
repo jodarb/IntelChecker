@@ -20,6 +20,7 @@ import { cardState, compareCards } from '@/resultOrder'
 import { useAuth } from '@/auth/context'
 import { LIVE_RUN, rerunUrl } from '@/lib/rerun'
 import { MispUploadButton, MispUploadedNote } from '@/components/MispUpload'
+import CheckLink from '@/components/check/CheckLink'
 import BackButton from '@/components/BackButton'
 
 interface StoredEngineResult {
@@ -198,6 +199,7 @@ export default function HistoryDetailPage() {
               </Button>
             )}
             <MispUploadButton historyId={entry.id} type={entry.type} indicator={entry.indicator} />
+            <CheckLink type={entry.type} indicator={entry.indicator} />
             <SearchFrequencyCard indicator={entry.indicator} excludeSelf />
           </div>
         </div>
