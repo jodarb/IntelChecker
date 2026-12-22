@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, CheckCircle2, ShieldX, ShieldAlert, ChevronDown, FileCode2, ExternalLink } from 'lucide-react'
+import { Loader2, CheckCircle2, ShieldX, ShieldAlert, ChevronDown, FileCode2, ExternalLink, MessageSquare, ThumbsUp, ThumbsDown } from 'lucide-react'
 import RawJsonModal from './RawJsonModal'
 import ScoreBadge from './ScoreBadge'
 import WeightBadge, { type CardWeight } from './WeightBadge'
@@ -31,8 +31,18 @@ interface VTData {
   attributes: VTAttributes
 }
 
+interface VTComment {
+  id: string
+  date: number | null
+  text: string
+  tags: string[]
+  votes: { positive: number; negative: number }
+}
+
 interface VTResponse {
   data?: VTData
+  comments?: VTComment[]
+  comments_error?: string
   error?: { code: string; message: string }
 }
 
@@ -81,6 +91,56 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
     <div className="flex flex-col gap-0.5">
       <span className="text-xs text-muted-foreground uppercase tracking-wide">{label}</span>
       <span className="text-sm text-foreground font-medium break-all">{value ?? '—'}</span>
+    </div>
+  )
+}
+
+const COMMENTS_SHOWN = 3
+
+function Comments({ comments, error }: { comments?: VTComment[]; error?: string }) {
+  const { t, tn, locale } = useI18n()
+  const [all, setAll] = useState(false)
+  if (error) {
+    return <p className="text-xs text-muted-foreground">{t('vt.commentsError', { code: error })}</p>
+  }
+  // Entries saved before comments were fetched have no `comments` key: show nothing.
+  if (!comments) return null
+  const tags = [...new Set(comments.flatMap(c => c.tags.map(tag => tag.toLowerCase())))]
+  const shown = all ? comments : comments.slice(0, COMMENTS_SHOWN)
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground uppercase tracking-wide">
+        <MessageSquare className="h-3 w-3" />
+        {t('vt.comments')}
+        {comments.length > 0 && <span className="normal-case">· {tn('vt.commentsCount', comments.length)}</span>}
+      </span>
+      {comments.length === 0 && <p className="text-sm text-muted-foreground">{t('vt.noComments')}</p>}
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1" title={t('vt.hashtagsTitle')}>
+          {tags.map(tag => (
+            <span key={tag} className="px-2 py-0.5 rounded-full border border-border bg-muted/30 text-xs font-mono text-foreground">
+              #{tag}
+            </span>
+          ))}
+        </div>
+      )}
+      {shown.map(c => (
+        <div key={c.id} className="rounded-md border border-border bg-muted/20 px-3 py-2 flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>{c.date ? new Date(c.date * 1000).toLocaleString(locale) : '—'}</span>
+            <span className="inline-flex items-center gap-2" title={t('vt.commentVotes')}>
+              <span className="inline-flex items-center gap-0.5"><ThumbsUp className="h-3 w-3" />{c.votes.positive}</span>
+              <span className="inline-flex items-center gap-0.5"><ThumbsDown className="h-3 w-3" />{c.votes.negative}</span>
+            </span>
+          </div>
+          <p className="text-sm text-foreground whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{c.text}</p>
+        </div>
+      ))}
+      {comments.length > COMMENTS_SHOWN && (
+        <button onClick={() => setAll(a => !a)} className="text-xs text-primary hover:underline w-fit">
+          {all ? t('vt.showFewer') : t('vt.showAllComments', { n: comments.length })}
+        </button>
+      )}
     </div>
   )
 }
@@ -158,6 +218,12 @@ export default function VirusTotalCard({ loading, error, data, score = null, wei
                     : '—'
                 }
               />
+            </div>
+          )}
+
+          {!loading && attrs && (
+            <div className="mt-4 pt-4 border-t border-border">
+              <Comments comments={data?.comments} error={data?.comments_error} />
             </div>
           )}
 

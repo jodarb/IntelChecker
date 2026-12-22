@@ -374,7 +374,7 @@ CIRCL hashlookup, Tranco, CrowdSec, Kaspersky OpenTIP and EPSS are the sources t
 
 | Source | Rule |
 |---|---|
-| VirusTotal | malicious + suspicious detections: 0 → clean (0), 1–2 → 3, 3–5 → 6, >5 → 10. For **IPs and domains**, 0 detections on a profile with no community votes or tags → no verdict. |
+| VirusTotal | malicious + suspicious detections: 0 → clean (0), 1–2 → 3, 3–5 → 6, >5 → 10. For **IPs and domains**, 0 detections on a profile with no community votes or tags → no verdict. Community **comments** (and their hashtags) are shown on the card only and never scored. |
 | AbuseIPDB | abuse confidence ÷ 10. 0 confidence with 0 reports → no verdict; whitelisted → clean. |
 | AlienVault OTX | pulses: 0 → no verdict, 1–2 → 4, 3–5 → 7, >5 → 10. **CVE**: seen in the wild → 9, public exploit → 7, pulses only → no verdict (context). |
 | ThreatFox | no match → no verdict; match → 7 + (confidence ÷ 100 × 3); for a domain or URL, only the indicator itself (or the URL's host) counts, not other URLs on the host |

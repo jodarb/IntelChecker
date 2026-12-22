@@ -75,7 +75,7 @@ Credentials are managed by admins on the **Connectors** page (set, replace, remo
 | Source | Credential | Limitations |
 |---|---|---|
 | [AbuseIPDB](https://www.abuseipdb.com) | [`ABUSEIPDB_API_KEY`](https://www.abuseipdb.com/api) | Free key with a daily request quota. |
-| [VirusTotal](https://www.virustotal.com) | [`VIRUSTOTAL_API_KEY`](https://www.virustotal.com/gui/join-us) | Free key: 4 requests / min. The public API is not for commercial use. |
+| [VirusTotal](https://www.virustotal.com) | [`VIRUSTOTAL_API_KEY`](https://www.virustotal.com/gui/join-us) | Free key: 4 requests / min. Each lookup (and each **Test**) makes 2 requests: the object and its community comments. The public API is not for commercial use. |
 | [ThreatFox · abuse.ch](https://threatfox.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Free abuse.ch key, shared with URLhaus, MalwareBazaar and YARAify. |
 | [URLhaus · abuse.ch](https://urlhaus.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Same abuse.ch key as ThreatFox. |
 | [MalwareBazaar · abuse.ch](https://bazaar.abuse.ch) | [`ABUSECH_AUTH_KEY`](https://auth.abuse.ch/register) | Same abuse.ch key as ThreatFox. |

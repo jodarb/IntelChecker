@@ -280,7 +280,7 @@ export const docsEn = {
     p1: 'How each source\'s answer becomes a subscore. “No verdict” means the source stays out of the Risk Score for that lookup. These rules are fixed in code; Admin only changes how much each result counts.',
     head: ['Source', 'Rule'],
     rows: [
-      ['VirusTotal', 'malicious + suspicious detections: 0 → clean (0), 1–2 → 3, 3–5 → 6, >5 → 10. For IPs and domains, 0 detections with no votes or tags → no verdict.'],
+      ['VirusTotal', 'malicious + suspicious detections: 0 → clean (0), 1–2 → 3, 3–5 → 6, >5 → 10. For IPs and domains, 0 detections with no votes or tags → no verdict. Community comments (and their hashtags) are shown on the card only and never scored.'],
       ['AbuseIPDB', 'abuse confidence ÷ 10. 0 confidence and 0 reports → no verdict; whitelisted → clean.'],
       ['AlienVault OTX', 'pulses: 0 → no verdict, 1–2 → 4, 3–5 → 7, >5 → 10. CVE: seen in the wild → 9, public exploit → 7, pulses only → no verdict.'],
       ['ThreatFox', 'match → 7 + (confidence ÷ 100 × 3); no match → no verdict. For a domain or URL, other malware URLs on the same host are context and don\'t count.'],

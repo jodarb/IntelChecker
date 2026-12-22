@@ -1,8 +1,13 @@
+import asyncio
 import base64
 import httpx
 from app.core.connectors import secret
 
 _BASE = "https://www.virustotal.com/api/v3"
+
+
+COMMENTS_LIMIT = 10
+_COMMENT_MAX_CHARS = 4000
 
 
 async def _request(path: str) -> dict:
@@ -37,21 +42,60 @@ async def _request(path: str) -> dict:
     return payload
 
 
+def _comment(item: dict) -> dict:
+    a = item.get("attributes") or {}
+    text = (a.get("text") or "").strip()
+    if len(text) > _COMMENT_MAX_CHARS:
+        text = text[:_COMMENT_MAX_CHARS].rstrip() + "…"
+    votes = a.get("votes") or {}
+    return {
+        "id": item.get("id"),
+        "date": a.get("date"),
+        "text": text,
+        "tags": [t for t in (a.get("tags") or []) if isinstance(t, str)],
+        "votes": {"positive": votes.get("positive", 0), "negative": votes.get("negative", 0)},
+    }
+
+
+async def _with_comments(path: str) -> dict:
+    """The object and its community comments, asked for at the same time.
+
+    Comments are context only (the verdict never reads them). If their request
+    fails, the object is returned anyway with `comments_error` set."""
+    result, comments = await asyncio.gather(
+        _request(path), _request(f"{path}/comments?limit={COMMENTS_LIMIT}"),
+    )
+    if "error" in result:
+        return result
+    if "error" in comments:
+        code = comments["error"].get("code")
+        if code == "NotFound":
+            result["comments"] = []
+        else:
+            result["comments_error"] = code or "ApiError"
+        return result
+    items = [c for c in (comments.get("data") or []) if isinstance(c, dict)]
+    result["comments"] = sorted(
+        (_comment(c) for c in items), key=lambda c: c["date"] or 0, reverse=True,
+    )
+    return result
+
+
 async def check_ip(ip: str) -> dict:
-    return await _request(f"ip_addresses/{ip}")
+    return await _with_comments(f"ip_addresses/{ip}")
 
 
 async def check_domain(domain: str) -> dict:
-    return await _request(f"domains/{domain}")
+    return await _with_comments(f"domains/{domain}")
 
 
 async def check_url(url: str) -> dict:
     url_id = base64.urlsafe_b64encode(url.encode()).rstrip(b"=").decode()
-    return await _request(f"urls/{url_id}")
+    return await _with_comments(f"urls/{url_id}")
 
 
 async def check_hash(hash_value: str) -> dict:
-    return await _request(f"files/{hash_value}")
+    return await _with_comments(f"files/{hash_value}")
 
 
 async def dispatch(indicator: str, type: str) -> dict:

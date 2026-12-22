@@ -279,7 +279,7 @@ export const docsEs: DocsContent = {
     p1: 'Cómo se convierte la respuesta de cada fuente en una subpuntuación. “Sin veredicto” significa que la fuente queda fuera del Risk Score en esa consulta. Estas reglas están fijas en el código; Admin solo cambia cuánto cuenta cada resultado.',
     head: ['Fuente', 'Regla'],
     rows: [
-      ['VirusTotal', 'detecciones maliciosas + sospechosas: 0 → limpio (0), 1–2 → 3, 3–5 → 6, >5 → 10. Para IPs y dominios, 0 detecciones sin votos ni etiquetas → sin veredicto.'],
+      ['VirusTotal', 'detecciones maliciosas + sospechosas: 0 → limpio (0), 1–2 → 3, 3–5 → 6, >5 → 10. Para IPs y dominios, 0 detecciones sin votos ni etiquetas → sin veredicto. Los comentarios de la comunidad (y sus hashtags) solo se muestran en la tarjeta y nunca puntúan.'],
       ['AbuseIPDB', 'confianza de abuso ÷ 10. Confianza 0 y 0 reportes → sin veredicto; en lista blanca → limpio.'],
       ['AlienVault OTX', 'pulses: 0 → sin veredicto, 1–2 → 4, 3–5 → 7, >5 → 10. CVE: visto explotado → 9, exploit público → 7, solo pulses → sin veredicto.'],
       ['ThreatFox', 'coincidencia → 7 + (confianza ÷ 100 × 3); sin coincidencia → sin veredicto. En un dominio o URL, otras URLs de malware del mismo host son contexto y no cuentan.'],
